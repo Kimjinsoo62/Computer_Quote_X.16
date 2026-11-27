@@ -2739,3 +2739,13 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 .extra-toggle.extra-na, .extra-toggle.ib.extra-na, .extra-toggle.ib.extra-on.extra-na { opacity: 0.3; filter: grayscale(1); cursor: not-allowed; }
 .store-apple .cz-only { display: none !important; }
 .nav-toggles .cz-step { margin-right: 2px; }
+/* ① 견적처 (메인창 2행, app.js applyNavCustomer) */
+.nav-customer { display: flex; align-items: center; gap: 4px; padding-left: 8px; border-left: 1px solid var(--border); }
+.nav-cust-label { color: var(--muted); font-weight: 700; white-space: nowrap; }
+#navCustomer {
+  width: 190px; height: 24px; padding: 2px 6px; border-radius: 4px; font: inherit; font-weight: 700;
+  background: var(--bg2); color: var(--text); border: 1px solid var(--border); transition: border-color 0.2s, box-shadow 0.2s;
+}
+#navCustomer:focus { outline: none; border-color: var(--primary); }
+#navCustomer.nav-cust-ok { border-color: var(--green); box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.3); }
+#navCustomer.nav-cust-err { border-color: var(--red); }

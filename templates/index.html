@@ -68,6 +68,12 @@
             🍎 Apple Store (애플스토어)
           </button>
         </div>
+        <!-- ① 견적처: 거래처 목록에서 고르거나 새 상호를 적으면 바로 저장된다(app.js applyNavCustomer) -->
+        <div class="nav-customer">
+          <span class="cz-step cz-only" title="견적처">①</span>
+          <label for="navCustomer" class="nav-cust-label">견적처</label>
+          <input type="text" id="navCustomer" list="custNameList" autocomplete="off" placeholder="거래처 고르기 · 입력" title="📒 거래처 목록에서 고르면 담당자 · 연락처 · 이메일 · 주소까지 불러와 바로 저장합니다. 목록에 없는 상호는 새 거래처로 등록됩니다" />
+        </div>
         <div class="nav-toggles">
           <span class="cz-step cz-only" title="견적 옵션 · 마진">③</span>
           <button type="button" id="btnMonitorToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="monitor" title="견적에서 모니터 포함/제외를 전환합니다">
