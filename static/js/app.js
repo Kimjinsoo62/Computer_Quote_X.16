@@ -2134,6 +2134,7 @@ function updateBlinkWarnings() {
   if (inpName) inpName.classList.toggle("blink-warning-input", trDummy && isDummyValue(trName, DUMMY_VALUES.names));
   if (inpAddr) inpAddr.classList.toggle("blink-warning-input", trDummy && isDummyValue(trAddr, DUMMY_VALUES.addresses));
   if (inpPhone) inpPhone.classList.toggle("blink-warning-input", trDummy && isDummyValue(trPhone, DUMMY_VALUES.phones));
+  syncNavCustomer();
 }
 
 // 견적정보 -> 작업내역서 업체정보 동기화
@@ -2200,6 +2201,89 @@ async function loadQuoteInfo() {
     console.warn("quote-info 로드 실패:", e);
   }
 }
+
+// ---------- ① 견적처 (메인창 2행) ----------
+// 설정 창에 가지 않고 견적처를 바꾼다. 서버의 견적정보(quoteInfo) 전체를 그대로 보내고 견적처 다섯 칸만 바꾼다
+// (save_quote_info 는 안 보낸 키를 기본값으로 되돌리므로 공급자 · 계좌 등도 꼭 같이 보낸다).
+// 목록에 없는 상호면 담당자 · 연락처 · 이메일 · 주소를 비운다(앞 견적처의 이메일로 메일이 가지 않게).
+// 견적처는 견적서 표시에만 쓰이므로 컴퓨존을 다시 수집하지 않고 화면만 새로 그린다.
+let navCustomerBusy = false;
+
+function syncNavCustomer() {
+  const input = $("#navCustomer");
+  if (!input || document.activeElement === input) return;
+  input.value = quoteInfo?.customer_name || "";
+}
+
+async function applyNavCustomer() {
+  const input = $("#navCustomer");
+  if (!input || navCustomerBusy) return;
+  const name = input.value.trim();
+  if (!quoteInfo) await loadQuoteInfo();
+  if (!quoteInfo) {
+    alert("견적정보를 불러오지 못해 견적처를 바꾸지 못했습니다. 잠시 뒤 다시 시도하세요.");
+    return;
+  }
+  if (name === (quoteInfo.customer_name || "").trim()) return;
+  navCustomerBusy = true;
+  // 거래처 목록을 아직 못 읽었으면 먼저 읽는다(안 그러면 등록된 거래처를 새 거래처로 보고 연락처를 비워 덮어쓴다)
+  if (!custListLoaded) await loadCustomers();
+  navCustomerBusy = false;
+  if (!custListLoaded) {
+    alert("거래처 목록을 불러오지 못해 견적처를 바꾸지 못했습니다. 잠시 뒤 다시 시도하세요.");
+    input.value = quoteInfo.customer_name || "";
+    return;
+  }
+  const c = findCustomerByName(name);
+  const payload = { ...quoteInfo };
+  for (const key of Object.keys(qiFields)) payload[key] = quoteInfo[key] ?? "";
+  payload.customer_name = name;
+  payload.customer_manager = c?.manager || "";
+  payload.customer_phone = c?.phone || "";
+  payload.customer_email = c?.email || "";
+  payload.customer_address = c?.address || "";
+  navCustomerBusy = true;
+  input.classList.remove("nav-cust-ok", "nav-cust-err");
+  try {
+    const res = await fetch("/api/quote-info", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`저장 실패 (${res.status})`);
+    quoteInfo = await res.json();
+    isQuoteInfoSaved = true;
+    qiFillForm(quoteInfo); // 설정 창 칸도 같은 값으로
+    syncQuoteInfoToTaskReport(true);
+    updateBlinkWarnings();
+    if (name && !c) await custUpsertFromForm({ quiet: true }); // 새 상호는 거래처 목록에도
+    qiRerender();
+    input.classList.add("nav-cust-ok");
+    input.title = name ? `견적처 '${name}' 저장됨${c ? "" : " (새 거래처로 등록)"}` : "견적처를 비웠습니다";
+  } catch (e) {
+    input.classList.add("nav-cust-err");
+    input.title = e.message;
+    alert(`견적처 저장 실패: ${e.message}`);
+  } finally {
+    navCustomerBusy = false;
+    setTimeout(() => input.classList.remove("nav-cust-ok"), 1500);
+  }
+}
+
+(() => {
+  const input = $("#navCustomer");
+  if (!input) return;
+  input.addEventListener("focus", () => { if (!custListLoaded) loadCustomers(); });
+  setTimeout(() => { if (!custListLoaded) loadCustomers(); }, 0); // 시작할 때 자동완성 목록을 채워 둔다
+  input.addEventListener("input", (e) => {
+    if (!e.inputType || e.inputType === "insertReplacementText") applyNavCustomer(); // 자동완성 목록에서 고름
+  });
+  input.addEventListener("change", applyNavCustomer);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") input.blur();
+    else if (e.key === "Escape") { input.value = quoteInfo?.customer_name || ""; input.blur(); }
+  });
+})();
 
 function qiRerender() {
   if (quoteData && quoteData.quotes) {
@@ -2281,6 +2365,7 @@ $("#quoteInfoReset")?.addEventListener("click", async () => {
 // 행을 누르면 견적처 칸에 불러오고(저장 전), [✔ 적용]은 불러온 뒤 바로 견적정보로 저장한다.
 // 상호명이 같으면 같은 거래처로 보고 갱신한다(이름을 바꿔 저장하면 새 거래처로 등록, 옛 항목은 그대로).
 let custList = [];
+let custListLoaded = false; // /api/customers 를 한 번이라도 읽었는지 (① 견적처 칸이 새 거래처인지 가릴 때)
 let custSelectedName = "";
 const CUST_FORM = {
   name: "#qiCustomerName",
@@ -2293,10 +2378,13 @@ const CUST_FORM = {
 async function loadCustomers() {
   try {
     const res = await fetch("/api/customers", { cache: "no-store" });
+    if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
     custList = data.customers || [];
+    custListLoaded = true;
   } catch (_) {
     custList = [];
+    custListLoaded = false;
   }
   renderCustomers();
   renderCustNameList();
