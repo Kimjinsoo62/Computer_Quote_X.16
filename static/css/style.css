@@ -2758,3 +2758,6 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 }
 .card-more { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--border); }
 .cz-main-row .cz-direct-btn { flex: 0 0 auto; margin-left: 10px; }
+/* ④ 단계 번호: 결과 줄 왼쪽, 건수 글자는 그 옆 */
+.price-search-toolbar span.cz-step { color: var(--accent); font-size: 1.1rem; margin-right: 6px; }
+.price-search-toolbar #resultViewMeta { margin-right: auto; }

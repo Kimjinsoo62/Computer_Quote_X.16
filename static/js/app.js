@@ -2285,7 +2285,8 @@ async function loadQuoteInfo() {
 // ---------- ① 견적처 (메인창 2행) ----------
 // 설정 창에 가지 않고 견적처를 바꾼다. 서버의 견적정보(quoteInfo) 전체를 그대로 보내고 견적처 다섯 칸만 바꾼다
 // (save_quote_info 는 안 보낸 키를 기본값으로 되돌리므로 공급자 · 계좌 등도 꼭 같이 보낸다).
-// 목록에 없는 상호면 담당자 · 연락처 · 이메일 · 주소를 비운다(앞 견적처의 이메일로 메일이 가지 않게).
+// 목록에 있는 상호만 바로 바꾼다(목록에서 고르기 · 똑같이 입력). 비우거나 목록에 없는 글자로 칸을 벗어나면 원래 견적처로 되돌린다.
+// 목록에 없는 상호는 Enter + 확인 창에서만 새 거래처로 등록하며, 담당자 · 연락처 · 이메일 · 주소는 비운다(앞 견적처의 이메일로 메일이 가지 않게).
 // 견적처는 견적서 표시에만 쓰이므로 컴퓨존을 다시 수집하지 않고 화면만 새로 그린다.
 let navCustomerBusy = false;
 
@@ -2295,10 +2296,19 @@ function syncNavCustomer() {
   input.value = quoteInfo?.customer_name || "";
 }
 
-async function applyNavCustomer() {
+function revertNavCustomer() {
+  const input = $("#navCustomer");
+  if (input) input.value = quoteInfo?.customer_name || "";
+}
+
+async function applyNavCustomer({ allowNew = false } = {}) {
   const input = $("#navCustomer");
   if (!input || navCustomerBusy) return;
   const name = input.value.trim();
+  if (!name) {
+    revertNavCustomer(); // 목록을 보려고 칸을 비웠다가 벗어난 경우
+    return;
+  }
   if (!quoteInfo) await loadQuoteInfo();
   if (!quoteInfo) {
     alert("견적정보를 불러오지 못해 견적처를 바꾸지 못했습니다. 잠시 뒤 다시 시도하세요.");
@@ -2315,6 +2325,12 @@ async function applyNavCustomer() {
     return;
   }
   const c = findCustomerByName(name);
+  if (!c) {
+    if (!allowNew || !confirm(`'${name}'은(는) 📒 거래처 목록에 없습니다.\n새 거래처로 등록하고 이 견적의 견적처로 정할까요?\n(담당자 · 연락처 · 이메일 · 주소는 비어 있으니 ⚙️ 설정 → 📒 거래처에서 채우세요)`)) {
+      revertNavCustomer();
+      return;
+    }
+  }
   const payload = { ...quoteInfo };
   for (const key of Object.keys(qiFields)) payload[key] = quoteInfo[key] ?? "";
   payload.customer_name = name;
@@ -2356,12 +2372,19 @@ async function applyNavCustomer() {
   input.addEventListener("focus", () => { if (!custListLoaded) loadCustomers(); });
   setTimeout(() => { if (!custListLoaded) loadCustomers(); }, 0); // 시작할 때 자동완성 목록을 채워 둔다
   input.addEventListener("input", (e) => {
-    if (!e.inputType || e.inputType === "insertReplacementText") applyNavCustomer(); // 자동완성 목록에서 고름
+    // 자동완성 목록에서 고름(목록에 있는 상호일 때만 바로 저장)
+    if ((!e.inputType || e.inputType === "insertReplacementText") && findCustomerByName(input.value)) applyNavCustomer();
   });
-  input.addEventListener("change", applyNavCustomer);
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") input.blur();
-    else if (e.key === "Escape") { input.value = quoteInfo?.customer_name || ""; input.blur(); }
+  input.addEventListener("change", () => applyNavCustomer()); // 칸을 벗어남: 목록에 있으면 저장, 아니면 되돌림
+  input.addEventListener("keydown", async (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      await applyNavCustomer({ allowNew: true }); // 목록에 없는 상호는 확인 후 새 거래처로
+      input.blur();
+    } else if (e.key === "Escape") {
+      revertNavCustomer();
+      input.blur();
+    }
   });
 })();
 
