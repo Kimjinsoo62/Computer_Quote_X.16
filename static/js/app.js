@@ -33,12 +33,9 @@ let hasLoadedOnce = false;
 let quoteInfo = null; // 견적처/공급자 정보 (서버 저장)
 let currentTrId = null; // 현재 작업내역서 ID
 
-// 게임으로 PC 찾기
-let gamePcMeta = null;
-let selectedGames = []; // [{id, title}]
-let selectedResolution = "";
-let gameWizardStep = 1;
-let lastGameQuery = null; // {games, titles, resolution}
+// 견적 대분류 🏪 완제품의 소분류 (syncCzNav)
+const PRODUCT_CATS = ["ai", "premium", "iworks", "recommend"];
+let lastProductCat = "ai"; // 🏪 완제품을 다시 누르면 마지막에 본 소분류를 연다
 
 // 금액대로 찾기
 let lastPriceQuery = null; // {min_price, max_price, type} 원 단위
@@ -199,7 +196,7 @@ function updateEmptyStateCopy() {
       "상단 <strong>MacBook · iMac · Mac mini · Mac Studio · iPad & iPhone</strong> 버튼을 눌러<br />애플 공식홈페이지에서 현재 판매 제품을 불러오세요.";
   } else {
     p.innerHTML =
-      "상단 <strong>AI PC · 프리미엄PC · 아이웍스PC · 추천조립PC · 게임으로PC찾기 · 금액대로 찾기</strong> 버튼을 눌러<br />컴퓨존 실시간 견적을 불러오세요.";
+      "상단 <strong>🏪 완제품 · 🛠️ 맞춤자동견적 · 💵 금액대별 견적</strong> 중 하나를 골라<br />컴퓨존 실시간 견적을 불러오세요.";
   }
 }
 
@@ -1070,7 +1067,7 @@ function renderDetail(quotes) {
 
 function excelQueryParams(index) {
   const params = new URLSearchParams({
-    cat: currentCat === "game-pc" ? "game" : currentCat,
+    cat: currentCat,
     monitor: includeMonitor ? "1" : "0",
     keyboard: includeKeyboard ? "1" : "0",
     ram32: includeRam32 ? "1" : "0",
@@ -1079,11 +1076,6 @@ function excelQueryParams(index) {
     margin: String(currentStore === "apple" ? 0 : quoteMarginPercent),
     t: String(Date.now()),
   });
-  if (currentCat === "game-pc" && lastGameQuery) {
-    params.set("games", lastGameQuery.games.join("|"));
-    params.set("titles", lastGameQuery.titles.join("|"));
-    params.set("resolution", lastGameQuery.resolution);
-  }
   if (currentCat === "price" && lastPriceQuery) {
     params.set("min_price", String(lastPriceQuery.min_price));
     params.set("max_price", String(lastPriceQuery.max_price));
@@ -1965,6 +1957,7 @@ function updateExtrasUI() {
   });
   updateExtraButtonsVisibility();
   syncMarginUI();
+  if (typeof syncCzNav === "function") syncCzNav();
 }
 
 function toggleExtraAndReload(kind) {
@@ -1976,9 +1969,7 @@ function toggleExtraAndReload(kind) {
 
   updateExtrasUI();
   if (!hasLoadedOnce) return;
-  if (currentCat === "game-pc" && lastGameQuery) {
-    submitGamePcRecommend();
-  } else if (currentCat === "price" && lastPriceQuery) {
+  if (currentCat === "price" && lastPriceQuery) {
     submitPriceSearch({ keepView: true });
   } else if (currentCat === "custom") {
     submitCustomQuote({ keepTab: true });
@@ -2182,9 +2173,7 @@ function qiFillForm(info) {
 
 function qiReloadQuotesIfNeeded() {
   if (!hasLoadedOnce) return;
-  if (currentCat === "game-pc" && lastGameQuery) {
-    submitGamePcRecommend();
-  } else if (currentCat === "price" && lastPriceQuery) {
+  if (currentCat === "price" && lastPriceQuery) {
     submitPriceSearch({ keepView: true });
   } else if (currentCat === "custom") {
     submitCustomQuote({ keepTab: true });
@@ -2971,9 +2960,7 @@ function switchStore(store) {
   updateEmptyStateCopy();
   // 자동으로 여는 첫 카테고리 버튼을 선택 상태로 표시한다.
   const firstCat = store === "compuzone" ? "ai" : "apple_macbook";
-  $$(".cat-btn, .game-cat-btn, .price-cat-btn, .custom-cat-btn, .apple-cat-btn").forEach((b) =>
-    b.classList.toggle("active", b.dataset.cat === firstCat)
-  );
+  $$(".apple-cat-btn").forEach((b) => b.classList.toggle("active", b.dataset.cat === firstCat));
   if (store === "compuzone") {
     btnCompuzone?.classList.add("active");
     btnApple?.classList.remove("active");
@@ -2994,38 +2981,43 @@ function switchStore(store) {
 $("#storeBtnCompuzone")?.addEventListener("click", () => switchStore("compuzone"));
 $("#storeBtnApple")?.addEventListener("click", () => switchStore("apple"));
 
-$$(".cat-btn").forEach((btn) => {
+// ---------- 견적 대분류 (🏪 완제품 · 🛠️ 맞춤자동견적 · 💵 금액대별 견적) ----------
+// 버튼 선택 표시 · 소분류 줄은 syncCzNav() 한 곳에서만 정한다(currentCat · priceTargetType 기준).
+
+function czMainOf(cat) {
+  if (cat === "custom") return "custom";
+  if (cat === "price") return "price";
+  return "product";
+}
+
+function syncCzNav() {
+  if (currentStore !== "compuzone") return;
+  if (PRODUCT_CATS.includes(currentCat)) lastProductCat = currentCat;
+  const main = czMainOf(currentCat);
+  $$(".cz-main-btn").forEach((b) => b.classList.toggle("active", b.dataset.main === main));
+  $$(".cat-btn").forEach((b) => b.classList.toggle("active", main === "product" && b.dataset.cat === currentCat));
+  $$(".price-cat-btn").forEach((b) => b.classList.toggle("active", main === "price" && b.dataset.type === priceTargetType));
+  $("#czSubProduct")?.classList.toggle("hidden", main !== "product");
+  $("#czSubPrice")?.classList.toggle("hidden", main !== "price");
+}
+
+$$(".cz-main-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    const cat = btn.dataset.cat;
-    if (!cat || cat === "game-pc" || cat === "price" || cat === "custom") return;
-    $$(".cat-btn, .game-cat-btn, .price-cat-btn, .custom-cat-btn").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    fetchQuotes(cat);
+    const main = btn.dataset.main;
+    if (main === "custom") activateCustomQuote();
+    else if (main === "price") activatePriceSearch(priceTargetType);
+    else fetchQuotes(lastProductCat || "ai");
   });
 });
 
-$("#btnGamePc")?.addEventListener("click", () => {
-  $$(".cat-btn, .game-cat-btn, .price-cat-btn, .custom-cat-btn").forEach((b) => b.classList.remove("active"));
-  $$(".game-cat-btn").forEach((b) => b.classList.add("active"));
-  openGamePcModal();
+$$(".cat-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (btn.dataset.cat) fetchQuotes(btn.dataset.cat);
+  });
 });
 
-$("#btnPriceSearch")?.addEventListener("click", () => {
-  $$(".cat-btn, .game-cat-btn, .price-cat-btn, .custom-cat-btn").forEach((b) => b.classList.remove("active"));
-  $("#btnPriceSearch")?.classList.add("active");
-  activatePriceSearch("assembled");
-});
-
-$("#btnNotebookPriceSearch")?.addEventListener("click", () => {
-  $$(".cat-btn, .game-cat-btn, .price-cat-btn, .custom-cat-btn").forEach((b) => b.classList.remove("active"));
-  $("#btnNotebookPriceSearch")?.classList.add("active");
-  activatePriceSearch("notebook");
-});
-
-$("#btnCustomQuote")?.addEventListener("click", () => {
-  $$(".cat-btn, .game-cat-btn, .price-cat-btn, .custom-cat-btn").forEach((b) => b.classList.remove("active"));
-  $("#btnCustomQuote")?.classList.add("active");
-  activateCustomQuote();
+$$(".price-cat-btn").forEach((btn) => {
+  btn.addEventListener("click", () => activatePriceSearch(btn.dataset.type || "assembled"));
 });
 
 $$(".apple-cat-btn").forEach((btn) => {
@@ -3106,11 +3098,7 @@ function applyQuotePayload(data, opts = {}) {
 }
 
 async function fetchQuotes(cat = "ai", forceRefresh = false, opts = {}) {
-  const seq = beginQuoteRequest(); // 게임 · 금액대 창으로 가도 진행 중인 목록 응답은 버린다
-  if (cat === "game-pc" || cat === "game") {
-    openGamePcModal();
-    return;
-  }
+  const seq = beginQuoteRequest(); // 금액대 · 맞춤 화면으로 가도 진행 중인 목록 응답은 버린다
   if (cat === "price" || cat === "price-search") {
     activatePriceSearch(priceTargetType);
     return;
@@ -3159,12 +3147,6 @@ async function fetchQuotes(cat = "ai", forceRefresh = false, opts = {}) {
     if (isStaleQuoteRequest(seq)) return;
     quoteData = payload;
 
-    // 구버전/우회 호출로 game-pc category 응답이 온 경우 위자드 실행
-    if (quoteData.needs_game_wizard) {
-      hide(loading);
-      openGamePcModal();
-      return;
-    }
     if (quoteData.needs_price_wizard) {
       hide(loading);
       activatePriceSearch(priceTargetType);
@@ -3186,248 +3168,6 @@ async function fetchQuotes(cat = "ai", forceRefresh = false, opts = {}) {
     }
   }
 }
-
-// ---------- 게임으로 PC 찾기 ----------
-const gamePcModal = $("#gamePcModal");
-
-function gameSetStatus(msg, ok = true) {
-  const el = $("#gamePcStatus");
-  if (!el) return;
-  el.textContent = msg || "";
-  el.style.color = ok ? "var(--accent, #4caf50)" : "#e53935";
-}
-
-function renderGameSelectedChips() {
-  const box = $("#gameSelectedChips");
-  if (!box) return;
-  if (!selectedGames.length) {
-    box.innerHTML = '<span class="game-chip-empty">선택된 게임 없음</span>';
-    return;
-  }
-  box.innerHTML = selectedGames
-    .map(
-      (g) => `
-    <span class="game-chip">
-      ${g.title}
-      <button type="button" class="game-chip-x" data-id="${g.id}" aria-label="제거">×</button>
-    </span>`
-    )
-    .join("");
-  box.querySelectorAll(".game-chip-x").forEach((btn) => {
-    btn.addEventListener("click", () => toggleGame(btn.dataset.id));
-  });
-}
-
-function renderGameGrid() {
-  const grid = $("#gameGrid");
-  if (!grid || !gamePcMeta) return;
-  grid.innerHTML = gamePcMeta.games
-    .map((g) => {
-      const on = selectedGames.some((s) => s.id === g.id);
-      return `
-      <button type="button" class="game-card ${on ? "on" : ""}" data-id="${g.id}" title="${g.title}">
-        <img src="${g.image}" alt="${g.title}" loading="lazy" />
-        <span>${g.title}</span>
-      </button>`;
-    })
-    .join("");
-  grid.querySelectorAll(".game-card").forEach((btn) => {
-    btn.addEventListener("click", () => toggleGame(btn.dataset.id));
-  });
-}
-
-function renderResolutionGrid() {
-  const grid = $("#resolutionGrid");
-  if (!grid || !gamePcMeta) return;
-  grid.innerHTML = gamePcMeta.resolutions
-    .map((r) => {
-      const on = selectedResolution === r.id;
-      return `
-      <button type="button" class="resolution-card ${on ? "on" : ""}" data-id="${r.id}">
-        <strong>${r.id}</strong>
-        <span>${r.label}</span>
-      </button>`;
-    })
-    .join("");
-  grid.querySelectorAll(".resolution-card").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      selectedResolution = btn.dataset.id;
-      renderResolutionGrid();
-      gameSetStatus("");
-    });
-  });
-}
-
-function toggleGame(id) {
-  const meta = gamePcMeta?.games?.find((g) => g.id === id);
-  if (!meta) return;
-  const idx = selectedGames.findIndex((g) => g.id === id);
-  if (idx >= 0) {
-    selectedGames.splice(idx, 1);
-  } else {
-    if (selectedGames.length >= (gamePcMeta.max_games || 4)) {
-      gameSetStatus("게임은 최대 4개까지 선택 가능합니다.", false);
-      return;
-    }
-    selectedGames.push({ id: meta.id, title: meta.title });
-  }
-  gameSetStatus("");
-  renderGameGrid();
-  renderGameSelectedChips();
-}
-
-function setGameWizardStep(step) {
-  gameWizardStep = step;
-  $$(".game-step-tab").forEach((tab) => {
-    tab.classList.toggle("active", tab.dataset.step === String(step));
-  });
-  const step1 = $("#gameStep1");
-  const step2 = $("#gameStep2");
-  const prev = $("#gamePcPrev");
-  const next = $("#gamePcNext");
-  const submit = $("#gamePcSubmit");
-  if (step === 1) {
-    show(step1);
-    hide(step2);
-    hide(prev);
-    show(next);
-    hide(submit);
-  } else {
-    hide(step1);
-    show(step2);
-    show(prev);
-    hide(next);
-    show(submit);
-  }
-}
-
-async function ensureGamePcMeta() {
-  if (gamePcMeta) return gamePcMeta;
-  gameSetStatus("게임 목록을 불러오는 중…");
-  const res = await fetch("/api/game-pc/meta");
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `게임 목록 로드 실패 (${res.status})`);
-  }
-  gamePcMeta = await res.json();
-  gameSetStatus("");
-  return gamePcMeta;
-}
-
-async function openGamePcModal() {
-  if (!gamePcModal) return;
-  try {
-    await ensureGamePcMeta();
-    renderGameGrid();
-    renderGameSelectedChips();
-    renderResolutionGrid();
-    setGameWizardStep(selectedGames.length && selectedResolution ? 2 : 1);
-    show(gamePcModal);
-  } catch (e) {
-    alert(e.message);
-  }
-}
-
-function closeGamePcModal() {
-  hide(gamePcModal);
-}
-
-async function submitGamePcRecommend() {
-  if (!selectedGames.length) {
-    gameSetStatus("게임을 1개 이상 선택해주세요.", false);
-    setGameWizardStep(1);
-    return;
-  }
-  if (!selectedResolution) {
-    gameSetStatus("해상도를 선택해주세요.", false);
-    setGameWizardStep(2);
-    return;
-  }
-
-  closeGamePcModal();
-  currentCat = "game-pc";
-  updateExtrasUI();
-  lastGameQuery = {
-    games: selectedGames.map((g) => g.id),
-    titles: selectedGames.map((g) => g.title),
-    resolution: selectedResolution,
-  };
-
-  const loading = $("#loading");
-  const errorBox = $("#error");
-  const emptyState = $("#emptyState");
-  const summaryCards = $("#summaryCards");
-  const quoteTabs = $("#quoteTabs");
-  const loadingText = loading?.querySelector("p");
-
-  show(loading);
-  if (loadingText) loadingText.textContent = "게임에 맞는 PC 견적을 수집 중…";
-  hide(errorBox);
-  hide(emptyState);
-  hide(summaryCards);
-  hide(quoteTabs);
-  hidePriceSearchBar();
-  hideCustomQuoteChrome();
-  hideResultChrome();
-
-  const seq = beginQuoteRequest();
-  try {
-    const res = await fetch("/api/game-pc/recommend", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        games: lastGameQuery.games,
-        titles: lastGameQuery.titles,
-        resolution: lastGameQuery.resolution,
-        monitor: includeMonitor ? 1 : 0,
-        keyboard: includeKeyboard ? 1 : 0,
-        setup: includeSetup ? 1 : 0,
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (isStaleQuoteRequest(seq)) return;
-    if (!res.ok) throw new Error(data.detail || `HTTP error ${res.status}`);
-    applyQuotePayload(data);
-  } catch (e) {
-    if (isStaleQuoteRequest(seq)) return;
-    hide(loading);
-    hide(summaryCards);
-    hide(quoteTabs);
-    show(emptyState);
-    if (errorBox) {
-      errorBox.textContent = `게임PC 추천 실패: ${e.message}`;
-      show(errorBox);
-    }
-  } finally {
-    setLoadingMessage(LOADING_TEXT_COMPUZONE);
-  }
-}
-
-$("#gamePcClose")?.addEventListener("click", closeGamePcModal);
-$("#gamePcCancel")?.addEventListener("click", closeGamePcModal);
-gamePcModal?.addEventListener("click", (e) => {
-  if (e.target === gamePcModal) closeGamePcModal();
-});
-$("#gamePcPrev")?.addEventListener("click", () => setGameWizardStep(1));
-$("#gamePcNext")?.addEventListener("click", () => {
-  if (!selectedGames.length) {
-    gameSetStatus("게임을 1개 이상 선택해주세요.", false);
-    return;
-  }
-  gameSetStatus("");
-  setGameWizardStep(2);
-});
-$("#gamePcSubmit")?.addEventListener("click", submitGamePcRecommend);
-$$(".game-step-tab").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    const step = parseInt(tab.dataset.step, 10);
-    if (step === 2 && !selectedGames.length) {
-      gameSetStatus("게임을 1개 이상 선택해주세요.", false);
-      return;
-    }
-    setGameWizardStep(step);
-  });
-});
 
 // ---------- 금액대로 찾기 · 카드/리스트 보기 ----------
 function parseManwonInput(raw) {
@@ -3498,9 +3238,6 @@ function priceSearchMetaText() {
 function resultMetaText() {
   const shown = quoteData?.quotes?.length || 0;
   if (currentCat === "price") return priceSearchMetaText();
-  if (currentCat === "game-pc" && lastGameQuery) {
-    return `${lastGameQuery.titles.join(", ")} · ${lastGameQuery.resolution} · ${shown}건`;
-  }
   const title = quoteData?.event_title || quoteData?.series || "";
   return title ? `${title} · ${shown}건` : `${shown}건`;
 }
@@ -3634,9 +3371,6 @@ async function submitPriceSearch(opts = {}) {
   currentCat = "price";
   if (!keepView) resultView = "card";
   updateExtrasUI();
-  $$(".cat-btn").forEach((b) => b.classList.remove("active"));
-  $$(".game-cat-btn").forEach((b) => b.classList.remove("active"));
-  $$(".price-cat-btn").forEach((b) => b.classList.toggle("active", b.dataset.type === priceTargetType));
   show($("#priceSearchBar"));
   updateManwonPreview();
 
@@ -4239,8 +3973,6 @@ async function submitCustomQuote(opts = {}) {
   syncCustomStateFromControls();
   currentCat = "custom";
   updateExtrasUI();
-  $$(".cat-btn, .game-cat-btn, .price-cat-btn, .custom-cat-btn").forEach((b) => b.classList.remove("active"));
-  $("#btnCustomQuote")?.classList.add("active");
   show($("#customQuoteBar"));
 
   const payload = {

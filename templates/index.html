@@ -100,31 +100,30 @@
   <header class="hero">
     <div class="hero-bg"></div>
     <div class="container hero-content">
-      <div id="compuzoneCatGroup" class="hero-actions cat-group">
-        <button id="btnFetchAll" class="btn btn-primary btn-lg cat-btn active" data-cat="ai">
-          <span class="btn-icon">📋</span> AI PC 견적
-        </button>
-        <button class="btn btn-primary btn-lg cat-btn" data-cat="premium">
-          <span class="btn-icon">💎</span> 프리미엄PC
-        </button>
-        <button class="btn btn-primary btn-lg cat-btn" data-cat="iworks">
-          <span class="btn-icon">🏆</span> 아이웍스PC
-        </button>
-        <button class="btn btn-primary btn-lg cat-btn" data-cat="recommend">
-          <span class="btn-icon">👍</span> 추천조립PC
-        </button>
-        <button id="btnGamePc" class="btn btn-primary btn-lg game-cat-btn" type="button">
-          <span class="btn-icon">🎮</span> 게임으로PC찾기
-        </button>
-        <button id="btnPriceSearch" class="btn btn-primary btn-lg price-cat-btn" data-type="assembled" type="button">
-          <span class="btn-icon">💵</span> 조립PC 금액대로 찾기
-        </button>
-        <button id="btnNotebookPriceSearch" class="btn btn-primary btn-lg price-cat-btn" data-type="notebook" type="button">
-          <span class="btn-icon">💻</span> 노트북 금액대로 찾기
-        </button>
-        <button id="btnCustomQuote" class="btn btn-primary btn-lg custom-cat-btn" data-cat="custom" type="button" title="컴퓨존 추천 부품으로 용도별 최저가·추천가·최고가 3종 견적을 한 번에 뽑습니다">
-          <span class="btn-icon">🛠️</span> 맞춤자동견적
-        </button>
+      <!-- 견적 대분류 3개 + 소분류 줄 (app.js syncCzNav 가 선택 표시 · 소분류 줄을 정한다) -->
+      <div id="compuzoneCatGroup" class="cat-group cz-flow">
+        <div class="hero-actions cz-main-row">
+          <span class="cz-step" title="견적 찾기 방법">②</span>
+          <button type="button" class="btn btn-primary btn-lg cz-main-btn active" data-main="product" title="컴퓨존이 조립해 파는 완제품 PC(AI PC · 프리미엄 · 아이웍스 · 추천조립)를 봅니다">
+            <span class="btn-icon">🏪</span> 완제품
+          </button>
+          <button type="button" id="btnCustomQuote" class="btn btn-primary btn-lg cz-main-btn" data-main="custom" title="컴퓨존 추천 부품으로 용도별(사무 · 게임 · 영상 · AI) 최저가 · 추천가 · 최고가 3종 견적을 한 번에 뽑습니다">
+            <span class="btn-icon">🛠️</span> 맞춤자동견적
+          </button>
+          <button type="button" id="btnPriceMain" class="btn btn-primary btn-lg cz-main-btn" data-main="price" title="예산(만원)을 넣어 그 금액대의 조립PC · 노트북을 찾습니다">
+            <span class="btn-icon">💵</span> 금액대별 견적
+          </button>
+        </div>
+        <div id="czSubProduct" class="hero-actions cz-sub-row">
+          <button type="button" id="btnFetchAll" class="btn btn-outline btn-sm cat-btn active" data-cat="ai">📋 AI PC</button>
+          <button type="button" class="btn btn-outline btn-sm cat-btn" data-cat="premium">💎 프리미엄PC</button>
+          <button type="button" class="btn btn-outline btn-sm cat-btn" data-cat="iworks">🏆 아이웍스PC</button>
+          <button type="button" class="btn btn-outline btn-sm cat-btn" data-cat="recommend">👍 추천조립PC</button>
+        </div>
+        <div id="czSubPrice" class="hero-actions cz-sub-row hidden">
+          <button type="button" id="btnPriceSearch" class="btn btn-outline btn-sm price-cat-btn" data-type="assembled">🖥️ 조립PC</button>
+          <button type="button" id="btnNotebookPriceSearch" class="btn btn-outline btn-sm price-cat-btn" data-type="notebook">💻 노트북</button>
+        </div>
       </div>
 
       <div id="appleCatGroup" class="hero-actions cat-group hidden">
@@ -351,7 +350,7 @@
       <div id="emptyState" class="empty-state">
         <div class="empty-icon">🖥️</div>
         <h3>아직 견적이 없습니다</h3>
-        <p>상단 <strong>AI PC · 프리미엄PC · 아이웍스PC · 추천조립PC · 게임으로PC찾기 · 금액대로 찾기</strong> 버튼을 눌러<br />컴퓨존 실시간 견적을 불러오세요.</p>
+        <p>상단 <strong>🏪 완제품 · 🛠️ 맞춤자동견적 · 💵 금액대별 견적</strong> 중 하나를 골라<br />컴퓨존 실시간 견적을 불러오세요.</p>
       </div>
     </div>
   </section>
@@ -879,40 +878,6 @@
   </div>
 
   <!-- 게임으로 PC 찾기 모달 -->
-  <div id="gamePcModal" class="modal-overlay hidden" aria-hidden="true">
-    <div class="modal modal-lg" role="dialog" aria-labelledby="gamePcTitle">
-      <div class="modal-header">
-        <h3 id="gamePcTitle">🎮 게임으로 PC 찾기</h3>
-        <button type="button" class="modal-close btn-modal-close" id="gamePcClose" aria-label="닫기">✕ 닫기</button>
-      </div>
-      <div class="modal-body">
-        <p class="game-pc-lead">컴퓨존 <strong>조립PC → 내 게임PC 찾기</strong>와 동일하게, 게임과 해상도를 고르면 추천 PC 견적을 만듭니다.</p>
-        <div class="game-pc-steps">
-          <button type="button" class="game-step-tab active" data-step="1">STEP 1 · 게임 선택</button>
-          <button type="button" class="game-step-tab" data-step="2">STEP 2 · 해상도 선택</button>
-        </div>
-        <div id="gameStep1" class="game-step-panel">
-          <p class="game-step-hint">원하는 게임을 선택하세요 (최대 4개)</p>
-          <div id="gameSelectedChips" class="game-selected-chips"></div>
-          <div id="gameGrid" class="game-grid"></div>
-        </div>
-        <div id="gameStep2" class="game-step-panel hidden">
-          <p class="game-step-hint">모니터 해상도를 선택하세요</p>
-          <div id="resolutionGrid" class="resolution-grid"></div>
-        </div>
-        <p id="gamePcStatus" class="modal-status"></p>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline" id="gamePcPrev">← 이전</button>
-        <div class="modal-footer-right">
-          <button type="button" class="btn btn-outline" id="gamePcCancel">닫기</button>
-          <button type="button" class="btn btn-primary" id="gamePcNext">다음 · 해상도 선택 →</button>
-          <button type="button" class="btn btn-primary hidden" id="gamePcSubmit">나에게 딱맞는 PC보기</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- 네트워크 공유 접속 안내 모달 -->
   <div id="networkModal" class="modal-overlay hidden" aria-hidden="true">
     <div class="modal" role="dialog" aria-labelledby="networkModalTitle" style="max-width: 580px;">
