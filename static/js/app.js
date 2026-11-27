@@ -1876,15 +1876,6 @@ function syncExtraToggleUI({ included, labelSel, btnSel, name, text, title }) {
   }
 }
 
-function updateRam32Visibility() {
-  const btn = $("#btnRam32Toggle");
-  if (currentStore === "compuzone" && currentCat === "ai") {
-    show(btn);
-  } else {
-    hide(btn);
-  }
-}
-
 function updateExtraButtonsVisibility() {
   const apple = currentStore === "apple";
   const monitorBtn = $("#btnMonitorToggle");
@@ -1901,21 +1892,27 @@ function updateExtraButtonsVisibility() {
     // Apple 견적은 세부 단가를 사양으로만 표기하므로 단가 토글·마진이 의미 없다.
     hide(unitPriceBtn);
     hide(marginBtn);
-  } else if (currentCat === "price" && priceTargetType === "notebook") {
-    // 노트북 검색에는 모니터·키보드·세팅비·메모리 옵션이 적용되지 않는다.
-    hide(monitorBtn);
-    hide(keyboardBtn);
-    hide(setupBtn);
-    hide($("#btnRam32Toggle"));
-    show(unitPriceBtn);
-    show(marginBtn);
   } else {
-    show(monitorBtn);
-    show(keyboardBtn);
-    show(setupBtn);
-    show(unitPriceBtn);
-    show(marginBtn);
-    updateRam32Visibility();
+    // 컴퓨존: 옵션 줄 배치가 바뀌지 않게 다 보이고, 이 분류에 안 맞는 것만 흐리게(extraNa) 한다.
+    // 노트북 검색에는 모니터·키보드·세팅비·메모리 옵션이, 메모리 32GB 는 AI PC 외에는 적용되지 않는다.
+    const notebook = currentCat === "price" && priceTargetType === "notebook";
+    [monitorBtn, keyboardBtn, setupBtn, $("#btnRam32Toggle"), unitPriceBtn, marginBtn].forEach(show);
+    setExtraNa(monitorBtn, notebook);
+    setExtraNa(keyboardBtn, notebook);
+    setExtraNa(setupBtn, notebook);
+    setExtraNa($("#btnRam32Toggle"), currentCat !== "ai", "#ram32ToggleLabel", "메모리32GB로 추가 (해당 없음)");
+  }
+  if (apple) [monitorBtn, keyboardBtn, setupBtn, $("#btnRam32Toggle")].forEach((b) => setExtraNa(b, false));
+}
+
+/** 이 분류에 적용되지 않는 옵션 버튼을 흐리게 한다(disabled 대신 class — 말풍선이 계속 보이게). */
+function setExtraNa(btn, na, labelSel = "", naText = "") {
+  if (!btn) return;
+  btn.classList.toggle("extra-na", na);
+  btn.setAttribute("aria-disabled", na ? "true" : "false");
+  if (na) {
+    btn.title = "이 견적 분류에는 적용되지 않습니다";
+    if (labelSel && $(labelSel)) $(labelSel).textContent = naText;
   }
 }
 
@@ -1961,6 +1958,7 @@ function updateExtrasUI() {
 }
 
 function toggleExtraAndReload(kind) {
+  if ($(`.extra-toggle[data-extra="${kind}"]`)?.classList.contains("extra-na")) return;
   if (kind === "monitor") includeMonitor = !includeMonitor;
   else if (kind === "keyboard") includeKeyboard = !includeKeyboard;
   else if (kind === "ram32") includeRam32 = !includeRam32;
@@ -2951,6 +2949,7 @@ ctoModal?.addEventListener("click", (e) => {
 // Store switcher handler
 function switchStore(store) {
   currentStore = store;
+  document.body.classList.toggle("store-apple", store === "apple");
   const btnCompuzone = $("#storeBtnCompuzone");
   const btnApple = $("#storeBtnApple");
   const groupCompuzone = $("#compuzoneCatGroup");

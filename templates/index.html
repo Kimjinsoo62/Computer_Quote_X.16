@@ -33,13 +33,9 @@
           </button>
         </div>
       </div>
-      <!-- 1행 가운데: 기준일 · 마진 (컴퓨존/Apple 전환 · 견적 옵션은 아래 2행) -->
+      <!-- 1행 가운데: 기준일 (컴퓨존/Apple 전환 · 견적처 · 견적 옵션 · 마진은 아래 2행) -->
       <div class="nav-mid">
         <span class="hero-date nav-date" title="견적 기준일"><strong id="quoteDate">{{ today }}</strong></span>
-        <button type="button" id="btnMarginCycle" class="btn btn-outline btn-sm margin-cycle" data-tip="컴퓨존 견적 마진" aria-label="컴퓨존 견적 마진">
-          <span class="btn-icon">💳</span>
-          <span id="marginCycleLabel">C</span>
-        </button>
       </div>
       <div class="nav-links">
         <button type="button" id="btnNetworkShare" class="btn btn-outline btn-sm" data-tip="네트워크 접속 주소" title="다른 컴퓨터에서 접속할 수 있는 네트워크 IP 주소를 확인하고 복사합니다">
@@ -62,7 +58,7 @@
         </button>
       </div>
     </div>
-    <!-- 2행: 왼쪽에 컴퓨존/Apple 전환, 이어서 견적 옵션 토글 5개 -->
+    <!-- 2행: 왼쪽에 컴퓨존/Apple 전환, 이어서 견적 옵션 토글 5개 + 💳 마진(C → 25 → 20 → 15 → 10 → 0) -->
     <div class="container nav-sub">
         <div class="store-switcher nav-store">
           <button id="storeBtnCompuzone" class="store-tab active" data-store="compuzone">
@@ -73,6 +69,7 @@
           </button>
         </div>
         <div class="nav-toggles">
+          <span class="cz-step cz-only" title="견적 옵션 · 마진">③</span>
           <button type="button" id="btnMonitorToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="monitor" title="견적에서 모니터 포함/제외를 전환합니다">
             <span class="btn-icon">🖥️</span>
             <span id="monitorToggleLabel" class="ib-keep">모니터27 (제외됨)</span>
@@ -92,6 +89,10 @@
           <button type="button" id="btnUnitPriceToggle" class="btn btn-outline btn-sm extra-toggle extra-on" data-extra="unitprice" title="견적서에 품목별 단가·금액을 표시할지 전환합니다">
             <span class="btn-icon">💰</span>
             <span id="unitPriceToggleLabel" class="ib-keep">단가표시</span>
+          </button>
+          <button type="button" id="btnMarginCycle" class="btn btn-outline btn-sm margin-cycle" data-tip="컴퓨존 견적 마진" aria-label="컴퓨존 견적 마진">
+            <span class="btn-icon">💳</span>
+            <span id="marginCycleLabel">C</span>
           </button>
         </div>
     </div>
