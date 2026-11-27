@@ -2735,3 +2735,7 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
   display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
   border-radius: 50%; background: rgba(59, 130, 246, 0.2); color: var(--accent); font-weight: 800; font-size: 1.1rem;
 }
+/* 이 견적 분류에 적용되지 않는 옵션(app.js setExtraNa) · 단계 번호는 컴퓨존에서만 */
+.extra-toggle.extra-na, .extra-toggle.ib.extra-na, .extra-toggle.ib.extra-on.extra-na { opacity: 0.3; filter: grayscale(1); cursor: not-allowed; }
+.store-apple .cz-only { display: none !important; }
+.nav-toggles .cz-step { margin-right: 2px; }
