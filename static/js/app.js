@@ -2285,10 +2285,14 @@ async function loadQuoteInfo() {
 // ---------- ① 견적처 (메인창 2행) ----------
 // 설정 창에 가지 않고 견적처를 바꾼다. 서버의 견적정보(quoteInfo) 전체를 그대로 보내고 견적처 다섯 칸만 바꾼다
 // (save_quote_info 는 안 보낸 키를 기본값으로 되돌리므로 공급자 · 계좌 등도 꼭 같이 보낸다).
-// 목록에 있는 상호만 바로 바꾼다(목록에서 고르기 · 똑같이 입력). 비우거나 목록에 없는 글자로 칸을 벗어나면 원래 견적처로 되돌린다.
-// 목록에 없는 상호는 Enter + 확인 창에서만 새 거래처로 등록하며, 담당자 · 연락처 · 이메일 · 주소는 비운다(앞 견적처의 이메일로 메일이 가지 않게).
+// 입력하는 대로 📒 거래처 목록을 검색해 아래 목록(#navCustDrop)에 보여 주고, 고르면 그 거래처의 연락처까지 저장한다.
+// 목록에 없는 상호는 목록 맨 아래 [➕ 새 거래처로 등록] → 등록 창(#navCustRegModal)에서 연락처를 적어 등록하고 바로 견적처로 쓴다.
+// 비우거나 목록에 없는 글자로 칸을 벗어나면 원래 견적처로 되돌린다(잘못 저장되지 않게).
 // 견적처는 견적서 표시에만 쓰이므로 컴퓨존을 다시 수집하지 않고 화면만 새로 그린다.
+const NAV_CUST_MAX = 15; // 검색 목록에 보이는 최대 건수
 let navCustomerBusy = false;
+let navCustItems = []; // 지금 목록의 줄: {type: "cust", c} | {type: "new", name}
+let navCustActive = -1;
 
 function syncNavCustomer() {
   const input = $("#navCustomer");
@@ -2301,7 +2305,88 @@ function revertNavCustomer() {
   if (input) input.value = quoteInfo?.customer_name || "";
 }
 
-async function applyNavCustomer({ allowNew = false } = {}) {
+/** 상호 · 담당자 · 전화번호로 거래처를 찾는다. 상호가 그 글자로 시작 → 상호에 포함 → 담당자 → 전화번호 순. */
+function searchNavCustomers(text) {
+  const norm = (v) => String(v || "").toLowerCase().replace(/\s+/g, "");
+  const q = norm(text);
+  const digits = String(text || "").replace(/\D/g, "");
+  if (!q) return { list: [], total: 0 };
+  const seen = new Set();
+  const hits = [];
+  for (const c of custList) {
+    const name = (c.name || "").trim();
+    if (!name || seen.has(name)) continue;
+    const n = norm(name);
+    let rank = -1;
+    if (n.startsWith(q)) rank = 0;
+    else if (n.includes(q)) rank = 1;
+    else if (norm(c.manager).includes(q)) rank = 2;
+    else if (digits.length >= 3 && String(c.phone || "").replace(/\D/g, "").includes(digits)) rank = 3;
+    if (rank < 0) continue;
+    seen.add(name);
+    hits.push({ c, rank, n });
+  }
+  hits.sort((a, b) => a.rank - b.rank || a.n.length - b.n.length || a.n.localeCompare(b.n, "ko"));
+  return { list: hits.slice(0, NAV_CUST_MAX).map((h) => h.c), total: hits.length };
+}
+
+function hideNavCustDrop() {
+  hide($("#navCustDrop"));
+  navCustItems = [];
+  navCustActive = -1;
+}
+
+function renderNavCustDrop() {
+  const input = $("#navCustomer");
+  const drop = $("#navCustDrop");
+  if (!input || !drop) return;
+  const text = input.value.trim();
+  if (!text) {
+    drop.innerHTML = `<div class="ncd-hint">상호 · 담당자 · 전화번호로 검색합니다 (📒 거래처 ${custList.length.toLocaleString("ko-KR")}곳)</div>`;
+    navCustItems = [];
+    navCustActive = -1;
+    show(drop);
+    return;
+  }
+  const { list, total } = searchNavCustomers(text);
+  navCustItems = list.map((c) => ({ type: "cust", c }));
+  if (!findCustomerByName(text)) navCustItems.push({ type: "new", name: text });
+  if (navCustActive >= navCustItems.length) navCustActive = navCustItems.length - 1;
+  const rows = navCustItems.map((it, i) => {
+    const cls = `ncd-row${i === navCustActive ? " active" : ""}`;
+    if (it.type === "new") {
+      return `<div class="${cls} ncd-new" data-i="${i}"><span>➕ '<strong>${escapeHtml(it.name)}</strong>' 새 거래처로 등록…</span></div>`;
+    }
+    const sub = [it.c.manager, it.c.phone].filter(Boolean).join(" · ");
+    return `<div class="${cls}" data-i="${i}"><strong>${escapeHtml(it.c.name.trim())}</strong>${sub ? `<span class="ncd-sub">${escapeHtml(sub)}</span>` : ""}</div>`;
+  });
+  const more = total > list.length ? `<div class="ncd-hint">${total.toLocaleString("ko-KR")}건 중 ${list.length}건 — 더 입력하면 좁혀집니다</div>` : "";
+  const none = !list.length ? `<div class="ncd-hint">📒 거래처 목록에 '${escapeHtml(text)}'이(가) 없습니다</div>` : "";
+  drop.innerHTML = none + rows.join("") + more;
+  drop.querySelectorAll(".ncd-row").forEach((row) => {
+    row.addEventListener("mousedown", (e) => e.preventDefault()); // 칸에서 포커스가 빠지지 않게
+    row.addEventListener("click", () => pickNavCustItem(Number(row.dataset.i)));
+  });
+  show(drop);
+  drop.querySelector(".ncd-row.active")?.scrollIntoView({ block: "nearest" });
+}
+
+function pickNavCustItem(i) {
+  const it = navCustItems[i];
+  const input = $("#navCustomer");
+  if (!it || !input) return;
+  hideNavCustDrop();
+  if (it.type === "new") {
+    openNavCustReg(it.name);
+    return;
+  }
+  input.value = it.c.name.trim();
+  applyNavCustomer();
+  input.blur();
+}
+
+/** 칸의 상호가 📒 거래처 목록에 있으면 그 거래처로 견적처를 저장한다. 없거나 비면 원래 견적처로 되돌린다. */
+async function applyNavCustomer() {
   const input = $("#navCustomer");
   if (!input || navCustomerBusy) return;
   const name = input.value.trim();
@@ -2316,28 +2401,21 @@ async function applyNavCustomer({ allowNew = false } = {}) {
   }
   if (name === (quoteInfo.customer_name || "").trim()) return;
   navCustomerBusy = true;
-  // 거래처 목록을 아직 못 읽었으면 먼저 읽는다(안 그러면 등록된 거래처를 새 거래처로 보고 연락처를 비워 덮어쓴다)
+  // 거래처 목록을 아직 못 읽었으면 먼저 읽는다(안 그러면 등록된 거래처를 못 찾는다)
   if (!custListLoaded) await loadCustomers();
   navCustomerBusy = false;
-  if (!custListLoaded) {
-    alert("거래처 목록을 불러오지 못해 견적처를 바꾸지 못했습니다. 잠시 뒤 다시 시도하세요.");
-    input.value = quoteInfo.customer_name || "";
-    return;
-  }
   const c = findCustomerByName(name);
   if (!c) {
-    if (!allowNew || !confirm(`'${name}'은(는) 📒 거래처 목록에 없습니다.\n새 거래처로 등록하고 이 견적의 견적처로 정할까요?\n(담당자 · 연락처 · 이메일 · 주소는 비어 있으니 ⚙️ 설정 → 📒 거래처에서 채우세요)`)) {
-      revertNavCustomer();
-      return;
-    }
+    revertNavCustomer(); // 새 거래처는 [➕ 새 거래처로 등록] 창에서만
+    return;
   }
   const payload = { ...quoteInfo };
   for (const key of Object.keys(qiFields)) payload[key] = quoteInfo[key] ?? "";
-  payload.customer_name = name;
-  payload.customer_manager = c?.manager || "";
-  payload.customer_phone = c?.phone || "";
-  payload.customer_email = c?.email || "";
-  payload.customer_address = c?.address || "";
+  payload.customer_name = c.name.trim();
+  payload.customer_manager = c.manager || "";
+  payload.customer_phone = c.phone || "";
+  payload.customer_email = c.email || "";
+  payload.customer_address = c.address || "";
   navCustomerBusy = true;
   input.classList.remove("nav-cust-ok", "nav-cust-err");
   try {
@@ -2352,10 +2430,10 @@ async function applyNavCustomer({ allowNew = false } = {}) {
     qiFillForm(quoteInfo); // 설정 창 칸도 같은 값으로
     syncQuoteInfoToTaskReport(true);
     updateBlinkWarnings();
-    if (name && !c) await custUpsertFromForm({ quiet: true }); // 새 상호는 거래처 목록에도
     qiRerender();
+    input.value = quoteInfo.customer_name || name;
     input.classList.add("nav-cust-ok");
-    input.title = name ? `견적처 '${name}' 저장됨${c ? "" : " (새 거래처로 등록)"}` : "견적처를 비웠습니다";
+    input.title = `견적처 '${c.name.trim()}' 저장됨`;
   } catch (e) {
     input.classList.add("nav-cust-err");
     input.title = e.message;
@@ -2366,24 +2444,116 @@ async function applyNavCustomer({ allowNew = false } = {}) {
   }
 }
 
+// ➕ 새 거래처 등록 창: 상호 · 담당자 · 연락처 · 이메일 · 주소를 적어 📒 거래처 목록에 넣고 바로 견적처로 쓴다
+const NCR_FIELDS = { name: "#ncrName", manager: "#ncrManager", phone: "#ncrPhone", email: "#ncrEmail", address: "#ncrAddress" };
+
+function openNavCustReg(name = "") {
+  const modal = $("#navCustRegModal");
+  if (!modal) return;
+  for (const [key, sel] of Object.entries(NCR_FIELDS)) {
+    const el = $(sel);
+    if (el) el.value = key === "name" ? name : "";
+  }
+  $("#ncrStatus").textContent = "";
+  show(modal);
+  (name ? $("#ncrManager") : $("#ncrName"))?.focus();
+}
+
+function closeNavCustReg() {
+  hide($("#navCustRegModal"));
+  revertNavCustomer();
+}
+
+async function saveNavCustReg() {
+  const data = {};
+  for (const [key, sel] of Object.entries(NCR_FIELDS)) data[key] = ($(sel)?.value || "").trim();
+  data.phone = formatPhone(data.phone);
+  const status = $("#ncrStatus");
+  if (!data.name || isDummyValue(data.name, DUMMY_VALUES.names)) {
+    status.textContent = "상호(거래처명)를 실제 이름으로 입력해 주세요.";
+    $("#ncrName")?.focus();
+    return;
+  }
+  const btn = $("#ncrSave");
+  if (btn) btn.disabled = true;
+  try {
+    if (!custListLoaded) await loadCustomers();
+    if (findCustomerByName(data.name)) {
+      // 이미 있는 상호면 덮어쓰지 않고 그 거래처를 쓴다
+      status.textContent = `'${data.name}'은(는) 이미 📒 거래처 목록에 있어 그 거래처를 견적처로 적용합니다.`;
+    } else {
+      const res = await fetch("/api/customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) throw new Error(`거래처 등록 실패 (${res.status})`);
+      const saved = (await res.json().catch(() => ({}))).customer || {};
+      await loadCustomers();
+      // 다시 읽은 목록에 아직 없으면(읽기 실패 등) 방금 등록한 거래처를 목록에 넣어 바로 견적처로 쓸 수 있게 한다
+      if (!findCustomerByName(data.name)) custList.push({ ...data, ...saved, name: data.name });
+    }
+    hide($("#navCustRegModal"));
+    const input = $("#navCustomer");
+    if (input) input.value = data.name;
+    await applyNavCustomer();
+  } catch (e) {
+    status.textContent = e.message;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 (() => {
   const input = $("#navCustomer");
   if (!input) return;
-  input.addEventListener("focus", () => { if (!custListLoaded) loadCustomers(); });
-  setTimeout(() => { if (!custListLoaded) loadCustomers(); }, 0); // 시작할 때 자동완성 목록을 채워 둔다
-  input.addEventListener("input", (e) => {
-    // 자동완성 목록에서 고름(목록에 있는 상호일 때만 바로 저장)
-    if ((!e.inputType || e.inputType === "insertReplacementText") && findCustomerByName(input.value)) applyNavCustomer();
+  setTimeout(() => { if (!custListLoaded) loadCustomers(); }, 0); // 시작할 때 검색 목록을 읽어 둔다
+  input.addEventListener("focus", async () => {
+    input.select(); // 바로 새로 입력할 수 있게
+    if (!custListLoaded) await loadCustomers();
+    navCustActive = -1;
+    renderNavCustDrop();
   });
-  input.addEventListener("change", () => applyNavCustomer()); // 칸을 벗어남: 목록에 있으면 저장, 아니면 되돌림
-  input.addEventListener("keydown", async (e) => {
-    if (e.key === "Enter") {
+  input.addEventListener("input", () => {
+    navCustActive = -1;
+    renderNavCustDrop();
+  });
+  input.addEventListener("blur", () => setTimeout(hideNavCustDrop, 120));
+  input.addEventListener("change", () => {
+    // 칸을 벗어남: 등록 창을 열었으면 그대로 두고, 아니면 목록에 있을 때만 저장(없으면 되돌림)
+    if (!$("#navCustRegModal")?.classList.contains("hidden")) return;
+    applyNavCustomer();
+  });
+  input.addEventListener("keydown", (e) => {
+    const n = navCustItems.length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!n) return;
       e.preventDefault();
-      await applyNavCustomer({ allowNew: true }); // 목록에 없는 상호는 확인 후 새 거래처로
-      input.blur();
+      navCustActive = e.key === "ArrowDown" ? (navCustActive + 1) % n : (navCustActive - 1 + n) % n;
+      renderNavCustDrop();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (navCustActive >= 0) pickNavCustItem(navCustActive);
+      else if (findCustomerByName(text)) { hideNavCustDrop(); applyNavCustomer(); input.blur(); }
+      else if (n === 2 && navCustItems[0].type === "cust") pickNavCustItem(0); // 검색 결과가 하나뿐이면 그것
+      else if (text) pickNavCustItem(navCustItems.findIndex((it) => it.type === "new"));
     } else if (e.key === "Escape") {
+      hideNavCustDrop();
       revertNavCustomer();
       input.blur();
+    }
+  });
+  $("#ncrSave")?.addEventListener("click", saveNavCustReg);
+  $("#ncrCancel")?.addEventListener("click", closeNavCustReg);
+  $("#ncrClose")?.addEventListener("click", closeNavCustReg);
+  $("#navCustRegModal")?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      closeNavCustReg();
+    } else if (e.key === "Enter" && e.target.tagName === "INPUT") {
+      e.preventDefault();
+      saveNavCustReg();
     }
   });
 })();
@@ -2504,7 +2674,7 @@ function formatPhone(value) {
   if (d.length === 8 && ["15", "16", "18"].includes(d.slice(0, 2))) return `${d.slice(0, 4)}-${d.slice(4)}`;
   return text;
 }
-const PHONE_INPUTS = '#qiSupplierPhone, #qiCustomerPhone, #trCompanyPhone, #trCustPhone, [data-ts-cust="phone"]';
+const PHONE_INPUTS = '#qiSupplierPhone, #qiCustomerPhone, #trCompanyPhone, #trCustPhone, #ncrPhone, [data-ts-cust="phone"]';
 // 칸을 벗어날 때(change) - 를 넣는다. 자동으로 채운 값은 fillPhoneInputs() 로 맞춘다.
 document.addEventListener("change", (e) => {
   const el = e.target;

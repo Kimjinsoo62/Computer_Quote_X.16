@@ -72,7 +72,10 @@
         <div class="nav-customer">
           <span class="cz-step cz-only" title="견적처">①</span>
           <label for="navCustomer" class="nav-cust-label">견적처</label>
-          <input type="text" id="navCustomer" list="custNameList" autocomplete="off" placeholder="거래처 고르기 · 입력" title="📒 거래처 목록에서 고르면 담당자 · 연락처 · 이메일 · 주소까지 불러와 바로 저장합니다. 목록에 없는 상호는 새 거래처로 등록됩니다" />
+          <div class="nav-cust-box">
+            <input type="text" id="navCustomer" autocomplete="off" placeholder="거래처명 · 담당자 · 전화 검색" title="입력하는 대로 📒 거래처 목록을 검색합니다. 고르면 담당자 · 연락처 · 이메일 · 주소까지 불러와 바로 저장하고, 목록에 없으면 ➕ 새 거래처로 등록합니다" />
+            <div id="navCustDrop" class="nav-cust-drop hidden" role="listbox"></div>
+          </div>
         </div>
         <div class="nav-toggles">
           <span class="cz-step cz-only" title="견적 옵션 · 마진">③</span>
@@ -883,6 +886,34 @@
   </div>
 
   <!-- 게임으로 PC 찾기 모달 -->
+  <!-- ➕ 새 거래처 등록 (① 견적처 검색 목록 맨 아래 → app.js openNavCustReg / saveNavCustReg) -->
+  <div id="navCustRegModal" class="modal-overlay hidden" aria-hidden="true">
+    <div class="modal ncr-modal" role="dialog" aria-labelledby="ncrTitle">
+      <div class="modal-header">
+        <h3 id="ncrTitle">➕ 새 거래처 등록</h3>
+        <button type="button" class="modal-close btn-modal-close" id="ncrClose" aria-label="닫기" data-ib-skip>✕ 닫기</button>
+      </div>
+      <div class="modal-body">
+        <p class="ncr-lead">📒 거래처 목록에 등록하고 <strong>이 견적의 견적처</strong>로 바로 적용합니다. 상호 외의 칸은 비워도 되며 나중에 ⚙️ 설정 → 📒 거래처에서 고칠 수 있습니다.</p>
+        <div class="ncr-grid">
+          <label><span>상호(거래처명) <b>*</b></span><input type="text" id="ncrName" autocomplete="off" /></label>
+          <label>대표 · 담당자<input type="text" id="ncrManager" autocomplete="off" /></label>
+          <label>연락처<input type="text" id="ncrPhone" autocomplete="off" placeholder="예: 010-1234-5678" /></label>
+          <label>이메일<input type="email" id="ncrEmail" autocomplete="off" placeholder="견적서 메일 받는 주소" /></label>
+          <label class="ncr-wide">주소<input type="text" id="ncrAddress" autocomplete="off" /></label>
+        </div>
+        <p id="ncrStatus" class="ncr-status"></p>
+      </div>
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-outline btn-sm" id="ncrCancel" data-ib-skip>취소</button>
+          <button type="button" class="btn btn-primary btn-sm" id="ncrSave" data-ib-skip>💾 등록하고 견적처로 적용</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 네트워크 공유 접속 안내 모달 -->
   <div id="networkModal" class="modal-overlay hidden" aria-hidden="true">
     <div class="modal" role="dialog" aria-labelledby="networkModalTitle" style="max-width: 580px;">
