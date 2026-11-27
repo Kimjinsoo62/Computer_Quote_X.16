@@ -107,10 +107,11 @@
         <ul>
           <li><strong>① → ④ 순서대로 견적 뽑기</strong>: 화면을 <strong>① 견적처 → ② 견적 찾기 → ③ 옵션 · 마진 → ④ 견적서</strong> 순서로 정리했습니다. 동그라미 번호를 따라 왼쪽에서 오른쪽, 위에서 아래로 진행하면 됩니다. (<a href="#s6">6번 항목</a>)</li>
           <li><strong>② 견적 대분류 3개</strong>: 컴퓨존 버튼 8개를 <strong>🏪 완제품 · 🛠️ 맞춤자동견적 · 💵 금액대별 견적</strong> 3개로 묶었습니다. 완제품을 누르면 아래에 AI PC · 프리미엄PC · 아이웍스PC · 추천조립PC, 금액대별 견적을 누르면 조립PC · 노트북이 나옵니다. <strong>🎮 게임으로PC찾기는 없앴습니다</strong> — 게임용 견적은 🛠️ 맞춤자동견적의 FHD · QHD · 4K 게이밍에서 뽑습니다. (<a href="#s4">4번 항목</a>)</li>
-          <li><strong>① 견적처 바로 고르기</strong>: 메인창 둘째 줄의 <strong>견적처</strong> 칸에서 거래처를 고르면(글자를 치면 목록이 나옴) 담당자 · 연락처 · 이메일 · 주소까지 바로 저장되어 견적서에 들어갑니다. ⚙️ 설정에 가지 않아도 됩니다. (<a href="#s6">6번 항목</a>)</li>
+          <li><strong>① 견적처 바로 고르기</strong>: 메인창 둘째 줄의 <strong>견적처</strong> 칸에서 거래처를 고르면(글자를 치면 목록이 나옴) 담당자 · 연락처 · 이메일 · 주소까지 바로 저장되어 견적서에 들어갑니다. ⚙️ 설정에 가지 않아도 됩니다. 칸을 비우거나 목록에 없는 글자인 채로 벗어나면 원래 견적처로 되돌아가고, 새 상호는 <span class="manual-key">Enter</span> + 확인 창으로만 등록됩니다. (<a href="#s6">6번 항목</a>)</li>
           <li><strong>③ 옵션 줄 고정 · 💳 마진 위치</strong>: 견적 분류에 맞지 않는 옵션은 숨기지 않고 <strong>흐리게</strong> 보여(예: 노트북의 모니터 · 키보드 · 세팅비, AI PC 외의 메모리 32GB "해당 없음") 버튼 자리가 바뀌지 않습니다. 💳 마진 버튼(C → 25 → 20 → 15 → 10 → 0, 방식은 그대로)은 옵션 줄 끝으로 옮겼습니다. (<a href="#s5">5번 항목</a>)</li>
           <li><strong>④ 카드 버튼 정리</strong>: 컴퓨존 카드에는 <strong>📄 견적서 만들기</strong>와 <strong>🧺 장바구니</strong>만 크게 보이고, 상품상세 · 다나와 · 쿠팡 · 번개장터 · 중고나라 · 거래명세서는 <strong>⋯ 더보기</strong>를 누르면 펼쳐집니다. Apple 카드는 그대로입니다. (<a href="#s4">4번 항목</a>)</li>
           <li><strong>마지막에 쓴 서식 먼저</strong>: 📄 견적서 만들기를 누르면 <strong>마지막에 받거나 메일로 보낸 서식</strong>이 바로 크게 열립니다. 다른 서식은 폼 번호나 ⬅ 서식 목록으로 고릅니다. (<a href="#s11">11번 항목</a>)</li>
+          <li><strong>📐 조립 구성 공식 안내 삭제</strong>: 🛠️ 맞춤자동견적에서 용도를 고르면 나오던 초록색 <strong>"📐 … 구성 공식"</strong> 안내 상자를 없애 게임 · 프로그램 선택 칸이 바로 위로 올라옵니다. (<a href="#s4">4번 항목</a>)</li>
           <li><strong>✍️ 직접 작성</strong>: 대분류 줄 끝의 ✍️ 직접 작성으로 설정 창을 거치지 않고 품목을 직접 적는 견적(📝 새 견적 만들기)을 엽니다. (<a href="#s10-mq">10번 항목</a>)</li>
         </ul>
         <strong>Ver XII.61 주요 변경</strong>
@@ -971,7 +972,7 @@
         <li>각 견적 카드 하단에 <strong>⚡ 번개장터</strong> 및 <strong>🟢 중고나라</strong> 버튼이 배치되어 있습니다.</li>
         <li><strong>조립PC 스마트 검색어 변환</strong>: 중고 장터에는 '아이웍스-0225' 같은 유통사 모델명이 등록되지 않습니다. 본 프로그램은 PC 견적 분석 엔진을 통해 <strong>핵심 부품인 CPU + 그래픽카드</strong>(예: <code>7800X3D RTX 4070 SUPER</code>, <code>i5 14400F RTX 4060</code>)로 검색어를 스마트하게 자동 조합하여 실제 거래 게시글만 콕 집어 열어 줍니다.</li>
         <li><strong>Apple 정품 검색</strong>: 애플 제품은 중고 장터에서 많이 쓰는 한글 제품명과 핵심 사양(예: <code>맥북 에어 13 M5</code>)으로 변환해 검색합니다.</li>
-        <li><strong>노트북 검색</strong>: 💻 노트북 금액대로 찾기 카드는 <strong>제조사 + 제품명</strong>으로 검색합니다. 사양 괄호 · 색상 · 홍보 문구 · 제품 코드는 뺍니다(예: <code>[MSI] 모던 14 C7M-R5 (Ryzen5 7530U/8GB/…)</code> → <code>MSI 모던 14</code>).</li>
+        <li><strong>노트북 검색</strong>: 💵 금액대별 견적 → 💻 노트북 카드는 <strong>제조사 + 제품명</strong>으로 검색합니다. 사양 괄호 · 색상 · 홍보 문구 · 제품 코드는 뺍니다(예: <code>[MSI] 모던 14 C7M-R5 (Ryzen5 7530U/8GB/…)</code> → <code>MSI 모던 14</code>).</li>
       </ul>
     </section>
 
@@ -1014,7 +1015,7 @@
         <tr><td>견적일</td><td>견적일</td><td>비워 두면 엑셀 다운로드 당일 날짜가 자동 입력됩니다.</td></tr>
         <tr><td>추가 품목 금액</td><td>모니터, 키보드마우스, 초기 세팅비 기본 단가</td><td>기본값을 매장 정책에 맞게 자유롭게 수정할 수 있습니다. 0원으로 설정 시 '별도청구'로 표기됩니다.</td></tr>
         <tr><td>입금 계좌</td><td>은행명, 계좌번호, 예금주</td><td>계좌번호를 입력하고 저장하면 모든 Excel 견적서(폼1~폼8) 맨 아래에 <code>■ 입금 계좌 : 은행 계좌번호 (예금주 : 이름)</code>이 표시되고, 작업내역서에도 유의사항 바로 위(Excel은 31행)에 같은 문구가 들어갑니다. 계좌번호를 비우면 표시하지 않습니다.</td></tr>
-        <tr><td>🧺 컴퓨존 계정</td><td>컴퓨존 아이디, 비밀번호</td><td>견적 카드의 <strong>🧺 컴퓨존 장바구니</strong>에 쓰입니다. <strong>💾 계정 저장</strong>을 누르면 이 PC 에 저장되고(견적 정보 💾 저장과 따로), 비밀번호는 Gmail 앱 비밀번호처럼 이 PC · 이 Windows 사용자만 풀 수 있게 암호화됩니다(<code>data\settingspp_settings.json</code>). 비밀번호 칸을 비우고 저장하면 아이디만 바뀌고, 아이디를 지우고 저장하면 계정이 지워집니다.</td></tr>
+        <tr><td>🧺 컴퓨존 계정</td><td>컴퓨존 아이디, 비밀번호</td><td>견적 카드의 <strong>🧺 장바구니</strong>에 쓰입니다. <strong>💾 계정 저장</strong>을 누르면 이 PC 에 저장되고(견적 정보 💾 저장과 따로), 비밀번호는 Gmail 앱 비밀번호처럼 이 PC · 이 Windows 사용자만 풀 수 있게 암호화됩니다(<code>data\settingspp_settings.json</code>). 비밀번호 칸을 비우고 저장하면 아이디만 바뀌고, 아이디를 지우고 저장하면 계정이 지워집니다.</td></tr>
       </table>
       <ul>
         <li><strong>💾 저장 (견적서에 적용)</strong>: 입력한 값을 저장해 모든 견적서 · 작업내역서에 적용합니다. 공급자 정보는 작업내역서의 업체 정보에도 채워집니다.</li>
@@ -1024,6 +1025,7 @@
       <h3>📒 거래처 탭</h3>
       <p>왼쪽 <strong>📒 거래처 목록</strong>에서 자주 쓰는 거래처를 관리하고, 오른쪽에서 <strong>이번 견적서를 받을 견적처</strong>(상호명 · 대표/담당자 · 연락처 · 이메일 · 주소)를 정합니다. 상호명은 Excel 파일 이름 맨 앞(거래처명)에도 쓰입니다.</p>
       <ul>
+        <li><strong>메인창 ① 견적처 칸</strong>: 설정 창을 열지 않고 메인창 둘째 줄의 <strong>견적처</strong> 칸에서 거래처를 고르면 이 탭의 💾 저장과 같은 저장을 합니다(공급자 · 계좌 · 추가 금액은 그대로). (<a href="#s6">6번 항목</a>)</li>
         <li><strong>💾 저장 (견적서에 적용)</strong>: 견적처를 저장해 모든 견적서 · 작업내역서에 적용하고, 거래처 목록에도 <strong>자동 등록(같은 상호면 갱신)</strong>합니다. 🧩 견적요소 탭에서 고친 값도 함께 저장됩니다(두 탭의 💾 저장은 같은 저장입니다).</li>
         <li><strong>📒 거래처 목록에만 저장</strong>: 견적서에는 적용하지 않고 지금 견적처 칸의 내용만 거래처 목록에 저장합니다.</li>
         <li><strong>➕ 신규</strong>: 견적처 칸을 비워 새 거래처를 입력합니다. 입력 후 💾 저장 또는 📒 버튼을 누르세요.</li>
@@ -1043,7 +1045,7 @@
       <table class="manual-table">
         <tr><th>구분</th><th>무엇인가</th><th>행 버튼</th></tr>
         <tr><td><strong>📝 작성본</strong></td><td>📝 새 견적 만들기로 직접 작성해 <strong>💾 저장</strong>한 견적입니다(<code>data\manual_quotes\manual_quotes.json</code>). 다시 열어 고칠 수 있습니다. 제목 옆 <strong>📥N</strong>은 이 작성본으로 만든 보관 파일 수입니다.</td><td><strong>✏️ 열기</strong>(작성 창에서 수정 · 미리보기 · 이메일) · <strong>📥 Excel</strong>(저장된 서식으로 받기, 보관 파일로도 남음) · <strong>✕ 삭제</strong>(작성본만 지움, 보관 파일은 남음)</td></tr>
-        <tr><td><strong>📥 보관 파일</strong></td><td>카드의 📥 엑셀 견적서, 작성 창의 📥 Excel · ✉️ 이메일로 만든 Excel 사본입니다(<code>data\quote_archive</code> 폴더). 구분 칸에 출처(💻 컴퓨존 · 🍎 Apple · 📝 직접작성)가 함께 보입니다.</td><td><strong>📥 받기</strong> · <strong>📝 원본</strong>(작성본에서 만든 파일만, 그 작성본을 작성 창에서 엶) · <strong>📂</strong>(탐색기에서 파일 위치 열기) · <strong>✕ 삭제</strong></td></tr>
+        <tr><td><strong>📥 보관 파일</strong></td><td>카드의 📄 견적서 만들기(Apple: 📥 엑셀 견적서), 작성 창의 📥 Excel · ✉️ 이메일로 만든 Excel 사본입니다(<code>data\quote_archive</code> 폴더). 구분 칸에 출처(💻 컴퓨존 · 🍎 Apple · 📝 직접작성)가 함께 보입니다.</td><td><strong>📥 받기</strong> · <strong>📝 원본</strong>(작성본에서 만든 파일만, 그 작성본을 작성 창에서 엶) · <strong>📂</strong>(탐색기에서 파일 위치 열기) · <strong>✕ 삭제</strong></td></tr>
       </table>
       <ul>
         <li><strong>➕ 새 견적 만들기</strong>: 맨 왼쪽 버튼을 누르면 서식 8개가 펼쳐지고(다시 누르면 접힘), 하나를 고르면 빈 견적 작성 창이 열립니다. 아래 <a href="#s10-mq">📝 새 견적 만들기</a>를 보세요.</li>
@@ -1134,7 +1136,7 @@
         <strong>✉️ 처음 한 번: 보내는 Gmail 계정 설정</strong>: 메일 발송 창 맨 위에서 <strong>보내는 Gmail 주소</strong>와 <strong>앱 비밀번호</strong>(16자리)를 넣고 <strong>💾 저장 (로그인 확인)</strong>을 누르면 Gmail 에 실제로 로그인해 본 뒤 저장합니다. Gmail 일반 비밀번호는 쓸 수 없으니, Google 계정에서 <strong>2단계 인증</strong>을 켠 뒤 <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">앱 비밀번호 만들기</a>에서 받으세요. 발송 창의 <strong>❓ 앱 비밀번호 가져오는 법</strong> 버튼을 누르면 2단계 인증 · 앱 비밀번호 페이지 바로가기와 함께 순서(앱 이름 입력 → 만들기 → 16자리 복사 → 붙여넣기 → 저장)가 팝업으로 나옵니다. 비밀번호는 서버 PC 의 <code>data\settings\app_settings.json</code>에 Windows 암호화(DPAPI)로 저장되어 이 PC · 이 Windows 사용자만 풀 수 있고, GitHub 에는 올라가지 않습니다. 계정을 바꾸려면 발송 창의 <strong>계정 변경</strong>을 누르세요. 메일은 서버 PC 에서 보내므로 같은 네트워크의 다른 PC 에서 눌러도 같은 계정으로 나갑니다. 보낸 메일은 Gmail 의 <strong>보낸편지함</strong>에 남습니다.
       </div>
       <div class="manual-tip">
-        <strong>🗃️ 견적서 보관함</strong>: 카드별 <strong>📥 엑셀 견적서</strong>로 내려받은 최종 견적서는 프로그램 폴더의 <code>data\quote_archive\</code>에 자동으로 한 부 더 저장됩니다. 보관 파일 이름은 <strong>거래처명</strong>(견적처 상호)으로 시작해 탐색기에서 거래처별로 모여 보입니다(예: <code>영일오엔씨_입문형_아이웍스X-0216_…_2026-10-26_20261026-153012-120.xlsx</code>, 끝의 숫자는 저장 시각). 보관본에는 용량을 줄이기 위해 썸네일이 든 <strong>서식 목록</strong> 시트가 들어가지 않으며, 그 외 내용은 내려받은 파일과 같습니다. <strong>⚙️ 설정 → 🗂️ 견적서</strong> 탭을 열면 직접 작성한 견적(📝 작성본)과 함께 <strong>📥 보관 파일</strong>로 최신순 · 15개씩 보이고(저장 시각 · 서식 · 마진 · 파일명은 행에 마우스를 올리면 툴팁으로 표시), 검색 · <strong>📥 받기</strong>(다시 내려받기) · <strong>📝 원본</strong>(작성본에서 만든 파일) · <strong>📂</strong>(서버 PC 탐색기에서 파일 선택) · <strong>✕ 삭제</strong>를 할 수 있습니다(<a href="#s10">10번 항목</a>). <strong>💽 백업 (ZIP)</strong>은 보관 파일 전체를 작업내역서와 같은 백업 폴더에 <code>견적서_백업_날짜_시각.zip</code>(목록 <code>index.json</code> + 모든 Excel)으로 저장하고 백업 폴더를 열어 줍니다. <strong>📂 보관 폴더</strong>는 <code>data\quote_archive\</code> 자체를 엽니다. 복구는 ZIP 안의 <code>index.json</code>과 <code>excel/</code>의 파일을 <code>data\quote_archive\</code>에 그대로 복사하면 됩니다.
+        <strong>🗃️ 견적서 보관함</strong>: 카드별 <strong>📄 견적서 만들기</strong>(Apple: <strong>📥 엑셀 견적서</strong>)로 내려받은 최종 견적서는 프로그램 폴더의 <code>data\quote_archive\</code>에 자동으로 한 부 더 저장됩니다. 보관 파일 이름은 <strong>거래처명</strong>(견적처 상호)으로 시작해 탐색기에서 거래처별로 모여 보입니다(예: <code>영일오엔씨_입문형_아이웍스X-0216_…_2026-10-26_20261026-153012-120.xlsx</code>, 끝의 숫자는 저장 시각). 보관본에는 용량을 줄이기 위해 썸네일이 든 <strong>서식 목록</strong> 시트가 들어가지 않으며, 그 외 내용은 내려받은 파일과 같습니다. <strong>⚙️ 설정 → 🗂️ 견적서</strong> 탭을 열면 직접 작성한 견적(📝 작성본)과 함께 <strong>📥 보관 파일</strong>로 최신순 · 15개씩 보이고(저장 시각 · 서식 · 마진 · 파일명은 행에 마우스를 올리면 툴팁으로 표시), 검색 · <strong>📥 받기</strong>(다시 내려받기) · <strong>📝 원본</strong>(작성본에서 만든 파일) · <strong>📂</strong>(서버 PC 탐색기에서 파일 선택) · <strong>✕ 삭제</strong>를 할 수 있습니다(<a href="#s10">10번 항목</a>). <strong>💽 백업 (ZIP)</strong>은 보관 파일 전체를 작업내역서와 같은 백업 폴더에 <code>견적서_백업_날짜_시각.zip</code>(목록 <code>index.json</code> + 모든 Excel)으로 저장하고 백업 폴더를 열어 줍니다. <strong>📂 보관 폴더</strong>는 <code>data\quote_archive\</code> 자체를 엽니다. 복구는 ZIP 안의 <code>index.json</code>과 <code>excel/</code>의 파일을 <code>data\quote_archive\</code>에 그대로 복사하면 됩니다.
       </div>
       <div class="manual-tip">
         <strong>받은 파일</strong>: 시트가 하나뿐인 파일이며 시트 이름은 <code>견   적   서</code>, 파일 이름 끝에 <code>_폼3보고서</code>처럼 서식이 붙습니다. 다른 서식도 필요하면 📄 견적서 만들기(Apple: 📥 엑셀 견적서)를 다시 눌러 하나 더 고르세요.
@@ -1281,7 +1283,7 @@
         </tr>
         <tr>
           <td>견적서 엑셀에 공급자나 고객 정보가 비어 있음</td>
-          <td>맨 위 <strong>⚙️ 설정</strong> → <strong>📒 거래처</strong>(견적처) · <strong>🧩 견적요소</strong>(공급자) 탭에서 상호 및 대표자 정보를 입력하고 💾 저장한 후 다시 다운로드하세요.</td>
+          <td>견적처는 메인창 둘째 줄 <strong>① 견적처</strong> 칸에서 거래처를 고르거나 <strong>⚙️ 설정</strong> → <strong>📒 거래처</strong>에서, 공급자는 <strong>🧩 견적요소</strong> 탭에서 상호 및 대표자 정보를 입력하고 💾 저장한 후 다시 다운로드하세요. 견적처 칸에서 목록에 없는 상호는 Enter 후 확인해야 저장됩니다.</td>
         </tr>
         <tr>
           <td>서버가 시작되지 않거나 포트 충돌 발생 시</td>

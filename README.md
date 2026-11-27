@@ -12,7 +12,8 @@
 4. **③ 옵션 줄 고정 · 💳 마진 이동** — 컴퓨존에서 분류에 안 맞는 옵션은 숨기지 않고 `setExtraNa()`로 흐리게(`.extra-na`, `aria-disabled`, 클릭 무시 — 노트북: 모니터 · 키보드 · 세팅비, AI PC 외: 메모리 32GB "해당 없음"). 💳 마진 버튼은 옵션 줄 끝으로(순환 C → 25 → 20 → 15 → 10 → 0 그대로). Apple 의 숨김 규칙은 그대로.
 5. **④ 카드 버튼** — 컴퓨존 카드는 📄 견적서 만들기 · 🧺 장바구니 + ⋯ 더보기(상품상세 · 다나와 · 쿠팡 · 번개장터 · 중고나라 · 거래명세서, `compuzoneCardActionsHtml`). `CARD_MORE_COLLAPSED = false` 면 예전처럼 한 줄에 다 보임. Apple 카드는 `appleCardActionsHtml`(예전 그대로).
 6. **마지막에 쓴 서식 먼저** — 서식 창에서 📥 다운로드 · ✉️ 이메일을 하면 그 폼을 `app_settings.json`의 `default_quote_form`에 저장(`GET/POST /api/settings/default-form`, localStorage 는 [종료] 때 지워져서 서버에). 다음에 서식 창을 열면 그 폼을 바로 크게 열고, 8장 썸네일은 ⬅ 서식 목록을 누를 때 만듦(Excel 워커를 먼저 그 한 장에).
-7. **✍️ 직접 작성** — 대분류 줄 끝 버튼이 설정 창 없이 📝 새 견적 만들기 작성 창(`openMqEditor(null, 마지막 서식 || 1)`)을 엶.
+7. **📐 구성 공식 안내 삭제** — 맞춤자동견적 위자드의 `#cqMethodBanner`(용도별 조립 구성 공식)와 `renderCustomMethodBanner`를 없앰. 서버 프리셋의 `method_title` · `method_rules`는 남아 있지만 화면에서 쓰지 않음.
+8. **✍️ 직접 작성** — 대분류 줄 끝 버튼이 설정 창 없이 📝 새 견적 만들기 작성 창(`openMqEditor(null, 마지막 서식 || 1)`)을 엶.
 
 ---
 
