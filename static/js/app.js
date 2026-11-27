@@ -2358,7 +2358,7 @@ function renderNavCustDrop() {
       return `<div class="${cls} ncd-new" data-i="${i}"><span>➕ '<strong>${escapeHtml(it.name)}</strong>' 새 거래처로 등록…</span></div>`;
     }
     const sub = [it.c.manager, it.c.phone].filter(Boolean).join(" · ");
-    return `<div class="${cls}" data-i="${i}"><strong>${escapeHtml(it.c.name.trim())}</strong>${sub ? `<span class="ncd-sub">${escapeHtml(sub)}</span>` : ""}</div>`;
+    return `<div class="${cls}" data-i="${i}"><strong>${escapeHtml(it.c.name.trim())}</strong>${sub ? `<span class="ncd-sub">${escapeHtml(sub)}</span>` : ""}<button type="button" class="ncd-edit" data-edit="${i}" data-ib-skip title="이 거래처의 상호 · 담당자 · 연락처 · 이메일 · 주소를 고칩니다">✏️ 수정</button></div>`;
   });
   const more = total > list.length ? `<div class="ncd-hint">${total.toLocaleString("ko-KR")}건 중 ${list.length}건 — 더 입력하면 좁혀집니다</div>` : "";
   const none = !list.length ? `<div class="ncd-hint">📒 거래처 목록에 '${escapeHtml(text)}'이(가) 없습니다</div>` : "";
@@ -2366,6 +2366,15 @@ function renderNavCustDrop() {
   drop.querySelectorAll(".ncd-row").forEach((row) => {
     row.addEventListener("mousedown", (e) => e.preventDefault()); // 칸에서 포커스가 빠지지 않게
     row.addEventListener("click", () => pickNavCustItem(Number(row.dataset.i)));
+  });
+  drop.querySelectorAll(".ncd-edit").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation(); // 줄 클릭(견적처로 고르기)과 따로
+      const it = navCustItems[Number(btn.dataset.edit)];
+      if (!it || it.type !== "cust") return;
+      hideNavCustDrop();
+      openNavCustReg(it.c.name.trim(), it.c);
+    });
   });
   show(drop);
   drop.querySelector(".ncd-row.active")?.scrollIntoView({ block: "nearest" });
@@ -2386,7 +2395,7 @@ function pickNavCustItem(i) {
 }
 
 /** 칸의 상호가 📒 거래처 목록에 있으면 그 거래처로 견적처를 저장한다. 없거나 비면 원래 견적처로 되돌린다. */
-async function applyNavCustomer() {
+async function applyNavCustomer({ force = false } = {}) {
   const input = $("#navCustomer");
   if (!input || navCustomerBusy) return;
   const name = input.value.trim();
@@ -2399,7 +2408,7 @@ async function applyNavCustomer() {
     alert("견적정보를 불러오지 못해 견적처를 바꾸지 못했습니다. 잠시 뒤 다시 시도하세요.");
     return;
   }
-  if (name === (quoteInfo.customer_name || "").trim()) return;
+  if (!force && name === (quoteInfo.customer_name || "").trim()) return; // 수정한 뒤(force)는 같은 상호라도 새 연락처로 다시 저장
   navCustomerBusy = true;
   // 거래처 목록을 아직 못 읽었으면 먼저 읽는다(안 그러면 등록된 거래처를 못 찾는다)
   if (!custListLoaded) await loadCustomers();
@@ -2434,6 +2443,7 @@ async function applyNavCustomer() {
     input.value = quoteInfo.customer_name || name;
     input.classList.add("nav-cust-ok");
     input.title = `견적처 '${c.name.trim()}' 저장됨`;
+    if (!$("#settingsModal")?.classList.contains("hidden")) renderCustomers(); // 설정의 거래처 목록도 새로
   } catch (e) {
     input.classList.add("nav-cust-err");
     input.title = e.message;
@@ -2445,18 +2455,26 @@ async function applyNavCustomer() {
 }
 
 // ➕ 새 거래처 등록 창: 상호 · 담당자 · 연락처 · 이메일 · 주소를 적어 📒 거래처 목록에 넣고 바로 견적처로 쓴다
+// 같은 창을 ✏️ 수정에도 쓴다: c(기존 거래처)를 주면 그 내용을 채우고 저장할 때 그 거래처(id)를 고친다
 const NCR_FIELDS = { name: "#ncrName", manager: "#ncrManager", phone: "#ncrPhone", email: "#ncrEmail", address: "#ncrAddress" };
+let navCustEditId = ""; // 수정 중인 거래처 id ("" = 새 거래처)
 
-function openNavCustReg(name = "") {
+function openNavCustReg(name = "", c = null) {
   const modal = $("#navCustRegModal");
   if (!modal) return;
+  navCustEditId = c?.id || "";
   for (const [key, sel] of Object.entries(NCR_FIELDS)) {
     const el = $(sel);
-    if (el) el.value = key === "name" ? name : "";
+    if (el) el.value = c ? (key === "name" ? name : c[key] || "") : (key === "name" ? name : "");
   }
+  $("#ncrTitle").textContent = c ? "✏️ 거래처 수정" : "➕ 새 거래처 등록";
+  $("#ncrSave").textContent = c ? "💾 저장하고 견적처로 적용" : "💾 등록하고 견적처로 적용";
+  $("#ncrLead").innerHTML = c
+    ? "📒 거래처 목록의 이 거래처를 고치고 <strong>이 견적의 견적처</strong>로 적용합니다. 상호를 바꾸면 거래처 목록의 이름도 바뀝니다."
+    : "📒 거래처 목록에 등록하고 <strong>이 견적의 견적처</strong>로 바로 적용합니다. 상호 외의 칸은 비워도 되며 나중에 ✏️ 수정이나 ⚙️ 설정 → 📒 거래처에서 고칠 수 있습니다.";
   $("#ncrStatus").textContent = "";
   show(modal);
-  (name ? $("#ncrManager") : $("#ncrName"))?.focus();
+  (c ? $("#ncrName") : name ? $("#ncrManager") : $("#ncrName"))?.focus();
 }
 
 function closeNavCustReg() {
@@ -2478,6 +2496,33 @@ async function saveNavCustReg() {
   if (btn) btn.disabled = true;
   try {
     if (!custListLoaded) await loadCustomers();
+    if (navCustEditId) {
+      // ✏️ 수정: 다른 거래처와 상호가 겹치면 막는다(같은 상호가 두 개 생기지 않게)
+      const dup = custList.find((x) => (x.name || "").trim() === data.name && x.id !== navCustEditId);
+      if (dup) {
+        status.textContent = `'${data.name}'은(는) 이미 다른 거래처 이름입니다. 다른 상호를 쓰거나 그 거래처를 고르세요.`;
+        $("#ncrName")?.focus();
+        return;
+      }
+      const res = await fetch("/api/customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...data, id: navCustEditId }),
+      });
+      if (!res.ok) throw new Error(`거래처 수정 실패 (${res.status})`);
+      const saved = (await res.json().catch(() => ({}))).customer || {};
+      await loadCustomers();
+      // 다시 읽은 목록에 아직 반영되지 않았으면(읽기 실패 등) 화면 목록을 직접 고친다
+      const local = custList.find((x) => x.id === navCustEditId);
+      if (local) Object.assign(local, data, saved);
+      else if (!local) custList.push({ ...data, ...saved, id: navCustEditId });
+      hide($("#navCustRegModal"));
+      const input = $("#navCustomer");
+      if (input) input.value = data.name;
+      navCustEditId = "";
+      await applyNavCustomer({ force: true });
+      return;
+    }
     if (findCustomerByName(data.name)) {
       // 이미 있는 상호면 덮어쓰지 않고 그 거래처를 쓴다
       status.textContent = `'${data.name}'은(는) 이미 📒 거래처 목록에 있어 그 거래처를 견적처로 적용합니다.`;
