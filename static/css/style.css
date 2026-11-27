@@ -2350,17 +2350,17 @@ td > .mqp-in.w-email { width: 52%; }
   font-size: 0.75rem;
   margin: 1px 2px;
 }
-.cq-swap-open {
+.cq-swap-open { /* 🛠️ 이 견적 선택 · 부품 교체 — 연노랑 */
   margin-top: 6px;
   width: 100%;
-  background: rgba(37, 99, 235, 0.18);
-  color: #bfdbfe;
-  border: 1px solid rgba(96, 165, 250, 0.5);
+  background: #fef9c3;
+  color: #713f12;
+  border: 1px solid #fde047;
   font-weight: 700;
 }
 .cq-swap-open:hover, .cq-swap-open.is-open {
-  background: #2563eb;
-  color: #fff;
+  background: #fde047;
+  color: #422006;
 }
 
 /* 비교표에서 고른 견적 한 건의 부품 교체 · 재취합 패널 (.cq-swap-panel) */
