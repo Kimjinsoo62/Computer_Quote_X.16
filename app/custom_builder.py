@@ -74,66 +74,41 @@ USAGE_PRESETS: list[dict[str, Any]] = [
         ],
     },
     {
-        "id": "game_fhd",
-        "label": "🎮 FHD 게이밍 (1080p)",
-        "short": "FHD 게이밍",
-        "desc": "롤·발로란트·배그·오버워치2·로스트아크·FC온라인 144Hz 쾌적 구동",
+        # 게이밍은 용도 하나. 해상도(FHD · QHD · 4K)는 위자드의 해상도 칸으로 고르고,
+        # 그 해상도의 기본 요구치(floors_by_res)와 견적 이름(short_by_res)을 쓴다.
+        # 예전 용도 id(game_fhd · game_qhd · game_4k)는 LEGACY_USAGE 로 이 용도 + 해상도로 바꾼다.
+        "id": "game",
+        "label": "🎮 게이밍",
+        "short": "게이밍",
+        "desc": "롤·배그·발로란트·로스트아크·스팀 AAA — 해상도(FHD · QHD · 4K)와 목표 주사율로 사양 역산",
         "need_gpu": True,
         "default_res": "FHD",
         "default_fps": 144,
         "default_games": ["pubg", "lol", "valorant"],
-        "floors": {
-            "min": {"cores": 6, "gi": 58, "vram": 6, "ram": 16, "ssd": 500, "cpu_floor": 165},
-            "rec": {"cores": 6, "gi": 110, "vram": 8, "ram": 32, "ssd": 1000, "cpu_floor": 195},
-            "max": {"cores": 8, "gi": 135, "vram": 12, "ram": 32, "ssd": 1000, "cpu_floor": 265},
+        "floors_by_res": {
+            "FHD": {
+                "min": {"cores": 6, "gi": 58, "vram": 6, "ram": 16, "ssd": 500, "cpu_floor": 165},
+                "rec": {"cores": 6, "gi": 110, "vram": 8, "ram": 32, "ssd": 1000, "cpu_floor": 195},
+                "max": {"cores": 8, "gi": 135, "vram": 12, "ram": 32, "ssd": 1000, "cpu_floor": 265},
+            },
+            "QHD": {
+                "min": {"cores": 6, "gi": 110, "vram": 8, "ram": 32, "ssd": 1000, "cpu_floor": 195},
+                "rec": {"cores": 8, "gi": 140, "vram": 12, "ram": 32, "ssd": 1000, "cpu_floor": 255},
+                "max": {"cores": 8, "gi": 205, "vram": 16, "ram": 32, "ssd": 2000, "cpu_floor": 295},
+            },
+            "UHD": {
+                "min": {"cores": 8, "gi": 170, "vram": 12, "ram": 32, "ssd": 1000, "cpu_floor": 240},
+                "rec": {"cores": 8, "gi": 210, "vram": 16, "ram": 32, "ssd": 2000, "cpu_floor": 275},
+                "max": {"cores": 8, "gi": 300, "vram": 16, "ram": 64, "ssd": 2000, "cpu_floor": 305},
+            },
         },
-        "method_title": "FHD 게이밍 구성 공식",
+        "short_by_res": {"FHD": "FHD 게이밍", "QHD": "QHD 게이밍", "UHD": "4K 하이엔드"},
+        "label_by_res": {"FHD": "🎮 FHD 게이밍 (1080p)", "QHD": "🔥 QHD 고주사율 게이밍 (1440p)", "UHD": "🚀 4K UHD · 하이엔드 게이밍"},
+        "method_title": "게이밍 구성 공식",
         "method_rules": [
-            "FHD(1920×1080) 144Hz 방어를 위해 예산의 중심을 메인스트림 그래픽카드(RTX 3050/5060/5060 Ti 급)에 배분합니다.",
-            "온라인 게임의 하위 1% 프레임 방어를 위해 L3 캐시 효율이 높은 6~8코어 게이밍 CPU(최고가 X3D)를 매칭합니다.",
-            "과지출 방지 게이트: 그래픽카드 체급 대비 과도한 다코어 작업용 CPU 투입을 막고 GPU 체급을 우선 올립니다.",
-        ],
-    },
-    {
-        "id": "game_qhd",
-        "label": "🔥 QHD 고주사율 게이밍 (1440p)",
-        "short": "QHD 게이밍",
-        "desc": "배그·디아블로4·몬헌 와일즈·스팀 AAA 게임 QHD 144fps+ 고옵션",
-        "need_gpu": True,
-        "default_res": "QHD",
-        "default_fps": 144,
-        "default_games": ["pubg", "diablo4", "mhwilds"],
-        "floors": {
-            "min": {"cores": 6, "gi": 110, "vram": 8, "ram": 32, "ssd": 1000, "cpu_floor": 195},
-            "rec": {"cores": 8, "gi": 140, "vram": 12, "ram": 32, "ssd": 1000, "cpu_floor": 255},
-            "max": {"cores": 8, "gi": 205, "vram": 16, "ram": 32, "ssd": 2000, "cpu_floor": 295},
-        },
-        "method_title": "QHD 고주사율 게이밍 구성 공식",
-        "method_rules": [
-            "QHD 해상도는 FHD 대비 픽셀 수가 1.78배 많아 VRAM 12~16GB 이상의 퍼포먼스급 GPU(RTX 5060 Ti/5070/RX 9070 XT/5070 Ti)가 핵심입니다.",
-            "고주사율 병목 해소를 위해 3D V-Cache(7800X3D/9800X3D) 및 DDR5 32GB 메모리를 적극 배치합니다.",
-            "순간 피크 전력을 견디도록 ATX 3.1 규격 정격 750~850W 파워와 타워형/360mm 수랭 쿨러를 자동 지정합니다.",
-        ],
-    },
-    {
-        "id": "game_4k",
-        "label": "🚀 4K UHD · 하이엔드 게이밍",
-        "short": "4K 하이엔드",
-        "desc": "4K 고해상도 AAA 패키지 · 레이트레이싱 · DLSS/FG 풀옵션",
-        "need_gpu": True,
-        "default_res": "UHD",
-        "default_fps": 120,
-        "default_games": ["cyberpunk", "wukong", "mhwilds"],
-        "floors": {
-            "min": {"cores": 8, "gi": 170, "vram": 12, "ram": 32, "ssd": 1000, "cpu_floor": 240},
-            "rec": {"cores": 8, "gi": 210, "vram": 16, "ram": 32, "ssd": 2000, "cpu_floor": 275},
-            "max": {"cores": 8, "gi": 300, "vram": 16, "ram": 64, "ssd": 2000, "cpu_floor": 305},
-        },
-        "method_title": "4K UHD 하이엔드 게이밍 구성 공식",
-        "method_rules": [
-            "4K(3840×2160) 고해상도 텍스처 처리를 위해 VRAM 16GB+ 하이엔드 GPU(RTX 5070 Ti / RX 9070 XT / RTX 5090 급)를 최우선 배치합니다.",
-            "최상위 게이밍 CPU(7800X3D / 9800X3D / 9950X3D)와 고페이즈 전원부 방열판 메인보드(B850/X870E)를 결합합니다.",
-            "12V-2×6(ATX 3.1) 네이티브 850~1000W 골드 풀모듈러 파워와 360mm 수랭 쿨러·전면 메쉬 케이스로 발열을 제어합니다.",
+            "해상도가 높을수록(FHD → QHD 1.78배 → 4K 4배 픽셀) 그래픽카드 체급과 VRAM(8 → 12~16GB+)을 우선 올립니다.",
+            "하위 1% 프레임 방어를 위해 L3 캐시 효율이 높은 6~8코어 게이밍 CPU(X3D)를 매칭합니다.",
+            "그래픽카드 체급에 맞춰 ATX 3.1 정격 파워 · 쿨러 · 케이스를 자동 지정합니다.",
         ],
     },
     {
@@ -184,14 +159,28 @@ USAGE_PRESETS: list[dict[str, Any]] = [
 
 USAGE_PRESET_MAP: dict[str, dict[str, Any]] = {p["id"]: p for p in USAGE_PRESETS}
 
+# 예전 게이밍 용도 id → (지금 용도, 해상도). 보관된 요청 · 예전 화면이 보낸 값도 그대로 받는다.
+LEGACY_USAGE: dict[str, tuple[str, str]] = {
+    "game_fhd": ("game", "FHD"),
+    "game_qhd": ("game", "QHD"),
+    "game_4k": ("game", "UHD"),
+}
+
+
+def normalize_usage(usage: str, resolution: str = "") -> tuple[str, str]:
+    """용도 id 를 지금 id 로 바꾼다. 예전 게이밍 id 면 해상도를 비워 둔 경우 그 id 의 해상도를 쓴다."""
+    u = str(usage or "").strip()
+    if u in LEGACY_USAGE:
+        new_id, res = LEGACY_USAGE[u]
+        return new_id, (resolution or res)
+    return (u if u in USAGE_PRESET_MAP else "game"), resolution
+
 # 해상도 메타데이터 (405.kr resInfo 대응)
 # 용도별로 하단 세부 선택에 보일 것: 게임(+ 해상도 · 주사율) 칸을 보일지, 어떤 작업 프로그램을 보일지.
 # 화면은 이 목록만 보여 주고, 견적 계산도 여기 없는 게임 · 프로그램은 뺀다(숨겨진 선택이 결과에 섞이지 않게).
 USAGE_DETAIL: dict[str, dict[str, Any]] = {
     "office": {"games": False, "apps": ["office_doc", "web_multi"]},
-    "game_fhd": {"games": True, "apps": ["streaming"]},
-    "game_qhd": {"games": True, "apps": ["streaming"]},
-    "game_4k": {"games": True, "apps": ["streaming"]},
+    "game": {"games": True, "apps": ["streaming"]},
     "creator": {"games": False, "apps": ["photoshop", "premiere_fhd", "premiere_4k", "aftereffects", "blender", "cad_3d", "streaming"]},
     "ai_work": {"games": False, "apps": ["local_llm", "coding_docker"]},
 }
@@ -801,7 +790,7 @@ def fetch_compuzone_part_catalog(force_refresh: bool = False) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 def calculate_floors(
-    usage: str = "game_fhd",
+    usage: str = "game",
     games: list[str] | None = None,
     apps: list[str] | None = None,
     resolution: str = "",
@@ -809,11 +798,15 @@ def calculate_floors(
     boost: bool = False,
 ) -> dict[str, Any]:
     """용도 프리셋 + 선택 게임(해상도·프레임·부스트) + 작업 프로그램으로 최저/추천/최고 하한을 계산한다."""
-    preset = USAGE_PRESET_MAP.get(usage) or USAGE_PRESET_MAP["game_fhd"]
+    usage, resolution = normalize_usage(usage, resolution)
+    preset = USAGE_PRESET_MAP[usage]
     res_key = (resolution or preset.get("default_res") or "FHD").upper()
     if res_key not in RESOLUTION_INFO:
         res_key = "FHD"
     res = RESOLUTION_INFO[res_key]
+    floors = (preset.get("floors_by_res") or {}).get(res_key) or preset.get("floors") or preset["floors_by_res"]["FHD"]
+    usage_label = (preset.get("label_by_res") or {}).get(res_key, preset["label"])
+    usage_short = (preset.get("short_by_res") or {}).get(res_key, preset["short"])
     fps = int(target_fps or preset.get("default_fps") or 144)
 
     detail = usage_detail(preset["id"])
@@ -821,9 +814,9 @@ def calculate_floors(
     app_ids = [a for a in (apps or []) if a in APP_MAP and a in detail["apps"]]
 
     # 프리셋 기본 요구치 복사
-    base_min = dict(preset["floors"]["min"])
-    base_rec = dict(preset["floors"]["rec"])
-    base_max = dict(preset["floors"]["max"])
+    base_min = dict(floors["min"])
+    base_rec = dict(floors["rec"])
+    base_max = dict(floors["max"])
 
     need_gpu = bool(preset.get("need_gpu", True))
     prefer_nvidia = bool(preset.get("prefer_nvidia", False))
@@ -904,8 +897,8 @@ def calculate_floors(
 
     return {
         "usage": preset["id"],
-        "usage_label": preset["label"],
-        "usage_short": preset["short"],
+        "usage_label": usage_label,
+        "usage_short": usage_short,
         "usage_desc": preset["desc"],
         "method_title": preset["method_title"],
         "method_rules": preset["method_rules"],
@@ -1579,7 +1572,7 @@ def _build_single_tier_cfg(
 ) -> tuple[dict[str, Any], dict[str, int]]:
     tier_req = dict(floors_info["tiers"][tier_grade])
     need_gpu = floors_info["need_gpu"]
-    is_game = floors_info["usage"].startswith("game_") or bool(floors_info.get("games"))
+    is_game = floors_info["usage"] == "game" or bool(floors_info.get("games"))
     prefer_nvidia = floors_info["prefer_nvidia"]
     overrides = part_overrides or {}
 
@@ -2046,7 +2039,7 @@ def _swap_report(
 
 
 def build_custom_quotes(
-    usage: str = "game_fhd",
+    usage: str = "game",
     games: list[str] | None = None,
     apps: list[str] | None = None,
     resolution: str = "",
