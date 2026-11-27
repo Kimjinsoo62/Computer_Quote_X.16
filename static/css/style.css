@@ -2177,24 +2177,6 @@ td > .mqp-in.w-email { width: 52%; }
   color: var(--muted, #94a3b8);
   line-height: 1.35;
 }
-.cq-method-banner {
-  background: rgba(16, 185, 129, 0.08);
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  border-radius: 8px;
-  padding: 8px 12px;
-  font-size: 0.85rem;
-}
-.cq-method-banner strong {
-  color: #34d399;
-  display: block;
-  margin-bottom: 4px;
-}
-.cq-method-banner ul {
-  margin: 0;
-  padding-left: 18px;
-  color: #cbd5e1;
-  line-height: 1.45;
-}
 .cq-detail-box {
   display: grid;
   grid-template-columns: 1.35fr 1fr;
