@@ -522,7 +522,6 @@ function isAppleLiveSource(src) {
 
 function summaryCardHtml(q, i) {
   const apple = isAppleQuote(q);
-  const coupangKeyword = encodeURIComponent(q.model);
   const liveApple = isAppleLiveSource(q.price_source);
   const sourceClass = q.price_source === "live" || liveApple ? "source-live" : "source-fallback";
   const sourceText = q.price_source === "live"
@@ -553,32 +552,25 @@ function summaryCardHtml(q, i) {
       <p class="source ${sourceClass}">
         ${sourceText}
       </p>
+      ${apple ? appleCardActionsHtml(q, i) : compuzoneCardActionsHtml(q, i)}
+    </div>`;
+}
+
+/** Apple 카드 버튼 줄 (예전 그대로: 구입하기 · CTO · 쿠팡검색 · 번개장터 · 중고나라 · 엑셀 견적서 · 거래명세서). */
+function appleCardActionsHtml(q, i) {
+  const coupangKeyword = encodeURIComponent(q.model);
+  return `
       <div class="card-actions">
-        ${apple ? `
         <a href="${q.url}" target="_blank" rel="noopener" class="btn btn-sm btn-buy" onclick="event.stopPropagation()">
           🛍️ 구입하기 ↗
         </a>
         ${hasLiveCto(q) ? `
         <button type="button" class="btn btn-sm btn-cto btn-open-cto" data-index="${i}" data-tierkey="${q.tier_key}" onclick="event.stopPropagation()">
           ⚙️ 사양 CTO 수정
-        </button>` : ""}` : `
-        <a href="${q.url}" target="_blank" rel="noopener" class="btn btn-sm btn-buy" onclick="event.stopPropagation()">
-          🛍️ 상품상세 ↗
-        </a>
-        <button type="button" class="btn btn-sm btn-cz-cart" title="저장한 컴퓨존 계정으로 로그인해 이 견적의 상품을 컴퓨존 장바구니에 담고 장바구니를 보여 줍니다" onclick="startCompuzoneCart(${i}, event)">
-          🧺 컴퓨존 장바구니
-        </button>`}
-        ${apple ? "" : `
-        <button type="button" class="btn btn-sm btn-danawa" title="컴퓨존 사양(CPU · 그래픽카드 · RAM · SSD)과 가장 비슷한 다나와 완제품 PC를 찾습니다" onclick="openSimilarCompare('danawa', ${i}, event)">
-          🔍 다나와
-        </button>`}
-        ${apple ? `
+        </button>` : ""}
         <button type="button" class="btn btn-sm btn-coupang btn-coupang-search" data-keyword="${coupangKeyword}" onclick="openCoupangSearch(decodeURIComponent(this.dataset.keyword), event)">
           🛒 쿠팡검색 ↗
-        </button>` : `
-        <button type="button" class="btn btn-sm btn-coupang" title="CPU · 그래픽카드 검색어로 쿠팡 검색 페이지를 엽니다" onclick="openCoupangSpecSearch(${i}, event)">
-          🛒 쿠팡 ↗
-        </button>`}
+        </button>
         <button type="button" class="btn btn-sm btn-bunjang" ${usedSearchButtonAttrs(q)} onclick="openUsedMarketDirect(this, 'bunjang', event)">
           ⚡ 번개장터
         </button>
@@ -591,8 +583,47 @@ function summaryCardHtml(q, i) {
         <button type="button" class="btn btn-sm btn-outline btn-statement-one" data-index="${i}" title="이 견적의 품목 · 금액(화면에 보이는 마진 적용가)으로 납품용 거래명세표(위아래 두 벌)를 만듭니다">
           🧾 거래명세서
         </button>
+      </div>`;
+}
+
+// 컴퓨존 카드: 늘 보이는 것은 [📄 견적서 만들기] · [🧺 장바구니] 두 개, 나머지(상품상세 · 시세 비교 · 중고 · 거래명세서)는 [⋯] 안.
+// false 로 바꾸면 ⋯ 없이 모든 버튼을 한 줄에 다 보여 준다(예전처럼).
+const CARD_MORE_COLLAPSED = true;
+
+function compuzoneCardActionsHtml(q, i) {
+  const main = `
+        <button type="button" class="btn btn-sm btn-primary btn-excel-one btn-card-main" data-index="${i}" data-ib-skip title="서식을 골라(마지막에 쓴 서식이 먼저 열림) 이 견적의 견적서를 받거나 메일로 보냅니다">
+          📄 견적서 만들기
+        </button>
+        <button type="button" class="btn btn-sm btn-cz-cart btn-card-main" data-ib-skip title="저장한 컴퓨존 계정으로 로그인해 이 견적의 상품을 컴퓨존 장바구니에 담고 장바구니를 보여 줍니다" onclick="startCompuzoneCart(${i}, event)">
+          🧺 장바구니
+        </button>`;
+  const more = `
+        <a href="${q.url}" target="_blank" rel="noopener" class="btn btn-sm btn-buy" onclick="event.stopPropagation()" title="컴퓨존 상품 상세 페이지를 엽니다">
+          🛍️ 상품상세 ↗
+        </a>
+        <button type="button" class="btn btn-sm btn-danawa" title="컴퓨존 사양(CPU · 그래픽카드 · RAM · SSD)과 가장 비슷한 다나와 완제품 PC를 찾습니다" onclick="openSimilarCompare('danawa', ${i}, event)">
+          🔍 다나와
+        </button>
+        <button type="button" class="btn btn-sm btn-coupang" title="CPU · 그래픽카드 검색어로 쿠팡 검색 페이지를 엽니다" onclick="openCoupangSpecSearch(${i}, event)">
+          🛒 쿠팡 ↗
+        </button>
+        <button type="button" class="btn btn-sm btn-bunjang" ${usedSearchButtonAttrs(q)} onclick="openUsedMarketDirect(this, 'bunjang', event)">
+          ⚡ 번개장터
+        </button>
+        <button type="button" class="btn btn-sm btn-joongna" ${usedSearchButtonAttrs(q)} onclick="openUsedMarketDirect(this, 'joongna', event)">
+          🟢 중고나라
+        </button>
+        <button type="button" class="btn btn-sm btn-outline btn-statement-one" data-index="${i}" title="이 견적의 품목 · 금액(화면에 보이는 마진 적용가)으로 납품용 거래명세표(위아래 두 벌)를 만듭니다">
+          🧾 거래명세서
+        </button>`;
+  if (!CARD_MORE_COLLAPSED) return `<div class="card-actions">${main}${more}</div>`;
+  return `
+      <div class="card-actions card-actions-main">${main}
+        <button type="button" class="btn btn-sm btn-outline btn-card-more" data-ib-skip aria-expanded="false" title="상품상세 · 다나와 · 쿠팡 · 번개장터 · 중고나라 · 거래명세서">⋯ 더보기</button>
       </div>
-    </div>`;
+      <div class="card-actions card-more hidden">${more}
+      </div>`;
 }
 
 // ---------- 🛒 컴퓨존 장바구니 담기 (서버 app/compuzone_cart.py → Playwright 로 Edge 를 사람처럼 조작) ----------
@@ -794,7 +825,20 @@ function bindSummaryCardEvents(container) {
     });
   });
 
-  // 📥 엑셀 견적서 = 서식 미리보기 창(폼1~8 중 하나를 골라 받기)
+  // ⋯ 더보기 = 카드 아래에 나머지 버튼 줄을 펼치고 접는다(카드 선택은 하지 않음)
+  container.querySelectorAll(".btn-card-more").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const more = btn.closest(".summary-card")?.querySelector(".card-more");
+      if (!more) return;
+      const open = more.classList.contains("hidden");
+      more.classList.toggle("hidden", !open);
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      btn.textContent = open ? "⋯ 접기" : "⋯ 더보기";
+    });
+  });
+
+  // 📄 견적서 만들기(Apple 은 📥 엑셀 견적서) = 서식 미리보기 창(마지막에 쓴 서식이 먼저, 폼1~8 중 하나를 골라 받기)
   container.querySelectorAll(".btn-excel-one").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -1183,10 +1227,40 @@ function openFormGallery(index) {
       }
     });
   });
-  showFormGrid();
+  formThumbsStarted = false;
   show(modal);
-  loadFormThumbs();
+  if (EXCEL_FORM_LABELS[defaultFormNo]) {
+    // 마지막에 쓴 서식을 바로 크게 연다. 8장 썸네일은 ⬅ 서식 목록을 누를 때 만든다(Excel 워커를 그 한 장에 먼저 쓰게)
+    showFormDetail(defaultFormNo);
+    const hint = $("#formGalleryHint");
+    if (hint) hint.textContent = `마지막에 쓴 폼${defaultFormNo} (${EXCEL_FORM_LABELS[defaultFormNo]})을 먼저 보여 줍니다. 폼 번호나 ⬅ 서식 목록으로 다른 서식을 고를 수 있습니다.`;
+  } else {
+    showFormGrid();
+  }
 }
+
+// ---------- 기본 서식 (마지막에 받기 · 메일에 쓴 폼, data/settings/app_settings.json 의 default_quote_form) ----------
+// localStorage 는 [종료] 때 지워지므로 서버에 둔다.
+let defaultFormNo = 0;
+let formThumbsStarted = false;
+
+async function loadDefaultForm() {
+  try {
+    const res = await fetch("/api/settings/default-form", { cache: "no-store" });
+    if (res.ok) defaultFormNo = Number((await res.json()).form) || 0;
+  } catch (_) { /* 없으면 서식 목록부터 */ }
+}
+
+function rememberDefaultForm(n) {
+  if (!EXCEL_FORM_LABELS[n] || n === defaultFormNo) return;
+  defaultFormNo = n;
+  fetch("/api/settings/default-form", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ form: n }),
+  }).catch(() => {});
+}
+loadDefaultForm();
 
 /** 이 카드의 폼1~8 실제 견적서 썸네일을 동시에 요청해 다 된 칸부터 바꾼다. 실패한 칸은 디자인 샘플 그림을 보여 준다. */
 function loadFormThumbs() {
@@ -1251,6 +1325,10 @@ function showFormGrid() {
   show($("#formGalleryGrid"));
   hide($("#formGalleryDetail"));
   updateFormGridHint();
+  if (!formThumbsStarted) {
+    formThumbsStarted = true;
+    loadFormThumbs();
+  }
 }
 
 /** 고른 서식으로 만든 이 카드의 실제 견적서(PDF)를 8장 보이던 자리에 크게 보여 주고, 다운로드 · 이메일 버튼을 단다. */
@@ -1326,6 +1404,7 @@ function galleryFileUrl(n, { pdf = false } = {}) {
 
 async function downloadFormFromGallery(n) {
   if (!EXCEL_FORM_LABELS[n]) return;
+  rememberDefaultForm(n);
   closeFormGallery();
   await downloadWithBusy(galleryFileUrl(n), {}, `견적서_폼${n}.xlsx`, `폼${n} ${EXCEL_FORM_LABELS[n]} 견적서 생성 중…`);
 }
@@ -1339,6 +1418,7 @@ let mailAccount = { user: "", configured: false };
 
 async function emailFormFromGallery(n) {
   if (!EXCEL_FORM_LABELS[n]) return;
+  rememberDefaultForm(n);
   closeFormGallery();
   showBusy(`폼${n} ${EXCEL_FORM_LABELS[n]} 견적서를 첨부한 메일 준비 중…`);
   let data;
@@ -3106,6 +3186,9 @@ $$(".cat-btn").forEach((btn) => {
 $$(".price-cat-btn").forEach((btn) => {
   btn.addEventListener("click", () => activatePriceSearch(btn.dataset.type || "assembled"));
 });
+
+// ✍️ 직접 작성 = 설정 창을 거치지 않고 빈 견적 작성 창(📝 새 견적 만들기)을 연다. 서식은 마지막에 쓴 폼(없으면 폼1), 창 안에서 바꿀 수 있다.
+$("#btnDirectQuote")?.addEventListener("click", () => openMqEditor(null, defaultFormNo || 1));
 
 $$(".apple-cat-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
