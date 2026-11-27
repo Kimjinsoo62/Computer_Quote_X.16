@@ -3721,15 +3721,30 @@ function renderCustomWizardUI() {
   // 숨긴 항목에 남은 선택은 지운다(다른 용도에서 고른 게임 · 프로그램이 이 견적에 섞이지 않게)
   if (!showGames) customState.games = [];
   customState.apps = customState.apps.filter((id) => allowedApps.includes(id));
+  // 게이밍은 함께 쓰는 프로그램(원컴 방송 등)을 게임 칩 줄 끝에 넣고 오른쪽 칸을 없애 게임 칸을 가로 전체로 쓴다
+  const appsInGameRow = showGames;
   $("#cqGameCol")?.classList.toggle("hidden", !showGames);
-  $("#cqAppCol")?.classList.toggle("hidden", !appList.length);
-  $("#cqDetailBox")?.classList.toggle("cq-detail-single", !showGames || !appList.length);
+  $("#cqAppCol")?.classList.toggle("hidden", appsInGameRow || !appList.length);
+  $("#cqDetailBox")?.classList.toggle("cq-detail-single", appsInGameRow || !showGames || !appList.length);
   const appLabel = $("#cqAppLabel");
-  if (appLabel) {
-    appLabel.textContent = showGames
-      ? "🎙️ 게임하면서 함께 쓰는 프로그램 (선택)"
-      : `💼 ${curPreset?.short || ""} 작업 프로그램 선택 (복수 선택 가능 · 고르지 않으면 용도 기본 사양)`;
+  if (appLabel && !appsInGameRow) {
+    appLabel.textContent = `💼 ${curPreset?.short || ""} 작업 프로그램 선택 (복수 선택 가능 · 고르지 않으면 용도 기본 사양)`;
   }
+
+  const appChipHtml = (a) => {
+    const on = customState.apps.includes(a.id);
+    const cls = appsInGameRow ? " cq-chip-app" : "";
+    const tip = appsInGameRow ? ' title="게임하면서 함께 쓰는 프로그램 — 방송용 코어 · 메모리 · 인코더(NVENC)를 반영합니다"' : "";
+    return `<button type="button" class="cq-chip${cls} ${on ? "on" : ""}" data-aid="${escapeHtml(a.id)}"${tip}>${appsInGameRow ? "🎙️ " : ""}${escapeHtml(a.label)}</button>`;
+  };
+  const toggleApp = (aid) => {
+    const idx = customState.apps.indexOf(aid);
+    if (idx >= 0) customState.apps.splice(idx, 1);
+    else customState.apps.push(aid);
+    customState.overrides = {};
+    renderCustomWizardUI();
+    scheduleCustomRebuild();
+  };
 
   const gBox = $("#cqGameChips");
   if (gBox) {
@@ -3738,8 +3753,9 @@ function renderCustomWizardUI() {
         const on = customState.games.includes(g.id);
         return `<button type="button" class="cq-chip ${on ? "on" : ""}" data-gid="${escapeHtml(g.id)}">${escapeHtml(g.label)}${g.fg ? ' <small>FG</small>' : ""}</button>`;
       })
-      .join("");
-    gBox.querySelectorAll(".cq-chip").forEach((chip) => {
+      .join("") + (appsInGameRow ? appList.map(appChipHtml).join("") : "");
+    gBox.querySelectorAll(".cq-chip[data-aid]").forEach((chip) => chip.addEventListener("click", () => toggleApp(chip.dataset.aid)));
+    gBox.querySelectorAll(".cq-chip[data-gid]").forEach((chip) => {
       chip.addEventListener("click", () => {
         const gid = chip.dataset.gid;
         const idx = customState.games.indexOf(gid);
@@ -3754,23 +3770,8 @@ function renderCustomWizardUI() {
 
   const aBox = $("#cqAppChips");
   if (aBox) {
-    aBox.innerHTML = appList
-      .map((a) => {
-        const on = customState.apps.includes(a.id);
-        return `<button type="button" class="cq-chip ${on ? "on" : ""}" data-aid="${escapeHtml(a.id)}">${escapeHtml(a.label)}</button>`;
-      })
-      .join("");
-    aBox.querySelectorAll(".cq-chip").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        const aid = chip.dataset.aid;
-        const idx = customState.apps.indexOf(aid);
-        if (idx >= 0) customState.apps.splice(idx, 1);
-        else customState.apps.push(aid);
-        customState.overrides = {};
-        renderCustomWizardUI();
-        scheduleCustomRebuild();
-      });
-    });
+    aBox.innerHTML = appsInGameRow ? "" : appList.map(appChipHtml).join("");
+    aBox.querySelectorAll(".cq-chip").forEach((chip) => chip.addEventListener("click", () => toggleApp(chip.dataset.aid)));
   }
 
   if ($("#cqResolution")) $("#cqResolution").value = customState.resolution || "FHD";

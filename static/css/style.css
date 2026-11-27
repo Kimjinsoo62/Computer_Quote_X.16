@@ -2743,3 +2743,6 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 /* ④ 단계 번호: 결과 줄 왼쪽, 건수 글자는 그 옆 */
 .price-search-toolbar span.cz-step { color: var(--accent); font-size: 1.1rem; margin-right: 6px; }
 .price-search-toolbar #resultViewMeta { margin-right: auto; }
+/* 게이밍: 게임 칩 줄 끝의 함께 쓰는 프로그램(원컴 방송) — 게임과 구분되게 점선 · 주황 */
+.cq-chip.cq-chip-app { border-style: dashed; border-color: rgba(251, 146, 60, 0.6); color: #fdba74; margin-left: 8px; }
+.cq-chip.cq-chip-app.on { background: #c2410c; border-color: #fb923c; border-style: solid; color: #fff; }
