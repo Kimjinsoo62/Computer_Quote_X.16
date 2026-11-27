@@ -1,6 +1,18 @@
-# ⚡ 컴퓨존 견적 자동화 & Apple Store 견적 시스템 Ver XII.61
+# ⚡ 컴퓨존 견적 자동화 & Apple Store 견적 시스템 Ver XII.62
 
 컴퓨존(Compuzone) 조립PC 및 Apple Store 공식몰의 실시간 견적을 자동 수집하고, 단가 조절 · 부가세 계산 · 중고 시세 검색 · 네트워크 다중 접속 · 작업내역서 작성 · 8종 Excel 견적서 발행을 지원하는 올인원 업무 솔루션입니다.
+
+---
+
+## 🆕 Ver XII.62 주요 변경 — 컴퓨존 견적 흐름 단순화 (Apple 은 그대로)
+
+1. **① → ④ 단계 흐름** — 컴퓨존 화면을 ① 견적처 → ② 견적 찾기 → ③ 옵션 · 마진 → ④ 견적서 순서로 정리(동그라미 번호 `.cz-step`, Apple 에서는 `body.store-apple .cz-only`로 숨김).
+2. **② 견적 대분류 3개** — 버튼 8개를 🏪 완제품(소분류 AI PC · 프리미엄 · 아이웍스 · 추천조립) · 🛠️ 맞춤자동견적 · 💵 금액대별 견적(소분류 조립PC · 노트북)으로 묶음. 선택 표시 · 소분류 줄은 `app.js syncCzNav()` 한 곳(`currentCat` · `priceTargetType` 기준, `updateExtrasUI()` 끝에서 호출). 카테고리 키 · API 는 그대로. **🎮 게임으로PC찾기 화면(위자드 · `gamePcModal`)은 없앰** — 게임 견적은 맞춤자동견적의 게이밍 용도로. 서버 `/api/game-pc/*` · `fetch_game_pc_*` 는 남아 있지만 화면에서 부르지 않음.
+3. **① 견적처 칸** — 메인창 2행 `#navCustomer`(`#custNameList` 자동완성). 고르거나 입력하면 `applyNavCustomer()`가 서버의 견적정보 전체(`quoteInfo`, 공급자 · 계좌 포함)에 견적처 다섯 칸만 바꿔 `POST /api/quote-info`(목록에 없는 상호는 담당자 · 연락처 · 이메일 · 주소를 비우고 거래처 목록에 등록). 거래처 목록을 못 읽었으면 바꾸지 않음(`custListLoaded`). 컴퓨존 재수집 없이 다시 그리기만.
+4. **③ 옵션 줄 고정 · 💳 마진 이동** — 컴퓨존에서 분류에 안 맞는 옵션은 숨기지 않고 `setExtraNa()`로 흐리게(`.extra-na`, `aria-disabled`, 클릭 무시 — 노트북: 모니터 · 키보드 · 세팅비, AI PC 외: 메모리 32GB "해당 없음"). 💳 마진 버튼은 옵션 줄 끝으로(순환 C → 25 → 20 → 15 → 10 → 0 그대로). Apple 의 숨김 규칙은 그대로.
+5. **④ 카드 버튼** — 컴퓨존 카드는 📄 견적서 만들기 · 🧺 장바구니 + ⋯ 더보기(상품상세 · 다나와 · 쿠팡 · 번개장터 · 중고나라 · 거래명세서, `compuzoneCardActionsHtml`). `CARD_MORE_COLLAPSED = false` 면 예전처럼 한 줄에 다 보임. Apple 카드는 `appleCardActionsHtml`(예전 그대로).
+6. **마지막에 쓴 서식 먼저** — 서식 창에서 📥 다운로드 · ✉️ 이메일을 하면 그 폼을 `app_settings.json`의 `default_quote_form`에 저장(`GET/POST /api/settings/default-form`, localStorage 는 [종료] 때 지워져서 서버에). 다음에 서식 창을 열면 그 폼을 바로 크게 열고, 8장 썸네일은 ⬅ 서식 목록을 누를 때 만듦(Excel 워커를 먼저 그 한 장에).
+7. **✍️ 직접 작성** — 대분류 줄 끝 버튼이 설정 창 없이 📝 새 견적 만들기 작성 창(`openMqEditor(null, 마지막 서식 || 1)`)을 엶.
 
 ---
 
