@@ -45,7 +45,7 @@ let resultView = "card"; // "card" | "list"
 // 용도별 맞춤자동견적 (컴퓨존 추천 부품 3종 동시 산출)
 let customBuilderMeta = null; // /api/custom-quote/options 응답
 let customState = {
-  usage: "game_fhd",
+  usage: "game",
   games: ["pubg", "lol", "valorant"],
   apps: [],
   resolution: "FHD",
@@ -1126,7 +1126,7 @@ function excelQueryParams(index) {
     params.set("price_type", lastPriceQuery.type || "assembled");
   }
   if (currentCat === "custom" && lastCustomQuery) {
-    params.set("usage", lastCustomQuery.usage || "game_fhd");
+    params.set("usage", lastCustomQuery.usage || "game");
     params.set("games", (lastCustomQuery.games || []).join("|"));
     params.set("apps", (lastCustomQuery.apps || []).join("|"));
     params.set("resolution", lastCustomQuery.resolution || "");

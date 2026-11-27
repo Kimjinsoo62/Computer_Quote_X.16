@@ -599,7 +599,7 @@ def api_price_search(payload: dict = Body(...)):
 
 
 def _normalize_custom_kwargs(
-    usage: str = "game_fhd",
+    usage: str = "game",
     games: list[str] | str | None = None,
     apps: list[str] | str | None = None,
     resolution: str = "",
@@ -647,7 +647,7 @@ def _normalize_custom_kwargs(
                     parsed_overrides[str(tk)] = clean_mp
 
     return {
-        "usage": str(usage or "game_fhd").strip(),
+        "usage": str(usage or "game").strip(),
         "games": game_list,
         "apps": app_list,
         "resolution": str(resolution or "").strip().upper(),
@@ -676,7 +676,7 @@ def api_custom_quote_options():
 def api_custom_quote_build(payload: dict = Body(default={})):
     """컴퓨존 추천 부품으로 [최저가 · 추천가 · 최고가] 3종 단가 견적 동시 생성"""
     kwargs = _normalize_custom_kwargs(
-        usage=payload.get("usage", "game_fhd"),
+        usage=payload.get("usage", "game"),
         games=payload.get("games"),
         apps=payload.get("apps"),
         resolution=payload.get("resolution", ""),
@@ -869,7 +869,7 @@ def download_excel(
     min_price: int = 0,
     max_price: int = 0,
     price_type: str = "assembled",
-    usage: str = "game_fhd",
+    usage: str = "game",
     apps: str = "",
     target_fps: int = 0,
     boost: int = 0,
