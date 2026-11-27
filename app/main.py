@@ -1532,6 +1532,32 @@ def api_delete_task_report(report_id: str):
 # ---------------------------------------------------------------------------
 # 📝 새 견적 만들기 (직접 작성 견적, app/manual_quote.py)
 # ---------------------------------------------------------------------------
+@app.get("/api/settings/default-form")
+def api_default_form_get():
+    """견적서 서식 창이 먼저 여는 서식(마지막에 받기 · 메일에 쓴 폼 1~8, 없으면 0)."""
+    from app.app_settings import get_setting
+
+    try:
+        form = int(get_setting("default_quote_form", 0) or 0)
+    except (TypeError, ValueError):
+        form = 0
+    return {"form": form if 1 <= form <= 8 else 0}
+
+
+@app.post("/api/settings/default-form")
+def api_default_form_set(payload: dict = Body(...)):
+    from app.app_settings import set_setting
+
+    try:
+        form = int(payload.get("form") or 0)
+    except (TypeError, ValueError) as e:
+        raise HTTPException(status_code=400, detail="서식 번호는 1~8 입니다.") from e
+    if not 1 <= form <= 8:
+        raise HTTPException(status_code=400, detail="서식 번호는 1~8 입니다.")
+    set_setting("default_quote_form", form)
+    return {"form": form}
+
+
 @app.get("/api/manual-quotes")
 def api_get_manual_quotes():
     return {"quotes": manual_quote.load_manual_quotes()}

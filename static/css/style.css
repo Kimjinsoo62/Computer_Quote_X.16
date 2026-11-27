@@ -2749,3 +2749,12 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 #navCustomer:focus { outline: none; border-color: var(--primary); }
 #navCustomer.nav-cust-ok { border-color: var(--green); box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.3); }
 #navCustomer.nav-cust-err { border-color: var(--red); }
+/* 컴퓨존 카드: 📄 견적서 만들기 · 🧺 장바구니 + ⋯ 더보기(나머지 버튼 줄) · ✍️ 직접 작성 */
+.summary-card .card-actions.card-actions-main { display: flex; flex-wrap: nowrap; }
+.summary-card .card-actions-main .btn.btn-card-main { flex: 1 1 0; width: auto; justify-content: center; font-weight: 700; }
+.summary-card .card-actions-main .btn.btn-card-more { flex: 0 0 auto; width: auto; padding: 0 10px; }
+.summary-card .card-actions-main .btn-excel-one {
+  background: linear-gradient(135deg, #059669, #10b981); color: #fff; border-color: #059669;
+}
+.card-more { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--border); }
+.cz-main-row .cz-direct-btn { flex: 0 0 auto; margin-left: 10px; }
