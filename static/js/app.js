@@ -46,7 +46,7 @@ let resultView = "card"; // "card" | "list"
 let customBuilderMeta = null; // /api/custom-quote/options 응답
 let customState = {
   usage: "game",
-  games: ["pubg", "lol", "valorant"],
+  games: [], // 게임 · 작업 프로그램은 미리 골라 두지 않는다(사용자가 직접 고름)
   apps: [],
   resolution: "FHD",
   target_fps: 144,
@@ -3728,7 +3728,7 @@ function renderCustomWizardUI() {
   if (appLabel) {
     appLabel.textContent = showGames
       ? "🎙️ 게임하면서 함께 쓰는 프로그램 (선택)"
-      : `💼 ${curPreset?.short || ""} 작업 프로그램 선택 (복수 선택 가능)`;
+      : `💼 ${curPreset?.short || ""} 작업 프로그램 선택 (복수 선택 가능 · 고르지 않으면 용도 기본 사양)`;
   }
 
   const gBox = $("#cqGameChips");
@@ -3794,8 +3794,8 @@ function selectCustomPreset(usageId, autoSubmit = false) {
   customState.usage = preset.id;
   customState.resolution = preset.default_res || "FHD";
   customState.target_fps = preset.default_fps || 144;
-  customState.games = [...(preset.default_games || [])];
-  customState.apps = [...(preset.default_apps || [])];
+  customState.games = []; // 용도를 바꾸면 게임 · 작업 프로그램 선택을 비운다(미리 골라 두지 않음)
+  customState.apps = [];
   customState.overrides = {};
   customState.detailOpen = true;
   renderCustomWizardUI();

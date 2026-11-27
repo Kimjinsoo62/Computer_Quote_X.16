@@ -84,7 +84,6 @@ USAGE_PRESETS: list[dict[str, Any]] = [
         "need_gpu": True,
         "default_res": "FHD",
         "default_fps": 144,
-        "default_games": ["pubg", "lol", "valorant"],
         "floors_by_res": {
             "FHD": {
                 "min": {"cores": 6, "gi": 58, "vram": 6, "ram": 16, "ssd": 500, "cpu_floor": 165},
@@ -120,7 +119,6 @@ USAGE_PRESETS: list[dict[str, Any]] = [
         "prefer_nvidia": True,
         "default_res": "QHD",
         "default_fps": 60,
-        "default_apps": ["premiere_4k", "photoshop", "aftereffects"],
         "floors": {
             "min": {"cores": 6, "gi": 80, "vram": 8, "ram": 32, "ssd": 1000, "cpu_floor": 180},
             "rec": {"cores": 8, "gi": 130, "vram": 12, "ram": 32, "ssd": 1000, "cpu_floor": 220},
@@ -142,7 +140,6 @@ USAGE_PRESETS: list[dict[str, Any]] = [
         "prefer_nvidia": True,
         "default_res": "QHD",
         "default_fps": 60,
-        "default_apps": ["local_llm", "coding_docker"],
         "floors": {
             "min": {"cores": 6, "gi": 110, "vram": 12, "ram": 32, "ssd": 1000, "cpu_floor": 185},
             "rec": {"cores": 8, "gi": 140, "vram": 16, "ram": 32, "ssd": 2000, "cpu_floor": 225},
@@ -907,8 +904,9 @@ def calculate_floors(
         "boost": boost,
         "need_gpu": need_gpu,
         "prefer_nvidia": prefer_nvidia,
-        "games": game_ids or preset.get("default_games", []),
-        "apps": app_ids or preset.get("default_apps", []),
+        # 사용자가 고른 것만(미리 골라 두는 기본값 없음). 고르지 않으면 용도 · 해상도 기본 사양으로 뽑고 예상 프레임 표는 비운다
+        "games": game_ids,
+        "apps": app_ids,
         "why_notes": why_notes,
         "tiers": {
             "low": base_min,
@@ -2214,8 +2212,6 @@ def get_custom_builder_options() -> dict[str, Any]:
                 "need_gpu": p["need_gpu"],
                 "default_res": p["default_res"],
                 "default_fps": p["default_fps"],
-                "default_games": p.get("default_games", []),
-                "default_apps": p.get("default_apps", []),
                 # 하단 세부 선택에 보일 범위(USAGE_DETAIL)
                 "show_games": usage_detail(p["id"])["games"],
                 "apps": usage_detail(p["id"])["apps"],
