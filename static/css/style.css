@@ -2721,3 +2721,17 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 .fb-warn { color: #fcd34d; margin: 4px 0 2px; }
 .fb-result ul { margin: 0 0 6px 16px; color: var(--muted); }
 .fb-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+
+/* ── 견적 대분류 (🏪 완제품 · 🛠️ 맞춤자동견적 · 💵 금액대별 견적) + 소분류 줄 ── */
+.cz-flow { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+.cz-flow .hero-actions { margin-bottom: 0; align-items: center; }
+.cz-main-row .cz-main-btn { flex: 0 1 220px; justify-content: center; }
+.cz-sub-row .btn { flex: 0 0 auto; min-width: 96px; justify-content: center; }
+.cz-main-btn.active { outline: 2px solid rgba(96, 165, 250, 0.9); outline-offset: 1px; filter: brightness(1.15); }
+.cz-sub-row .cat-btn.active, .cz-sub-row .price-cat-btn.active {
+  outline: none; filter: none; border-color: var(--primary); color: #fff; background: rgba(59, 130, 246, 0.25);
+}
+.cz-step {
+  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
+  border-radius: 50%; background: rgba(59, 130, 246, 0.2); color: var(--accent); font-weight: 800; font-size: 1.1rem;
+}
