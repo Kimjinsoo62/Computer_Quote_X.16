@@ -1909,15 +1909,32 @@ $("#qaUploadFile")?.addEventListener("change", async (e) => {
   for (let i = 0; i < files.length; i += 1) {
     const f = files[i];
     const isPdf = /\.pdf$/i.test(f.name);
-    showBusy(`견적서 올리는 중… (${i + 1}/${files.length}) ${f.name}${isPdf ? " — PDF 모양 그대로 Excel 로 바꾸는 중" : ""}`);
+    const isOld = /\.(xls|xlsm)$/i.test(f.name);
+    showBusy(`견적서 올리는 중… (${i + 1}/${files.length}) ${f.name}${isPdf ? " — PDF 모양 그대로 Excel 로 바꾸는 중" : isOld ? " — Excel 로 .xlsx 변환 중" : ""}`);
     try {
+      // 다른 폴더의 파일은 고른 뒤 옮겨졌거나 · 다른 프로그램이 잠갔거나 · 클라우드(OneDrive 등)에만 있어 브라우저가 못 읽을 수 있다.
+      // 그때 fetch 는 "Failed to fetch" 만 내므로 먼저 직접 읽어 이유를 알려 준다.
+      let buf;
+      try {
+        buf = await f.arrayBuffer();
+      } catch (readErr) {
+        throw new Error("파일을 읽지 못했습니다. 다른 프로그램(Excel 등)에서 열려 있거나, 고른 뒤 옮겨졌거나, "
+          + "OneDrive 처럼 이 PC 에 내려받지 않은 파일인지 확인해 주세요. 바탕화면 등 이 PC 폴더로 복사해 다시 올려 보세요.");
+      }
+      if (!buf.byteLength) throw new Error("빈 파일입니다(0바이트).");
       const fd = new FormData();
-      fd.append("file", f);
-      const res = await fetch("/api/quotes/upload", { method: "POST", body: fd });
+      fd.append("file", new Blob([buf]), f.name);
+      let res;
+      try {
+        res = await fetch("/api/quotes/upload", { method: "POST", body: fd });
+      } catch (netErr) {
+        throw new Error(`서버에 보내지 못했습니다(${netErr.message}). 앱 서버가 켜져 있는지 확인해 주세요.`);
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || `올리기 실패 (${res.status})`);
       const en = data.entry;
       const info = [
+        data.converted_from && "Excel 로 .xlsx 변환",
         isPdf && `PDF 모양 그대로 Excel · ${data.pages}쪽${data.pictures ? ` · 그림 ${data.pictures}개` : ""}`,
         en.customer && `거래처 ${en.customer}`,
         en.total && `${fmt(en.total)}원`,

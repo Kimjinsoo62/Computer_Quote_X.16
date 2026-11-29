@@ -69,6 +69,15 @@ try {
     if ($null -eq $line -or $line -eq 'QUIT') { break }
     $req = $line -split "`t"
     try {
+      if ($req.Count -gt 2 -and $req[2] -eq 'xlsx') {
+        # 📤 견적서 올리기의 .xls · .xlsm → .xlsx(xlOpenXMLWorkbook=51). 암호 걸린 파일은 숨은 암호 창을 기다리지 않게
+        # 아무 암호나 넘겨 바로 오류가 나게 한다(암호 없는 파일에는 무시된다)
+        $wb = $app.Workbooks.Open($req[0], 0, $true, [Type]::Missing, 'no-password-given')
+        $wb.SaveAs($req[1], 51)
+        $wb.Close($false)
+        $out.WriteLine('OK')
+        continue
+      }
       $wb = $app.Workbooks.Open($req[0], 0, $true)
       if (-not $printerSet) {
         # 활성 프린터는 통합 문서가 열려 있어야 바꿀 수 있다. 이름 형식은 언어마다 달라("Ne00:에 있는 X" / "X on Ne00:")
@@ -258,19 +267,19 @@ class _Worker:
         except queue.Empty:
             return None
 
-    def convert(self, xlsx: Path, pdf: Path) -> None:
+    def convert(self, xlsx: Path, pdf: Path, mode: str = "pdf") -> None:
         global _converting
         with _hider_lock:
             _converting += 1
         try:
-            self._convert(xlsx, pdf)
+            self._convert(xlsx, pdf, mode)
         finally:
             with _hider_lock:
                 _converting -= 1
 
-    def _convert(self, xlsx: Path, pdf: Path) -> None:
+    def _convert(self, xlsx: Path, pdf: Path, mode: str = "pdf") -> None:
         try:
-            self.proc.stdin.write(f"{xlsx}\t{pdf}\n".encode("utf-8"))
+            self.proc.stdin.write(f"{xlsx}\t{pdf}\t{mode}\n".encode("utf-8"))
             self.proc.stdin.flush()
         except OSError as e:
             self.kill()
@@ -281,7 +290,8 @@ class _Worker:
             self.kill()
             raise ConnectionError("Excel 이 응답하지 않습니다.")
         if line != "OK":
-            raise RuntimeError("PDF 변환에 실패했습니다. " + line.removeprefix("ERR ")[:200])
+            what = "PDF 변환" if mode == "pdf" else "Excel(.xlsx) 변환"
+            raise RuntimeError(f"{what}에 실패했습니다. " + line.removeprefix("ERR ")[:200])
 
     def stop(self) -> None:
         if self.alive():
@@ -461,22 +471,34 @@ atexit.register(stop_worker)
 
 
 def xlsx_to_pdf(xlsx_bytes: bytes) -> bytes:
+    return _run_worker(xlsx_bytes, "quote.xlsx", "quote.pdf", "pdf")
+
+
+def excel_to_xlsx(content: bytes, suffix: str) -> bytes:
+    """예전 형식(.xls) · 매크로 통합 문서(.xlsm)를 워커 Excel 로 열어 .xlsx 로 저장한 바이트(매크로는 빠진다)."""
+    suffix = suffix.lower() if suffix.lower() in (".xls", ".xlsm") else ".xls"
+    return _run_worker(content, "source" + suffix, "converted.xlsx", "xlsx")
+
+
+def _run_worker(src_bytes: bytes, src_name: str, dst_name: str, mode: str) -> bytes:
+    """놀고 있는 워커 Excel 하나로 임시 폴더의 src 를 dst 로 바꾼다(mode: pdf · xlsx)."""
+    what = "PDF" if mode == "pdf" else "Excel(.xlsx)"
     if not excel_available():
-        raise RuntimeError("이 PC 에 Microsoft Excel 이 없어 PDF 를 만들 수 없습니다.")
+        raise RuntimeError(f"이 PC 에 Microsoft Excel 이 없어 {what} 로 바꿀 수 없습니다.")
     try:
         w = _free.get(timeout=CONVERT_TIMEOUT_SEC)
     except queue.Empty as e:
-        raise RuntimeError("PDF 변환 대기열이 밀려 있습니다. 잠시 뒤 다시 시도해 주세요.") from e
+        raise RuntimeError(f"{what} 변환 대기열이 밀려 있습니다. 잠시 뒤 다시 시도해 주세요.") from e
     # Excel 이 파일을 잡고 있어도 임시 폴더 정리 오류가 원래 오류를 가리지 않게 한다
     try:
         with tempfile.TemporaryDirectory(prefix="quote-pdf-", ignore_cleanup_errors=True) as tmp:
-            xlsx = Path(tmp) / "quote.xlsx"
-            pdf = Path(tmp) / "quote.pdf"
-            xlsx.write_bytes(xlsx_bytes)
+            xlsx = Path(tmp) / src_name
+            pdf = Path(tmp) / dst_name
+            xlsx.write_bytes(src_bytes)
             for attempt in range(2):
                 try:
                     _ensure_alive(w)
-                    w.convert(xlsx, pdf)
+                    w.convert(xlsx, pdf, mode)
                     break
                 except ConnectionError as e:
                     # 워커가 죽어 있었다(유휴 종료 직후 · Excel 강제 종료 등) → 한 번 다시 띄워 재시도
@@ -484,7 +506,7 @@ def xlsx_to_pdf(xlsx_bytes: bytes) -> bytes:
                     if attempt:
                         raise RuntimeError(str(e)) from e
             if not pdf.is_file() or pdf.stat().st_size == 0:
-                raise RuntimeError("PDF 변환에 실패했습니다.")
+                raise RuntimeError(f"{what} 변환에 실패했습니다.")
             return pdf.read_bytes()
     finally:
         _free.put(w)
