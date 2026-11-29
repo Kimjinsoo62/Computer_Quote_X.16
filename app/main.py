@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import copy
 import json
+import logging
 import smtplib
 import socket
 import threading
@@ -1639,6 +1640,30 @@ async def api_quote_upload(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="파일이 너무 큽니다(20MB 이하).")
     title = quote_import.title_from_filename(name)
     try:
+        converted_from = ""
+        if low.endswith((".xls", ".xlsm")):
+            # 예전 형식(.xls) · 매크로 통합 문서(.xlsm)는 미리보기용 상주 Excel 로 .xlsx 로 바꿔 아래 .xlsx 와 똑같이 넣는다
+            from app import pdf_export
+
+            if not content:
+                raise quote_import.ImportError_("빈 파일입니다.")
+            if not pdf_export.excel_available():
+                raise quote_import.ImportError_("이 PC 에 Microsoft Excel 이 없어 예전 형식(.xls) · 매크로 파일(.xlsm)을 바꿀 수 "
+                                                "없습니다. 다른 PC 의 Excel 에서 [다른 이름으로 저장 → Excel 통합 문서(.xlsx)]로 "
+                                                "바꿔 올려 주세요.")
+            try:
+                content = await run_in_threadpool(pdf_export.excel_to_xlsx, content, Path(low).suffix)
+            except RuntimeError as e:
+                import html as _html
+
+                why = _html.unescape(str(e))
+                if "암호" in why or "password" in why.lower():
+                    raise quote_import.ImportError_("암호가 걸린 Excel 파일입니다. Excel 에서 열어 암호를 푼 뒤 저장해서 올려 "
+                                                    "주세요.") from e
+                raise quote_import.ImportError_(f"Excel 로 .xlsx 변환을 하지 못했습니다(손상된 파일일 수 있습니다). {why}") from e
+            converted_from = name
+            name = (Path(name).stem or "견적서") + ".xlsx"
+            low = name.lower()
         if low.endswith(".xlsx"):
             quote_import.check_xlsx(content)
             summary = await run_in_threadpool(quote_import.summarize_xlsx, content)
@@ -1649,8 +1674,9 @@ async def api_quote_upload(file: UploadFile = File(...)):
                 "total": summary["total"],
                 "quote_date": summary["quote_date"],
                 "forms": [],
+                **({"source_file": converted_from[:200]} if converted_from else {}),
             })
-            return {"kind": "archive", "entry": entry}
+            return {"kind": "archive", "entry": entry, "converted_from": converted_from}
         if low.endswith(".pdf"):
             # PDF → 그 모양 그대로의 Excel(app/pdf_to_excel.py) → 📥 보관 파일. 원본 PDF 는 옆에 같은 이름으로 둔다.
             # PDFium 잠금을 기다릴 수 있어 이벤트 루프 밖에서 한다(다른 요청이 멈추지 않게)
@@ -1678,12 +1704,14 @@ async def api_quote_upload(file: UploadFile = File(...)):
             entry = quote_archive.attach_source_pdf(entry["id"], content) or entry
             return {"kind": "archive", "entry": entry, "pages": len(pages),
                     "pictures": sum(len(p.pics) for p in pages)}
-        if low.endswith((".xls", ".xlsm")):
-            raise quote_import.ImportError_("예전 형식(.xls) · 매크로 파일(.xlsm)은 넣을 수 없습니다. Excel 에서 [다른 이름으로 저장 → "
-                                            "Excel 통합 문서(.xlsx)]로 바꿔 올려 주세요.")
-        raise quote_import.ImportError_("Excel(.xlsx) 또는 PDF 파일만 올릴 수 있습니다.")
+        raise quote_import.ImportError_("Excel(.xlsx · .xls · .xlsm) 또는 PDF 파일만 올릴 수 있습니다.")
     except quote_import.ImportError_ as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    except HTTPException:
+        raise
+    except Exception as e:  # 예상 못 한 오류도 화면에 이유가 보이게(전에는 "올리기 실패 (500)"만 보였다)
+        logging.getLogger(__name__).exception("견적서 올리기 실패: %s", name)
+        raise HTTPException(status_code=500, detail=f"올리기 중 오류가 났습니다({type(e).__name__}: {e})") from e
 
 
 @app.get("/api/quotes/archive/{entry_id}/source-pdf")

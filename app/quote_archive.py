@@ -29,6 +29,27 @@ def safe_filename_part(text: str, limit: int = 120) -> str:
     return cleaned[:limit]
 
 
+# Windows 경로 길이 한도(MAX_PATH 260, 긴 경로 설정이 꺼진 PC 기본값)보다 넉넉히 짧게. 단위는 UTF-16 글자(이모지는 2).
+MAX_STORED_PATH = 240
+
+
+def _utf16_len(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _fit_stem(stem: str, tail: str) -> str:
+    """보관 파일 전체 경로(ARCHIVE_DIR + stem + tail)가 MAX_STORED_PATH 를 넘지 않게 stem 뒤를 자른다.
+
+    맞춤자동견적 카드처럼 이름이 길고 이모지가 든 견적서를 프로젝트를 깊은 폴더에 두고 올리면 260 을 넘어
+    파일을 만들지 못했다(FileNotFoundError). 화면 · 내려받기 이름(filename)은 자르지 않는다.
+    """
+    room = MAX_STORED_PATH - _utf16_len(str(ARCHIVE_DIR)) - 1 - _utf16_len(tail)
+    room = max(room, 8)
+    while stem and _utf16_len(stem) > room:
+        stem = stem[:-1]
+    return stem.rstrip(" .") or "견적서"
+
+
 def _load_index() -> list[dict[str, Any]]:
     if INDEX_FILE.exists():
         try:
@@ -75,7 +96,7 @@ def add_entry(content: bytes, *, filename: str, meta: dict[str, Any]) -> dict[st
         if not display.lower().endswith(".xlsx"):
             display += ".xlsx"
         # 탐색기에서 거래처명 순으로 정렬되도록 id 는 뒤에 붙인다(예전 보관본은 id 가 앞, stored_name 으로 찾으므로 그대로 동작).
-        stored = f"{display[:-5]}_{entry_id}.xlsx"
+        stored = f"{_fit_stem(display[:-5], f'_{entry_id}.xlsx')}_{entry_id}.xlsx"
         (ARCHIVE_DIR / stored).write_bytes(content)
         entry = {
             "id": entry_id,
