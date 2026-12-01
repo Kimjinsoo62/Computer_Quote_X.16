@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>사용설명서 — 컴퓨존 견적 자동화 Ver XIV.01</title>
+  <title>사용설명서 — 컴퓨존 견적 자동화 Ver XIV.02</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -87,7 +87,7 @@
       <div class="nav-brand">
         <a href="/" class="logo">
           <span class="logo-icon">⚡</span>
-          <span>컴퓨존 <strong>견적 자동화 Ver XIV.01</strong></span>
+          <span>컴퓨존 <strong>견적 자동화 Ver XIV.02</strong></span>
         </a>
       </div>
       <div class="nav-links">
@@ -100,10 +100,17 @@
   <div class="manual-wrap">
     <div class="manual-head">
       <h1>📖 사용설명서</h1>
-      <p>컴퓨존(Compuzone) 조립PC 및 Apple Store 공식몰의 실시간 견적을 자동 수집하고, 단가 조절 · 부가세 계산 · 중고 시세 검색 · 네트워크 다중 접속 · 작업내역서 작성 · 8종 Excel 견적서 발행을 지원하는 통합 업무 솔루션입니다. <strong>Ver XIV.01</strong></p>
+      <p>컴퓨존(Compuzone) 조립PC 및 Apple Store 공식몰의 실시간 견적을 자동 수집하고, 단가 조절 · 부가세 계산 · 중고 시세 검색 · 네트워크 다중 접속 · 작업내역서 작성 · 8종 Excel 견적서 발행을 지원하는 통합 업무 솔루션입니다. <strong>Ver XIV.02</strong></p>
 
       <div class="manual-note">
-        <strong>🆕 Ver XIV.01 주요 변경 — XIV 버전 시작</strong>
+        <strong>🆕 Ver XIV.02 주요 변경 — 보관 견적서로 컴퓨존 구매</strong>
+        <ul>
+          <li><strong>🧺 견적서 목록의 장바구니</strong>: ⚙️ 설정 → 🗂️ 견적서 목록의 관리 칸에서 🧺 장바구니를 누르면 보관 견적서 내용을 컴퓨존 장바구니에 담습니다. 맞춤자동견적은 부품 전체(수량 그대로), 완제품은 그 완제품 하나입니다. 사용자 장바구니 이름은 그 견적서의 거래처명이고, 결과 창에 보관 견적서 금액과 지금 담긴 금액이 함께 보입니다. 이번 버전 전에 보관한 맞춤자동견적은 버튼이 흐립니다(다시 만들어 💾 저장하면 담을 수 있음).</li>
+          <li><strong>🔗 부품 링크</strong>: 맞춤자동견적 보관본은 품목 이름 칸마다 그 부품의 컴퓨존 상품 페이지 링크가 걸립니다(고객에게 가는 파일에는 없음).</li>
+          <li><strong>💾 저장 · 📊 열기</strong>: 서식 미리보기 창은 💾 저장(보관함에만 저장) · ✉️ 이메일만 남기고, 보관함 목록의 📥 받기는 📊 열기(서버 PC 의 Excel 로 바로 엶)로 바꿨습니다.</li>
+          <li><strong>기타</strong>: 💽 자료전체 백업 버튼 이름 정리, 견적서 목록 거래처 칸 너비 고침. 폴더 이름은 앱을 끈 뒤 <code>rename_folder.bat</code>으로 <code>Computer_Quote_XIV.02</code>로 바뀝니다.</li>
+        </ul>
+        <strong>Ver XIV.01 주요 변경 — XIV 버전 시작</strong>
         <ul>
           <li><strong>🔢 버전 표기</strong>: XIII.01 다음 버전을 <strong>XIV.01</strong>로 올렸습니다(이제부터 XIV.NN). 프로그램 폴더 이름은 앱을 끈 뒤 <code>rename_folder.bat</code>을 실행하면 <code>Computer_Quote_XIV.01</code>로 바뀝니다. 바탕화면 바로가기가 예전 폴더(<code>Computer_Quote_XIII.01</code>)를 가리키면 새 폴더의 <code>START.bat</code>으로 다시 만드세요.</li>
           <li><strong>기능</strong>: XIII.01 과 같습니다. XIII.01 을 낸 뒤 더한 부품 교체 · 사용 용도 버튼 연노랑, 📤 견적서 올리기 오류 고침 · .xls 지원은 바로 아래 XIII.01 절에 있습니다.</li>
@@ -1315,7 +1322,7 @@
     </section>
 
     <div class="manual-footer">
-      <p>컴퓨존 견적 자동화 Ver XIV.01 · 개발 애플아저씨 · 기술 지원 및 문의 <a href="mailto:jskimjskim@gmail.com">jskimjskim@gmail.com</a></p>
+      <p>컴퓨존 견적 자동화 Ver XIV.02 · 개발 애플아저씨 · 기술 지원 및 문의 <a href="mailto:jskimjskim@gmail.com">jskimjskim@gmail.com</a></p>
       <p>본 프로그램은 컴퓨존 및 Apple 공식 스토어의 실시간 정보를 바탕으로 작동하며, 가격 및 프로모션은 공식 홈페이지 기준에 따릅니다.</p>
     </div>
   </div>
