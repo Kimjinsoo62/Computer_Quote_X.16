@@ -2677,6 +2677,7 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 /* ── 💽 전체 백업 (#fullBackupModal) ── */
 .settings-fullbackup { margin-left: auto; margin-right: 8px; white-space: nowrap; flex-shrink: 0; }
 #fullBackupModal { z-index: 260; }  /* ⚙️ 설정 창(같은 200) 위에 뜨게 */
+#czCartModal { z-index: 260; }  /* 🗂️ 견적서 목록(⚙️ 설정 창)의 🧺 장바구니에서도 위에 뜨게 */
 .fb-modal { max-width: 720px; }
 .fb-lead { margin: 0 0 8px; color: var(--muted); }
 .fb-dir { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--card2); margin-bottom: 8px; }

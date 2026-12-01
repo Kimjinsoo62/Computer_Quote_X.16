@@ -660,6 +660,46 @@ async function startCompuzoneCart(i, ev) {
     alert("이 카드에는 컴퓨존 상품 번호가 없어 장바구니에 담을 수 없습니다.");
     return;
   }
+  await runCompuzoneCart({
+    items,
+    skipped,
+    label: `${q?.tab_label || ""} ${q?.model || ""}`.trim(),
+    customer: quoteInfo?.customer_name || "",
+    compare: {
+      card: displayTotal(q),
+      cost: items.reduce((t, it) => t + (it.price || 0) * (it.qty || 1), 0),
+      margin: activeMarginPercent(),
+      skipped: skipped.length,
+    },
+  });
+}
+
+// 🗂️ 견적서 목록의 🧺 장바구니: 보관할 때 남긴 컴퓨존 상품 번호(맞춤자동견적은 부품마다)로 담는다
+async function qaStartCompuzoneCart(id) {
+  const e = qaEntries.find((x) => x.id === id);
+  let data;
+  try {
+    const r = await fetch(`/api/quotes/archive/${encodeURIComponent(id)}/cart-items`, { cache: "no-store" });
+    data = await r.json();
+    if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+  } catch (err) {
+    alert("🧺 이 견적서는 장바구니에 담을 수 없습니다\n\n" + err.message);
+    return;
+  }
+  if (!data.items?.length) {
+    alert("이 견적서에는 컴퓨존 상품 번호가 없어 장바구니에 담을 수 없습니다.");
+    return;
+  }
+  await runCompuzoneCart({
+    items: data.items,
+    skipped: [],
+    label: data.label || e?.model || "",
+    customer: e?.customer || "",
+    compare: { archive: true, card: e?.total || 0, saved: e?.saved_at || "" },
+  });
+}
+
+async function runCompuzoneCart({ items, skipped, label, customer, compare }) {
   let acct = {};
   try {
     acct = await (await fetch("/api/compuzone/account", { cache: "no-store" })).json();
@@ -681,24 +721,14 @@ async function startCompuzoneCart(i, ev) {
   let job;
   try {
     // customer: 사용자 장바구니 이름(거래처명 + 공백 + MMDDHHmm, 컴퓨존 한도 50자에 맞춰 자름 — app/compuzone_cart.py user_basket_name)용 견적처 상호
-    const res = await postJsonRaw("/api/compuzone/cart", {
-      items,
-      label: `${q?.tab_label || ""} ${q?.model || ""}`.trim(),
-      customer: quoteInfo?.customer_name || "",
-    });
+    const res = await postJsonRaw("/api/compuzone/cart", { items, label, customer });
     if (!res.ok) throw new Error(res.data.detail || `시작 실패 (${res.status})`);
     job = res.data;
   } catch (e) {
     alert("🧺 컴퓨존 장바구니 담기를 시작하지 못했습니다\n\n" + e.message);
     return;
   }
-  const pct = activeMarginPercent();
-  czCartCompare = {
-    card: displayTotal(q),
-    cost: items.reduce((t, it) => t + (it.price || 0) * (it.qty || 1), 0),
-    margin: pct,
-    skipped: skipped.length,
-  };
+  czCartCompare = compare;
   showCzCartProgress(job);
   clearInterval(czCartTimer);
   czCartTimer = setInterval(async () => {
@@ -737,7 +767,12 @@ function showCzCartProgress(st) {
     const c = czCartCompare || {};
     const diffCost = (r.added_amount || 0) - (c.cost || 0);
     const signedW = (v) => (v > 0 ? `+${fmt(v)}` : v < 0 ? `-${fmt(-v)}` : "±0원");
-    const money = c.card ? `
+    const money = c.archive ? `
+      <table class="cz-cart-money">
+        ${c.card ? `<tr><th>보관 견적서 금액</th><td>${fmt(c.card)}</td><td>${c.saved ? `${escapeHtml(c.saved)} 견적 · ` : ""}마진 · 올림이 붙은 소비자가</td></tr>` : ""}
+        <tr><th>이번에 담은 상품(장바구니)</th><td>${fmt(r.added_amount || 0)}</td><td>지금 컴퓨존 가격(원가) — 견적 뒤 가격이 바뀌었을 수 있습니다</td></tr>
+        <tr><th>장바구니 전체 합계</th><td>${fmt(r.basket_total || 0)}</td><td>${r.before_kinds ? `원래 있던 ${r.before_kinds}종(${fmt(r.before_total || 0)}) 포함` : "이번에 담은 상품만"}</td></tr>
+      </table>` : c.card ? `
       <table class="cz-cart-money">
         <tr><th>앱 카드 금액</th><td>${fmt(c.card)}</td><td>${c.margin ? `마진 ${c.margin}% · 만원 올림 적용(소비자가)` : "원가(마진 0%)"}${c.skipped ? " · 모니터 등 담지 않은 줄 포함" : ""}</td></tr>
         <tr><th>카드의 컴퓨존 원가</th><td>${fmt(c.cost)}</td><td>담은 상품들의 견적 당시 컴퓨존 가격 합계(마진 전)</td></tr>
@@ -1314,9 +1349,9 @@ function updateFormGridHint(elapsed = 0) {
   if (formThumbsDone < total) {
     hint.textContent = `⏳ 이 카드의 실제 견적서 만드는 중… ${formThumbsDone}/${total}장 · ${elapsed}초 (Excel → PDF). 먼저 서식을 눌러도 됩니다.`;
   } else if (formThumbsError) {
-    hint.textContent = `⚠️ 일부 서식은 실제 견적서를 만들지 못해 디자인 샘플 그림을 보여 줍니다(${formThumbsError}). 📥 다운로드 · ✉️ 이메일은 그대로 쓸 수 있습니다.`;
+    hint.textContent = `⚠️ 일부 서식은 실제 견적서를 만들지 못해 디자인 샘플 그림을 보여 줍니다(${formThumbsError}). 💾 저장 · ✉️ 이메일은 그대로 쓸 수 있습니다.`;
   } else {
-    hint.textContent = "이 카드의 실제 견적서입니다(현재 마진 · 견적정보 · 옵션 반영). 서식을 누르면 크게 보여 주고, 거기서 📥 다운로드(Excel) 또는 ✉️ 이메일(Excel · PDF 첨부)을 고릅니다.";
+    hint.textContent = "이 카드의 실제 견적서입니다(현재 마진 · 견적정보 · 옵션 반영). 서식을 누르면 크게 보여 주고, 거기서 💾 저장(견적서 보관함) · ✉️ 이메일(Excel · PDF 첨부)을 고릅니다.";
   }
 }
 
@@ -1346,14 +1381,14 @@ function showFormDetail(n) {
       <strong>폼${n} (${EXCEL_FORM_LABELS[n]})</strong>
       <span class="fg-tabs">${tabs}</span>
       <div class="fg-detail-actions">
-        <button type="button" class="btn btn-sm btn-primary fg-download" title="이 서식으로 이 카드의 견적서를 Excel 파일로 받습니다">📥 다운로드 (Excel)</button>
+        <button type="button" class="btn btn-sm btn-primary fg-save" title="내려받지 않고 앱의 견적서 보관함(⚙️ 설정 → 🗂️ 견적서)에만 저장합니다. 나중에 목록의 📊 열기로 엽니다">💾 저장</button>
         <button type="button" class="btn btn-sm btn-outline fg-email" title="견적서(Excel · PDF 선택)를 첨부한 메일 작성 창을 엽니다 — 받는 사람: ${escapeHtml(customerEmail || "견적처 이메일 미입력(직접 입력)")}">✉️ 이메일</button>
       </div>
     </div>
     <div class="fg-detail-view"><div class="fg-detail-msg">⏳ 실제 견적서를 만드는 중… (Excel → PDF)</div></div>`;
   detail.querySelector(".fg-back").addEventListener("click", showFormGrid);
   detail.querySelectorAll(".fg-tab").forEach((b) => b.addEventListener("click", () => showFormDetail(Number(b.dataset.form))));
-  detail.querySelector(".fg-download").addEventListener("click", () => downloadFormFromGallery(n));
+  detail.querySelector(".fg-save").addEventListener("click", () => saveFormFromGallery(n));
   detail.querySelector(".fg-email").addEventListener("click", () => emailFormFromGallery(n));
   hide($("#formGalleryGrid"));
   show(detail);
@@ -1378,7 +1413,7 @@ async function loadFormPdf(n, view) {
       if (seq === formDetailSeq) {
         view.innerHTML = `
           <div class="fg-detail-msg fg-detail-err">⚠️ 실제 견적서 미리보기를 만들지 못했습니다: ${escapeHtml(e.message)}<br>
-          아래는 디자인 샘플입니다. 📥 다운로드 · ✉️ 이메일은 그대로 쓸 수 있습니다.</div>
+          아래는 디자인 샘플입니다. 💾 저장 · ✉️ 이메일은 그대로 쓸 수 있습니다.</div>
           <img src="/static/img/forms/form${n}_large.png" alt="폼${n} ${EXCEL_FORM_LABELS[n]} 샘플" />`;
       }
       return;
@@ -1396,17 +1431,31 @@ function closeFormGallery() {
   hide($("#formGalleryModal"));
 }
 
-/** 미리보기(pdf)는 보관함에 넣지 않는다. 다운로드 · 이메일만 archive=1. */
+/** 미리보기(pdf)는 보관함에 넣지 않는다. 💾 저장(save=1) · ✉️ 이메일은 archive=1. */
 function galleryFileUrl(n, { pdf = false } = {}) {
   const base = `/api/download/excel?${excelQueryParams(formGalleryIndex)}&forms=${n}`;
   return pdf ? `${base}&pdf=1` : `${base}&archive=1`;
 }
 
-async function downloadFormFromGallery(n) {
+/** 💾 저장: 내려받지 않고 견적서 보관함에만 넣는다(맞춤자동견적은 부품마다 컴퓨존 링크가 걸린 보관본). */
+async function saveFormFromGallery(n) {
   if (!EXCEL_FORM_LABELS[n]) return;
   rememberDefaultForm(n);
-  closeFormGallery();
-  await downloadWithBusy(galleryFileUrl(n), {}, `견적서_폼${n}.xlsx`, `폼${n} ${EXCEL_FORM_LABELS[n]} 견적서 생성 중…`);
+  showBusy(`폼${n} ${EXCEL_FORM_LABELS[n]} 견적서를 보관함에 저장하는 중…`);
+  let data;
+  try {
+    const res = await fetch(`${galleryFileUrl(n)}&save=1`);
+    data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `저장 실패 (${res.status})`);
+  } catch (e) {
+    alert("저장 오류: " + e.message);
+    return;
+  } finally {
+    hideBusy();
+  }
+  loadQuoteArchive();
+  const links = (data.entry?.cz_parts || []).length;
+  alert(`✔ 견적서 보관함에 저장했습니다.\n\n${data.entry?.filename || ""}${links ? `\n\n부품 ${links}개에 컴퓨존 상품 링크가 걸려 있습니다.` : ""}\n\n⚙️ 설정 → 🗂️ 견적서 목록의 📊 열기로 엽니다.`);
 }
 
 // ---------- ✉️ 견적서 메일 발송 창 (Gmail SMTP, app/mail_send.py) ----------
@@ -1659,6 +1708,14 @@ function hubRowHtml(r) {
   const origin = e.manual_id || src
     ? `<button type="button" class="btn btn-xs btn-outline" data-act="origin" data-kind="archive" data-id="${id}" ${src ? "" : "disabled"} title="${src ? "이 파일을 만든 작성본을 작성 창에서 엽니다" : "원본 작성본이 삭제되었습니다"}">📝 원본</button>`
     : "";
+  // 🧺 장바구니: 컴퓨존 카드 보관본만. 예전 맞춤자동견적 보관본은 부품 상품 번호가 없어 비활성
+  const czCat = String(e.category || "");
+  const czParts = ["custom", "custom-quote", "game"].includes(czCat);
+  const cart = e.kind === "card" && !czCat.startsWith("apple")
+    ? (czParts && !e.cz_parts?.length
+      ? `<button type="button" class="btn btn-xs btn-outline" disabled title="부품별 상품 번호를 저장하기 전에 보관한 맞춤자동견적이라 담을 수 없습니다 — 같은 견적을 다시 만들어 💾 저장하면 담을 수 있습니다">🧺 장바구니</button>`
+      : `<button type="button" class="btn btn-xs btn-outline" data-act="cart" data-kind="archive" data-id="${id}" title="${e.cz_parts?.length ? `견적의 부품 ${e.cz_parts.length}종을` : "이 완제품을"} 컴퓨존 장바구니에 담습니다(컴퓨존 창이 열림)">🧺 장바구니</button>`)
+    : "";
   return `
     <tr class="${e.missing ? "is-missing" : ""}" title="${escapeHtml(tip)}">
       <td>${date}</td>
@@ -1669,8 +1726,9 @@ function hubRowHtml(r) {
       <td class="qa-num">${r.total ? fmt(r.total) : "-"}</td>
       <td>
         <div class="tr-list-actions">
-          <button type="button" class="btn btn-xs btn-primary" data-act="dl" data-kind="archive" data-id="${id}" ${dis} title="보관된 파일을 다시 내려받습니다">📥 받기</button>
+          <button type="button" class="btn btn-xs btn-primary" data-act="open" data-kind="archive" data-id="${id}" ${dis} title="보관된 파일을 이 PC(서버 PC)의 Excel 로 바로 엽니다">📊 열기</button>
           ${origin}
+          ${cart}
           ${e.source_pdf ? `<button type="button" class="btn btn-xs btn-outline" data-act="srcpdf" data-kind="archive" data-id="${id}" title="올린 원본 PDF(${escapeHtml(e.source_file || "")})를 새 탭으로 엽니다">📄 PDF</button>` : ""}
           <button type="button" class="btn btn-xs btn-outline" data-act="dir" data-kind="archive" data-id="${id}" ${dis} title="서버 PC 탐색기에서 이 파일을 선택해 보여 줍니다">📂</button>
           <button type="button" class="btn btn-xs btn-shutdown" data-act="del" data-kind="archive" data-id="${id}" title="보관 파일 삭제">✕ 삭제</button>
@@ -1759,9 +1817,15 @@ async function loadQuoteArchive() {
   renderQuoteHub();
 }
 
-async function qaDownload(id) {
-  const e = qaEntries.find((x) => x.id === id);
-  await downloadWithBusy(`/api/quotes/archive/${encodeURIComponent(id)}/download`, {}, e?.filename || "견적서.xlsx", "보관된 견적서 내려받는 중…");
+async function qaOpenFile(id) {
+  let res;
+  try {
+    res = await postJsonRaw(`/api/quotes/archive/${encodeURIComponent(id)}/open`, {});
+  } catch (_) {
+    alert("서버에 연결할 수 없습니다.");
+    return;
+  }
+  if (!res.ok) alert(res.data?.detail || "파일을 열지 못했습니다.");
 }
 
 async function qaDelete(id) {
@@ -1884,7 +1948,8 @@ $("#qaTbody")?.addEventListener("click", (e) => {
     else if (act === "del") deleteMq(id);
     return;
   }
-  if (act === "dl") qaDownload(id);
+  if (act === "open") qaOpenFile(id);
+  else if (act === "cart") qaStartCompuzoneCart(id);
   else if (act === "dir") qaOpenDir(id);
   else if (act === "srcpdf") window.open(`/api/quotes/archive/${encodeURIComponent(id)}/source-pdf`, "_blank", "noopener");
   else if (act === "del") qaDelete(id);
@@ -1947,7 +2012,7 @@ $("#qaUploadFile")?.addEventListener("change", async (e) => {
   hideBusy();
   await refreshQuoteHub();
   const lines = [];
-  if (done.length) lines.push(`✔ ${done.length}개 올림 — 🗂️ 견적서 목록의 📥 보관 파일에서 📥 받기로 엽니다`, ...done);
+  if (done.length) lines.push(`✔ ${done.length}개 올림 — 🗂️ 견적서 목록의 📥 보관 파일에서 📊 열기로 엽니다`, ...done);
   if (failed.length) lines.push("", `✕ ${failed.length}개 실패`, ...failed);
   alert(lines.join("\n"));
 });

@@ -218,6 +218,7 @@ class QuotePart:
     qty: int
     unit_price: int
     amount: int
+    pno: int = 0  # 컴퓨존 상품 번호(맞춤자동견적 부품). 보관 견적서의 품목 이름 링크 · 나중의 장바구니 담기용
 
 
 @dataclass
