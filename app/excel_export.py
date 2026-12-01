@@ -22,7 +22,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.properties import PageSetupProperties
 
-from app.config import QUOTE_DISCLAIMER
+from app.config import BASE_PRODUCT_URL, QUOTE_DISCLAIMER
 from app.quote_engine import Quote, QuotePart, TodayQuotesResult, fetch_today_quotes
 from app.quote_info import bank_account_line, load_quote_info
 from app.phone_format import format_phone
@@ -587,8 +587,12 @@ def build_excel(
     quote_date: str = "",
     info_override: dict | None = None,
     min_item_rows: int = 0,
+    part_links: bool = False,
 ) -> BytesIO:
     """hide_unit_prices=True 면 품목별 단가·금액을 비우고 합계만 남긴다.
+
+    part_links=True 면(견적서 보관함 사본) 컴퓨존 상품 번호가 있는 품목(맞춤자동견적 부품)의 이름 칸에 그 상품 페이지
+    링크를 건다. 글자 모양은 바꾸지 않는다(눌렀을 때만 이동). 고객에게 가는 다운로드 · 메일 파일에는 넣지 않는다.
 
     forms 를 주면(예: [1, 3]) 견적요약을 빼고 해당 폼 시트만 남긴다. 비우면 지금처럼 전체를 만든다.
     single_sheet_title 은 시트가 하나만 남을 때 그 시트의 이름이다.
@@ -651,6 +655,14 @@ def build_excel(
         cell.hyperlink = Hyperlink(ref=cell.coordinate, target=url, tooltip=_url_tooltip(url))
         if font is not None:
             cell.font = font
+
+    def _part_link(cell, part) -> None:
+        if part_links and getattr(part, "pno", 0):
+            cell.hyperlink = Hyperlink(
+                ref=cell.coordinate,
+                target=BASE_PRODUCT_URL.format(pno=part.pno),
+                tooltip=f"컴퓨존 상품 페이지 열기 (상품번호 {part.pno})",
+            )
 
     def _name_link_text(prefix: str, name: str, suffix: str, url: str, *, size: float = 10, bold: bool = False):
         """'접두 + 상호 + 접미' 한 칸짜리 문구에서 상호 부분만 링크 모양으로 만든 서식 있는 텍스트.
@@ -787,6 +799,7 @@ def build_excel(
             for col, val, align, num_fmt in values:
                 c = ws.cell(row=r, column=col, value=val)
                 _set_cell(c, font=fnt, border=row_border, alignment=align, number_format=num_fmt)
+            _part_link(ws.cell(row=r, column=3), part)
             r += 1
 
         next_no = len(q.parts) + 1
@@ -966,6 +979,7 @@ def build_excel(
             ws2.cell(row=r, column=1, value=i).border = inv_border
             ws2.cell(row=r, column=2, value=p.category).border = inv_border
             ws2.cell(row=r, column=3, value=p.name).border = inv_border
+            _part_link(ws2.cell(row=r, column=3), p)
             ws2.cell(row=r, column=4, value=p.qty).border = inv_border
             ws2.cell(row=r, column=5, value=_maybe_price(p.unit_price)).border = inv_border
             ws2.cell(row=r, column=6, value=_maybe_price(p.amount)).border = inv_border
@@ -1072,6 +1086,7 @@ def build_excel(
             ws3.merge_cells(f"A{r}:B{r}")
             ws3.merge_cells(f"E{r}:F{r}")
             ws3[f"A{r}"] = f"[{p.category}] {p.name}"
+            _part_link(ws3[f"A{r}"], p)
             ws3[f"C{r}"] = p.qty
             ws3[f"D{r}"] = _maybe_price(p.unit_price)
             ws3[f"E{r}"] = _maybe_price(p.amount)
@@ -1160,6 +1175,7 @@ def build_excel(
             ws4.cell(row=r, column=1, value=i).border = dash_border
             ws4.cell(row=r, column=2, value=p.category).border = dash_border
             ws4.cell(row=r, column=3, value=p.name).border = dash_border
+            _part_link(ws4.cell(row=r, column=3), p)
             ws4.cell(row=r, column=4, value=p.qty).border = dash_border
             ws4.cell(row=r, column=5, value=_maybe_price(p.unit_price)).border = dash_border
             ws4.cell(row=r, column=6, value=_maybe_price(p.amount)).border = dash_border
@@ -1222,6 +1238,7 @@ def build_excel(
         for p in q.parts:
             ws5.merge_cells(f"A{r}:C{r}")
             ws5[f"A{r}"] = f"[{p.category}] {p.name}"
+            _part_link(ws5[f"A{r}"], p)
             ws5.merge_cells(f"D{r}:E{r}")
             ws5[f"D{r}"] = p.qty
             ws5[f"F{r}"] = _maybe_price(p.amount)
@@ -1327,6 +1344,7 @@ def build_excel(
             remark_text = _spec_remark(p.category, p.name)
             ws6.cell(row=r6, column=1, value=p.category)
             ws6.cell(row=r6, column=2, value=p.name)
+            _part_link(ws6.cell(row=r6, column=2), p)
             ws6.cell(row=r6, column=3, value=p.qty if p.qty > 0 else 1)
             ws6.cell(row=r6, column=4, value=_maybe_price(p.unit_price))
             ws6.cell(row=r6, column=5, value=_maybe_price(p.amount))
@@ -1503,6 +1521,7 @@ def build_excel(
             ws7.cell(row=r7, column=1, value=i)
             ws7.cell(row=r7, column=2, value=p.category)
             ws7.cell(row=r7, column=3, value=p.name)
+            _part_link(ws7.cell(row=r7, column=3), p)
             ws7.cell(row=r7, column=4, value=p.qty if p.qty > 0 else 1)
             ws7.cell(row=r7, column=5, value=_maybe_price(p.amount))
             ws7.cell(row=r7, column=6, value=_spec_remark(p.category, p.name))
@@ -1632,6 +1651,7 @@ def build_excel(
             ws8.cell(row=r8, column=1, value=i)
             ws8.cell(row=r8, column=2, value=p.category)
             ws8.cell(row=r8, column=3, value=p.name)
+            _part_link(ws8.cell(row=r8, column=3), p)
             ws8.cell(row=r8, column=4, value=p.qty if p.qty > 0 else 1)
             ws8.cell(row=r8, column=5, value=_maybe_price(p.unit_price))
             ws8.cell(row=r8, column=6, value=_maybe_price(p.amount))

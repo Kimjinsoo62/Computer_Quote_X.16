@@ -1804,7 +1804,7 @@ def _cfg_to_quote(
     for i, (cat, name, price, qty, pno) in enumerate(raw_rows, 1):
         amount = price * qty
         subtotal += amount
-        parts.append(QuotePart(no=i, category=cat, name=name, qty=qty, unit_price=price, amount=amount))
+        parts.append(QuotePart(no=i, category=cat, name=name, qty=qty, unit_price=price, amount=amount, pno=pno or 0))
         part_details.append(
             {
                 "no": i,

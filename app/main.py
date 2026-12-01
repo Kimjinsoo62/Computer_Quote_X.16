@@ -2,8 +2,11 @@
 import copy
 import json
 import logging
+import os
+import re
 import smtplib
 import socket
+import subprocess
 import threading
 import time
 from dataclasses import asdict, replace
@@ -888,9 +891,11 @@ def download_excel(
     email: int = 0,
     pdf: int = 0,
     thumb: int = 0,
+    save: int = 0,
 ):
     """카드 한 건(index)의 견적서를 내려준다. 목록 전체 비교 파일(전체 비교 Excel)은 없앴다(index 필수).
     archive=1 이면 만든 파일을 견적서 보관함(quote_archive/)에도 저장한다.
+    save=1 이면 파일을 내려주지 않고 보관함에만 저장한 뒤 보관 항목을 JSON 으로 돌려준다(서식 창의 💾 저장).
     email=1 이면 파일 대신, 같은 Excel 을 메일 초안으로 보관하고 발송 창에 채울 받는 사람(견적처 이메일) ·
     참조 · 제목 · 본문을 JSON 으로 돌려준다(발송은 /api/mail/send).
     pdf=1 이면 같은 견적서를 Excel(COM)로 PDF 로 바꿔 화면에 바로 보여 준다(서식 미리보기용, 보관하지 않음).
@@ -1095,10 +1100,11 @@ def download_excel(
             "margin": None if is_apple else margin_pct,
         },
         mail_model=model_head or picked.model or "",
-        archive=archive,
+        archive=archive or save,
         email=email,
         pdf=pdf,
         thumb=thumb,
+        save_only=save,
     )
 
 
@@ -1121,6 +1127,7 @@ def _deliver_quote_excel(
     quote_date: str = "",
     info_override: dict | None = None,
     min_item_rows: int = 0,
+    save_only: int = 0,
 ):
     """견적 한 건(result.quotes == [picked])을 Excel 로 만들어 파일 · PDF · 썸네일 · 보관 · 메일 초안 중 하나로 돌려준다.
 
@@ -1184,17 +1191,27 @@ def _deliver_quote_excel(
             },
         )
     if archive:
-        # 보관본은 서식 목록(썸네일) 시트 없이 저장한다. 서식을 골랐으면 애초에 그 시트가 없어 그대로 쓴다.
+        # 보관본은 서식 목록(썸네일) 시트 없이 저장하고, 맞춤자동견적 부품은 품목 이름마다 컴퓨존 상품 링크를 건다
+        # (발주 뒤 컴퓨존 구매용. 고객에게 가는 다운로드 · 메일 파일 buf 에는 넣지 않는다).
+        # 서식을 골랐고 링크할 부품도 없으면 buf 와 같으므로 그대로 쓴다.
+        cz_parts = [
+            {"category": p.category, "name": p.name, "qty": p.qty, "pno": p.pno}
+            for p in picked.parts
+            if getattr(p, "pno", 0)
+        ]
         archive_bytes = buf.getvalue()
-        if not selected_forms:
+        if not selected_forms or cz_parts:
             archive_bytes = build_excel(
                 result,
                 hide_unit_prices=hide_prices,
                 quote_kind_label=kind_label,
+                forms=selected_forms or None,
+                single_sheet_title=single_title,
                 gallery=False,
                 quote_date=quote_date,
                 info_override=info_override,
                 min_item_rows=min_item_rows,
+                part_links=bool(cz_parts),
             ).getvalue()
         entry = quote_archive.add_entry(
             archive_bytes,
@@ -1207,11 +1224,22 @@ def _deliver_quote_excel(
                 "total": picked.total,
                 "customer": (info.get("customer_name") or "").strip(),
                 "quote_date": result.quote_date,
+                "cz_parts": cz_parts or None,
+                # 컴퓨존 완제품(상품 하나): 보관함 🧺 장바구니용. Apple 의 product_no 는 앱이 만든 가짜 번호라 넣지 않는다
+                "cz_product_no": (
+                    picked.product_no
+                    if not cz_parts and picked.product_no and archive_meta.get("kind") == "card"
+                    and not str(archive_meta.get("category") or "").startswith("apple")
+                    and archive_meta.get("category") not in _PARTS_CATEGORIES
+                    else None
+                ),
                 # None 값(예: 저장 전 직접 견적의 manual_id)은 add_entry 가 빼고 저장한다
                 **archive_meta,
             },
         )
         headers["X-Archive-Id"] = entry["id"]
+        if save_only:
+            return {"ok": True, "entry": entry}
     if email:
         data = buf.getvalue()
         return {
@@ -1361,6 +1389,94 @@ def api_quote_archive_open_dir(payload: dict = Body(default={})):
     except OSError as e:
         raise HTTPException(status_code=500, detail=f"탐색기를 열지 못했습니다: {e}") from e
     return {"ok": True, "opened": target}
+
+
+_PNO_LINK_RE = re.compile(r"ProductNo=(\d+)")
+_PARTS_CATEGORIES = ("custom", "custom-quote", "game")  # 부품 여러 개로 된 견적(맞춤자동견적)
+
+
+@app.get("/api/quotes/archive/{entry_id}/cart-items")
+def api_quote_archive_cart_items(entry_id: str):
+    """보관 견적서를 컴퓨존 장바구니에 담을 상품 [{pno, qty, category, name}] (화면이 POST /api/compuzone/cart 로 보낸다).
+
+    맞춤자동견적은 보관할 때 저장한 부품 목록(cz_parts), 완제품은 상품 번호(cz_product_no).
+    상품 번호를 저장하기 전에 보관한 완제품은 보관 Excel 의 제품 링크(ProductNo=)에서 읽는다.
+    예전 맞춤자동견적 보관본은 링크가 대표 부품 하나뿐이라 담을 수 없다.
+    """
+    entry = quote_archive.get_entry(entry_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="보관 항목을 찾을 수 없습니다.")
+    label = entry.get("model") or entry.get("tab_label") or ""
+    if entry.get("cz_parts"):
+        items = [{"pno": p["pno"], "qty": p.get("qty") or 1, "category": p.get("category", ""), "name": p.get("name", "")}
+                 for p in entry["cz_parts"] if p.get("pno")]
+        return {"items": items, "label": label, "kind": "parts"}
+    category = str(entry.get("category") or "")
+    if entry.get("kind") != "card" or category.startswith("apple"):
+        raise HTTPException(status_code=400, detail="컴퓨존 견적이 아니라 장바구니에 담을 수 없습니다(Apple · 직접 작성 · 올린 견적서).")
+    if category in _PARTS_CATEGORIES:
+        raise HTTPException(
+            status_code=400,
+            detail="부품별 상품 번호를 저장하기 전에 보관한 맞춤자동견적입니다. 같은 견적을 다시 만들어 💾 저장하면 담을 수 있습니다.",
+        )
+    pno = int(entry.get("cz_product_no") or 0)
+    if not pno:
+        path = quote_archive.entry_path(entry)
+        if path.is_file():
+            try:
+                from openpyxl import load_workbook
+
+                wb = load_workbook(path, read_only=False)
+                for ws in wb.worksheets:
+                    link = next((c.hyperlink.target for row in ws.iter_rows() for c in row
+                                 if c.hyperlink and _PNO_LINK_RE.search(c.hyperlink.target or "")), "")
+                    if link:
+                        pno = int(_PNO_LINK_RE.search(link).group(1))
+                        break
+            except Exception:  # noqa: BLE001 - 읽지 못하면 아래 안내
+                pno = 0
+    if not pno:
+        raise HTTPException(status_code=400, detail="이 견적서에서 컴퓨존 상품 번호를 찾지 못했습니다.")
+    return {"items": [{"pno": pno, "qty": 1, "category": entry.get("tab_label") or "", "name": label}],
+            "label": label, "kind": "product"}
+
+
+def _excel_exe() -> str:
+    """설치된 Excel 실행 파일 경로(App Paths 레지스트리). 없으면 빈 문자열."""
+    import winreg
+
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(hive, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\excel.exe") as k:
+                path = str(winreg.QueryValue(k, None) or "").strip('"')
+            if path and Path(path).is_file():
+                return path
+        except OSError:
+            continue
+    return ""
+
+
+@app.post("/api/quotes/archive/{entry_id}/open")
+def api_quote_archive_open(entry_id: str):
+    """보관 파일을 서버 PC 화면의 Excel 로 연다(내려받지 않고 보관 폴더의 파일 그대로).
+
+    미리보기용 숨은 Excel 워커(pdf_export)에 붙어 안 보이게 열리지 않도록 /x 로 따로 띄운다.
+    """
+    entry = quote_archive.get_entry(entry_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="보관 항목을 찾을 수 없습니다.")
+    path = quote_archive.entry_path(entry)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="보관 파일이 없습니다(폴더에서 지워졌거나 옮겨짐).")
+    try:
+        exe = _excel_exe()
+        if exe:
+            subprocess.Popen([exe, "/x", str(path)], close_fds=True)
+        else:
+            os.startfile(str(path))  # noqa: S606 - Windows 전용, 연결 프로그램으로 열기
+    except OSError as e:
+        raise HTTPException(status_code=500, detail=f"파일을 열지 못했습니다: {e}") from e
+    return {"ok": True, "opened": str(path)}
 
 
 # ---------------------------------------------------------------------------
