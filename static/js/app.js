@@ -2036,7 +2036,8 @@ function syncExtraToggleUI({ included, labelSel, btnSel, name, text, title }) {
   const status = extraStatusText(included);
   const label = $(labelSel);
   const btn = $(btnSel);
-  if (label) label.textContent = text || `${name} (${status})`;
+  // 버튼 글자는 짧게 "모니터 O" / "모니터 X", 말풍선은 "포함됨" / "제외됨" 그대로
+  if (label) label.textContent = text || `${name} ${included ? "O" : "X"}`;
   if (btn) {
     btn.classList.toggle("extra-off", !included);
     btn.classList.toggle("extra-on", included);
@@ -2069,7 +2070,7 @@ function updateExtraButtonsVisibility() {
     setExtraNa(monitorBtn, notebook);
     setExtraNa(keyboardBtn, notebook);
     setExtraNa(setupBtn, notebook);
-    setExtraNa($("#btnRam32Toggle"), currentCat !== "ai", "#ram32ToggleLabel", "메모리32GB로 추가 (해당 없음)");
+    setExtraNa($("#btnRam32Toggle"), currentCat !== "ai", "#ram32ToggleLabel", "RAM 32Gb로 (해당 없음)");
   }
   if (apple) [monitorBtn, keyboardBtn, setupBtn, $("#btnRam32Toggle")].forEach((b) => setExtraNa(b, false));
 }
@@ -2091,25 +2092,25 @@ function updateExtrasUI() {
     included: includeMonitor,
     labelSel: "#monitorToggleLabel",
     btnSel: "#btnMonitorToggle",
-    name: "모니터27",
+    name: "모니터",
   });
   syncExtraToggleUI({
     included: includeKeyboard,
     labelSel: "#keyboardToggleLabel",
     btnSel: "#btnKeyboardToggle",
-    name: "무선키보드",
+    name: "키.마",
   });
   syncExtraToggleUI({
     included: includeRam32,
     labelSel: "#ram32ToggleLabel",
     btnSel: "#btnRam32Toggle",
-    name: "메모리32GB로 추가",
+    name: "RAM 32Gb로",
   });
   syncExtraToggleUI({
     included: includeSetup,
     labelSel: "#setupToggleLabel",
     btnSel: "#btnSetupToggle",
-    name: "초기 세팅비",
+    name: "세팅비",
   });
   syncExtraToggleUI({
     included: showUnitPrices,
