@@ -7,6 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <!-- 메인창과 같은 테마(localStorage appTheme)를 그리기 전에 적용해 깜빡임을 막는다 -->
+  <script>try { if (localStorage.getItem("appTheme") === "light") document.documentElement.dataset.theme = "light"; } catch (_) {}</script>
   <link rel="stylesheet" href="/static/css/style.css?v={{ asset_v("css/style.css") }}" />
   <style>
     .manual-wrap { max-width: 1120px; margin: 0 auto; padding: 48px 16px 40px; }
@@ -75,6 +77,28 @@
       border-top: 1px solid var(--border); margin-top: 48px; padding-top: 20px;
       color: var(--muted); font-size: 0.85rem;
     }
+    /* 라이트 모드: 다크 바탕용으로 직접 적은 밝은 글자 · 반투명 칸을 밝은 바탕용으로 */
+    html[data-theme="light"] .manual-toc { background: var(--card); }
+    html[data-theme="light"] .manual-sec h3 { color: #1e293b; }
+    html[data-theme="light"] .manual-sec p,
+    html[data-theme="light"] .manual-sec ul,
+    html[data-theme="light"] .manual-sec ol,
+    html[data-theme="light"] .manual-table td { color: #334155; }
+    html[data-theme="light"] .manual-table th { background: rgba(37,99,235,0.10); }
+    html[data-theme="light"] .manual-table code,
+    html[data-theme="light"] .manual-sec code { background: rgba(15,23,42,0.07); color: #1d4ed8; }
+    html[data-theme="light"] .manual-note { background: rgba(37,99,235,0.08); border-left-color: #2563eb; color: #1e3a5f; }
+    html[data-theme="light"] .manual-warn { background: rgba(220,38,38,0.07); border-left-color: #dc2626; color: #7f1d1d; }
+    html[data-theme="light"] .manual-tip  { background: rgba(5,150,105,0.08); border-left-color: #059669; color: #064e3b; }
+    html[data-theme="light"] .manual-tip.manual-tip-blue { background: rgba(37,99,235,0.08); border-left-color: #2563eb; color: #1e3a5f; }
+    html[data-theme="light"] .manual-note strong,
+    html[data-theme="light"] .manual-warn strong,
+    html[data-theme="light"] .manual-tip strong { color: inherit; }
+    html[data-theme="light"] .manual-badge-red { background: rgba(220,38,38,0.10); color: #b91c1c; border-color: rgba(220,38,38,0.35); }
+    html[data-theme="light"] .manual-badge-green { background: rgba(5,150,105,0.10); color: #047857; border-color: rgba(5,150,105,0.35); }
+    html[data-theme="light"] .manual-badge-blue { background: rgba(37,99,235,0.10); color: #1d4ed8; border-color: rgba(37,99,235,0.35); }
+    html[data-theme="light"] .manual-key { background: #fff; }
+    html[data-theme="light"] .manual-hl { color: #1d4ed8 !important; }
     @media (max-width: 768px) {
       .manual-toc ol { columns: 1; }
       .manual-wrap { padding: 46px 12px 32px; }
@@ -740,6 +764,7 @@
       <ul>
         <li>상단 오른쪽 메뉴의 <strong>☀️</strong> 버튼을 누르면 밝은 화면(<strong>라이트 모드</strong>)으로, 라이트 모드에서 <strong>🌙</strong> 버튼을 누르면 어두운 화면(<strong>다크 모드</strong>)으로 바로 바뀝니다. 처음에는 다크 모드입니다.</li>
         <li>고른 테마는 그 PC 의 앱 창에 기억되어 다음에 켜도 그대로입니다. 다른 PC(네트워크 접속)에서는 각자 따로 고릅니다.</li>
+        <li><strong>📖 사용설명서</strong>도 메인창과 같은 테마로 열리고, 설명서 탭을 열어 둔 채 메인창에서 테마를 바꾸면 설명서도 바로 따라 바뀝니다.</li>
         <li><strong>🧮 계산기</strong>도 같은 테마로 열립니다(이미 열린 계산기는 테마를 바꾼 뒤 🧮 를 다시 누르면 새 테마로 다시 열림). 화면의 견적서 · 작업내역서 종이와 🗒️ 메모장(연분홍)은 원래 색 그대로이며, Excel · PDF 견적서는 테마와 상관없습니다.</li>
       </ul>
 
@@ -826,7 +851,7 @@
     <!-- 3 -->
     <section class="manual-sec" id="s3">
       <h2>3. 전체 화면 구성</h2>
-      <div class="manual-tip" style="margin:4px 0 8px;padding:6px 10px;border-left:3px solid #3b82f6;background:rgba(59,130,246,0.08);">
+      <div class="manual-tip manual-tip-blue" style="margin:4px 0 8px;padding:6px 10px;border-left:3px solid #3b82f6;background:rgba(59,130,246,0.08);">
         <strong>🔣 아이콘 메뉴</strong>: 모든 메뉴 · 탭 · 도구 버튼은 한글 글자 없이 <strong>이모지만</strong> 보입니다. 버튼에 <strong>마우스를 올리면</strong> 바로 아래에 한글 제목(굵게)과 설명이 말풍선으로 뜹니다. 아래 표의 이름(예: ⚙️ 설정, ⛔ 종료)은 그 말풍선 제목입니다. 단, <strong>⚙️ 설정 창 안의 버튼</strong>(탭 · 도구 · 목록의 열기 · 삭제 등)은 알아보기 쉽게 <strong>이모지 + 한글</strong>로 그대로 보입니다.<br />
         💳 마진 값 · 건수 배지처럼 <strong>값을 보여 주는 글자</strong>는 그대로 보입니다. <strong>🌐 네트워크 접속 주소</strong>는 이모지만 보이고, 마우스를 올리면 말풍선에 IP 주소(예: 192.168.0.13:8090)가 나옵니다. 🖥️ 모니터 · ⌨️ 무선키보드 · 🧠 메모리 · 🛠️ 세팅비 · 💰 단가표시는 이모지 옆에 <strong>"모니터27 (포함됨)"처럼 상태 글자가 그대로 보이며</strong>, 제외 상태면 흐리게, 포함 상태면 선명하게 표시됩니다. 확인 · 취소 · 다음 같은 창 안의 확인용 버튼은 글자 그대로 둡니다.
       </div>
@@ -933,7 +958,7 @@
 
       <h3>💳 마진 순환 버튼</h3>
       <p>둘째 줄 옵션 버튼 맨 끝(💰 단가표시 오른쪽)의 <strong>💳 마진 버튼</strong>을 클릭할 때마다 아래 순서대로 실시간 변경됩니다(버튼에는 <code>C</code> · <code>25</code> · <code>20</code> · <code>15</code> · <code>10</code> · <code>0</code>이 보임):</p>
-      <div style="text-align:center; margin: 12px 0; font-size: 1.05rem; font-weight: 700; color: #93c5fd;">
+      <div class="manual-hl" style="text-align:center; margin: 12px 0; font-size: 1.05rem; font-weight: 700; color: #93c5fd;">
         <code>C (30% 소비자견적)</code> → <code>25%</code> → <code>20%</code> → <code>15%</code> → <code>10%</code> → <code>0% (원가견적)</code> → 다시 <code>C</code>
       </div>
       <ul>
@@ -1344,6 +1369,12 @@
     document.getElementById("manualClose").addEventListener("click", () => {
       window.close();
       setTimeout(() => { location.href = "/"; }, 300);
+    });
+    // 메인창에서 테마를 바꾸면(같은 앱 창 · 같은 저장소) 열려 있는 설명서도 바로 따라 바뀐다
+    window.addEventListener("storage", (e) => {
+      if (e.key !== "appTheme") return;
+      if (e.newValue === "light") document.documentElement.dataset.theme = "light";
+      else delete document.documentElement.dataset.theme;
     });
   </script>
 </body>
