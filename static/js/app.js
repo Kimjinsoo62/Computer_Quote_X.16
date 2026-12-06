@@ -903,46 +903,14 @@ function renderCustomPartExtraHtml(q, p) {
   if (!tierMeta) return "";
   const detail = (tierMeta.part_details || []).find((d) => d.category === p.category);
   const reason = detail?.reason || tierMeta.part_reasons?.[p.category] || "";
-  const cands = cmeta.part_candidates?.[p.category] || [];
-  let selectHtml = "";
-  if (cands.length > 1) {
-    // 메인보드·메모리는 현재 선택된 CPU 소켓 / 보드 메모리 규격과 호환되는 후보만 필터링
-    const cpuPno = tierMeta.selected_pnos?.["CPU"];
-    const mbPno = tierMeta.selected_pnos?.["메인보드"];
-    const cpuObj = (cmeta.part_candidates?.["CPU"] || []).find((x) => x.pno === cpuPno);
-    const mbObj = (cmeta.part_candidates?.["메인보드"] || []).find((x) => x.pno === mbPno);
-    const filtered = cands.filter((c) => {
-      if (p.category === "메인보드" && cpuObj?.meta?.socket) {
-        return c.meta?.socket === cpuObj.meta.socket;
-      }
-      if (p.category === "메모리" && mbObj?.meta?.mem_type) {
-        return c.meta?.mem_type === mbObj.meta.mem_type;
-      }
-      return true;
-    });
-    const list = filtered.length ? filtered : cands;
-    const curPno = detail?.pno || tierMeta.selected_pnos?.[p.category] || 0;
-    const pct = activeMarginPercent();
-    const opts = list
-      .map((c) => {
-        const shownPrice = displayAmount(markedUpAmount(c.price, pct));
-        const sel = Number(c.pno) === Number(curPno) ? " selected" : "";
-        return `<option value="${c.pno}"${sel}>${escapeHtml(c.name)} (${fmt(shownPrice)})</option>`;
-      })
-      .join("");
-    selectHtml = `
-      <div class="cq-part-swap">
-        <label class="cq-swap-label">🔧 추천부품 교체:</label>
-        <select class="cq-part-select" data-tierkey="${escapeHtml(q.tier_key)}" data-cat="${escapeHtml(p.category)}">
-          ${opts}
-        </select>
-        ${detail?.url ? `<a href="${escapeHtml(detail.url)}" target="_blank" rel="noopener" class="cq-part-link" title="컴퓨존에서 이 부품 상세 보기">부품상세 ↗</a>` : ""}
-      </div>`;
-  }
+  // 견적서 품목 줄에는 교체 드롭다운을 두지 않는다(부품 교체는 비교표 아래 🔧 부품 교체 패널에서 마친 뒤의 최종 견적). 상세 링크만.
+  const linkHtml = detail?.url
+    ? `<div class="cq-part-swap"><a href="${escapeHtml(detail.url)}" target="_blank" rel="noopener" class="cq-part-link" title="컴퓨존에서 이 부품 상세 보기">부품상세 ↗</a></div>`
+    : "";
   const reasonHtml = reason
     ? `<div class="cq-part-reason">💡 <strong>선정 사유:</strong> ${escapeHtml(reason)}</div>`
     : "";
-  return reasonHtml + selectHtml;
+  return reasonHtml + linkHtml;
 }
 
 function renderCustomTierSummaryBox(q) {
@@ -1146,7 +1114,6 @@ function renderDetail(quotes) {
   if (!detailArea) return;
 
   detailArea.innerHTML = renderEstimateForm(q);
-  bindCustomPartSelects(detailArea);
   renderCustomCompareTable(quotes);
   loadDetailImage(detailArea);
 }
@@ -4263,15 +4230,6 @@ function applyCustomOverride(tierKey, cat, pno) {
     delete customState.overrides[tierKey]["메모리"];
   }
   submitCustomQuote({ keepTab: true });
-}
-
-function bindCustomPartSelects(container) {
-  if (!container || currentCat !== "custom") return;
-  container.querySelectorAll(".cq-part-select").forEach((sel) => {
-    sel.addEventListener("change", () => {
-      applyCustomOverride(sel.dataset.tierkey, sel.dataset.cat, parseInt(sel.value, 10) || 0);
-    });
-  });
 }
 
 function renderCustomSwapPanel(quotes) {
