@@ -301,7 +301,7 @@
             </div>
           </label>
         </div>
-        <!-- 게이밍 용도: 모니터 해상도 · 목표 주사율 · 부스트 (선호 옵션 줄 아래, 게임 용도에서만 보임 — app.js renderCustomWizardUI) -->
+        <!-- 모니터 해상도 · 목표 주사율: 모든 용도에서 보임. ⚡ 부스트는 게임에만 쓰여 게이밍 용도에서만 보임(app.js renderCustomWizardUI) -->
         <div id="cqGameOpts" class="cq-game-opts">
           <label class="cq-opt-field">
             <span>모니터 해상도</span>
@@ -323,7 +323,7 @@
               <option value="240">240 fps (e스포츠 경쟁)</option>
             </select>
           </label>
-          <label class="cq-boost-check" title="DLSS / FSR 업스케일링 및 프레임 생성(FG) 지원 게임에서 체감 프레임을 반영하여 사양을 계산합니다">
+          <label id="cqBoostWrap" class="cq-boost-check" title="DLSS / FSR 업스케일링 및 프레임 생성(FG) 지원 게임에서 체감 프레임을 반영하여 사양을 계산합니다">
             <input type="checkbox" id="cqBoost" />
             <span>⚡ 업스케일(DLSS/FSR) + 프레임 생성(FG) 부스트 반영</span>
           </label>
