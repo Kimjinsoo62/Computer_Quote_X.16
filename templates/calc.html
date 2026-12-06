@@ -7,6 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <!-- 🌓 화면 테마: 계산기 창은 전용 프로필이라 메인 창이 ?theme= 로 넘겨 준다 -->
+  <script>try { var t = new URLSearchParams(location.search).get("theme"); if (t === "light" || t === "dark") localStorage.setItem("appTheme", t); if (localStorage.getItem("appTheme") === "light") document.documentElement.dataset.theme = "light"; } catch (_) {}</script>
   <link rel="stylesheet" href="/static/css/style.css?v={{ asset_v("css/style.css") }}" />
 </head>
 <body>

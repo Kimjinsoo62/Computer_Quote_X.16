@@ -3243,7 +3243,7 @@ function renderLiveCto(data) {
     // 고른 옵션을 이 모델에서 쓸 수 없어 이전 구성을 유지한 경우 안내
     body.insertAdjacentHTML(
       "afterbegin",
-      `<p class="cto-notice" style="margin:0 0 10px;padding:6px 8px;border:1px solid rgba(251,191,36,.4);background:rgba(251,191,36,.1);color:#fbbf24;border-radius:4px;">⚠️ ${escapeHtml(data.notice)}</p>`
+      `<p class="cto-notice" style="margin:0 0 10px;padding:6px 8px;border:1px solid rgba(251,191,36,.4);background:rgba(251,191,36,.1);color:var(--warn-text);border-radius:4px;">⚠️ ${escapeHtml(data.notice)}</p>`
     );
   }
   currentCtoOptions.forEach((grp) => {
@@ -4639,11 +4639,11 @@ async function clearClientCaches() {
 
 function showShutdownDonePage() {
   document.body.innerHTML = `
-    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#070b14;color:#e8edf5;font-family:'Noto Sans KR',sans-serif;padding:24px;text-align:center;">
+    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--text);font-family:'Noto Sans KR',sans-serif;padding:24px;text-align:center;">
       <div>
         <h1 style="font-size:1.6rem;margin-bottom:12px;">서버가 종료되었습니다</h1>
-        <p style="color:#8b9cb3;margin-bottom:8px;">백엔드 종료 · 포트 정리 · 캐시 삭제를 완료했습니다.</p>
-        <p style="color:#8b9cb3;">이 창이 자동으로 닫히지 않으면 직접 닫아 주세요.</p>
+        <p style="color:var(--muted);margin-bottom:8px;">백엔드 종료 · 포트 정리 · 캐시 삭제를 완료했습니다.</p>
+        <p style="color:var(--muted);">이 창이 자동으로 닫히지 않으면 직접 닫아 주세요.</p>
       </div>
     </div>`;
 }
@@ -5353,7 +5353,7 @@ function renderTrListTable(reports) {
       <td>${escapeHtml(rep.customer_phone || "-")}</td>
       <td>${escapeHtml(rep.device_type || "")} ${escapeHtml(rep.device_model || "")}</td>
       <td><span class="badge-status">${escapeHtml(rep.status || "접수")}</span></td>
-      <td style="font-weight:700; color:#fbbf24;">${(rep.total_cost || 0).toLocaleString("ko-KR")} 원</td>
+      <td style="font-weight:700; color:var(--warn-text);">${(rep.total_cost || 0).toLocaleString("ko-KR")} 원</td>
       <td>
         <div class="tr-list-actions">
           <button type="button" class="btn btn-xs btn-primary" onclick="loadTrReportItem('${rep.id}')">📂 열기</button>
@@ -6354,7 +6354,7 @@ async function openCalcWindow() {
     const res = await fetch("/api/calc/open", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(pos),
+      body: JSON.stringify({ ...pos, theme: currentTheme() }),
     });
     if (res.ok) return;
   } catch (_) {}
@@ -6382,6 +6382,28 @@ async function openCalcWindow() {
 }
 
 $("#btnOpenCalc")?.addEventListener("click", openCalcWindow);
+
+/* 🌓 화면 테마 (다크 ↔ 라이트). <head> 의 짧은 스크립트가 그리기 전에 data-theme 을 정하고,
+ * 여기서는 버튼 글자 · 저장만 맡는다. 색은 style.css 의 html[data-theme="light"] 블록이 바꾼다. */
+const THEME_KEY = "appTheme";
+function currentTheme() {
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+}
+function syncThemeButton() {
+  const btn = $("#btnThemeToggle");
+  if (!btn) return;
+  const light = currentTheme() === "light";
+  btn.textContent = light ? "🌙 다크 모드" : "☀️ 라이트 모드";
+  btn.title = light ? "어두운 화면(다크 모드)으로 바꿉니다" : "밝은 화면(라이트 모드)으로 바꿉니다";
+}
+function setTheme(theme) {
+  if (theme === "light") document.documentElement.dataset.theme = "light";
+  else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem(THEME_KEY, currentTheme()); } catch (_) {}
+  syncThemeButton();
+}
+$("#btnThemeToggle")?.addEventListener("click", () => setTheme(currentTheme() === "light" ? "dark" : "light"));
+syncThemeButton();
 
 // 🗒️ 메모장 — 계산기처럼 견적 창 밖의 별도 창(서버가 전용 --app 창을 띄움, 크기 조절 가능). 실패하면 팝업 창으로 연다.
 const MEMO_POPUP_NAME = "aiPcQuoteMemo";

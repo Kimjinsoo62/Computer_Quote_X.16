@@ -10,6 +10,7 @@ CALC_W = 280
 CALC_H = 540
 CALC_TITLE = "계산기"  # templates/calc.html 의 <title> 과 같아야 한다(창을 앞으로 가져올 때 찾는 이름)
 _proc: subprocess.Popen | None = None
+_url = ""  # 지금 열린 계산기 창 주소(?theme= 포함). 테마가 바뀌면 창을 다시 연다
 
 
 def _browser() -> Path | None:
@@ -111,10 +112,18 @@ def open_calc_window(
     height: int = CALC_H,
 ) -> dict:
     """이미 있으면 앞으로 가져오고, 없으면 작은 --app 창을 연다."""
-    global _proc
+    global _proc, _url
     if _proc is not None and _proc.poll() is None:
-        bring_to_front(CALC_TITLE, 3)
-        return {"ok": True, "already": True}
+        if url == _url:
+            bring_to_front(CALC_TITLE, 3)
+            return {"ok": True, "already": True}
+        # 🌓 화면 테마가 바뀌었다: 같은 프로필로 새 창을 띄우려면 앞 창이 완전히 닫혀야 한다
+        old = _proc
+        close_calc_window()
+        try:
+            old.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            pass
 
     browser = _browser()
     if browser is None:
@@ -125,6 +134,7 @@ def open_calc_window(
     left = int(left)
     top = int(top)
 
+    _url = url
     _proc = subprocess.Popen(
         [
             str(browser),
