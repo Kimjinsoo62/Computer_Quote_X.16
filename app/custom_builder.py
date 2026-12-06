@@ -787,6 +787,46 @@ def fetch_compuzone_part_catalog(force_refresh: bool = False) -> dict[str, Any]:
 # 3. 405.kr 스타일 요구사양 역산(floors) 및 호환성·전력·쿨링 자동 매칭
 # ---------------------------------------------------------------------------
 
+# 모니터 해상도 × 주사율 → 화면 출력용 그래픽 하한 (모든 용도 공통, calculate_floors)
+# 초당 픽셀 수(백만, Mpx/s): FHD 60Hz 124 · FHD 144Hz 299 · QHD 60Hz 221 · QHD 144Hz 531 · 4K 60Hz 498 · 4K 144Hz 1194
+# 1단계(≤ 320, FHD ~144Hz · QHD 60~75Hz): 요즘 내장그래픽(DP 1.4 / HDMI 2.0)으로 충분 — 하한 없음
+# 2단계(≤ 650, FHD 165~240Hz · QHD 100~165Hz · 4K 60Hz): 외장 그래픽카드 필수(RTX 3050 급 ~), VRAM 6~8GB
+# 3단계(> 650, QHD 180Hz~ · 4K 100Hz~): 상위 그래픽카드(RTX 4060 급 ~), VRAM 8GB, 메모리 32GB 권장
+DISPLAY_TIERS = (
+    (320, None),
+    (650, {"min": (58, 6), "rec": (88, 8), "max": (112, 8), "ram_rec": 16}),
+    (10 ** 9, {"min": (96, 8), "rec": (112, 8), "max": (130, 12), "ram_rec": 32}),
+)
+
+
+def _apply_display_floor(
+    res_key: str,
+    res: dict[str, Any],
+    fps: int,
+    need_gpu: bool,
+    base_min: dict[str, int],
+    base_rec: dict[str, int],
+    base_max: dict[str, int],
+) -> tuple[bool, str]:
+    """해상도 · 주사율로 그래픽(gi · VRAM) 하한을 올린다. 하한이 생기면 외장 그래픽카드를 넣는다. (need_gpu, 설명)"""
+    mpx = res["mp"] * max(30, int(fps or 60)) / 1_000_000
+    floor = next(f for limit, f in DISPLAY_TIERS if mpx <= limit)
+    if not floor:
+        return need_gpu, ""
+    before = [(r.get("gi", 0), r.get("vram", 0), r.get("ram", 0)) for r in (base_min, base_rec, base_max)]
+    for tier, req in (("min", base_min), ("rec", base_rec), ("max", base_max)):
+        gi, vram = floor[tier]
+        req["gi"] = max(req.get("gi", 0), gi)
+        req["vram"] = max(req.get("vram", 0), vram)
+    base_rec["ram"] = max(base_rec.get("ram", 16), floor["ram_rec"])
+    base_max["ram"] = max(base_max.get("ram", 16), floor["ram_rec"])
+    after = [(r.get("gi", 0), r.get("vram", 0), r.get("ram", 0)) for r in (base_min, base_rec, base_max)]
+    if after == before and need_gpu:
+        return need_gpu, ""  # 용도 요구치가 이미 더 높다 — 안내 문구 없이
+    added = "" if need_gpu else " — 내장그래픽 대신 외장 그래픽카드 탑재"
+    return True, f"{res['ko']} {fps}Hz 모니터(초당 {mpx:.0f}백만 화소)를 끊김 없이 구동하도록 그래픽 하한 반영{added}"
+
+
 def calculate_floors(
     usage: str = "game",
     games: list[str] | None = None,
@@ -893,6 +933,23 @@ def calculate_floors(
         app_names = ", ".join(APP_MAP[a]["label"].split("·")[0].strip() for a in app_ids[:3])
         why_notes.append(f"{app_names} 작업 권장 코어·메모리·VRAM 반영")
 
+    # 게임을 고르지 않은 게이밍: 해상도 기본 요구치는 144Hz 기준이라 목표 주사율에 비례해 그래픽 성능 하한을 조정한다
+    # (게임별 역산과 같은 fps 비례, 60Hz 0.6배 ~ 240Hz 1.7배로 제한)
+    if preset["id"] == "game" and not game_ids and fps != 144:
+        scale = max(0.6, min(1.7, fps / 144.0))
+        base_min["gi"] = int(round(base_min["gi"] * scale))
+        base_rec["gi"] = int(round(base_rec["gi"] * scale))
+        base_max["gi"] = int(round(base_max["gi"] * scale))
+        why_notes.append(f"{res['ko']} {fps}Hz 목표에 맞춰 그래픽 성능 하한 {scale:.2f}배")
+
+    # 모든 용도: 모니터 해상도 × 주사율(초당 픽셀 수)이 높으면 화면 출력 · 스크롤 · 영상 재생이 끊기지 않게
+    # 외장 그래픽카드 하한을 둔다(빛떨림 · 잔상에 예민한 사용자 — 고주사율 모니터를 제대로 구동)
+    gpu_display_only = not need_gpu  # 용도 · 작업으로는 그래픽카드가 필요 없고 모니터 구동 때문에만 넣는 경우
+    need_gpu, disp_note = _apply_display_floor(res_key, res, fps, need_gpu, base_min, base_rec, base_max)
+    gpu_display_only = gpu_display_only and need_gpu
+    if disp_note:
+        why_notes.append(disp_note)
+
     return {
         "usage": preset["id"],
         "usage_label": usage_label,
@@ -904,6 +961,7 @@ def calculate_floors(
         "target_fps": fps,
         "boost": boost,
         "need_gpu": need_gpu,
+        "gpu_display_only": gpu_display_only,
         "prefer_nvidia": prefer_nvidia,
         # 사용자가 고른 것만(미리 골라 두는 기본값 없음). 고르지 않으면 용도 · 해상도 기본 사양으로 뽑고 예상 프레임 표는 비운다
         "games": game_ids,
@@ -1586,14 +1644,16 @@ def _build_single_tier_cfg(
         gpu_item = _pick_gpu_for_tier(
             parts_pool["gpu"],
             tier_req,
-            tier_grade,
+            # 모니터 구동용으로만 넣는 그래픽카드는 최고가 견적에서도 상위 체급까지 올리지 않는다
+            "mid" if tier_grade == "high" and floors_info.get("gpu_display_only") else tier_grade,
             gpu_vendor,
             prefer_nvidia,
             want_color,
         )
 
     # 2) CPU 선정 (오버라이드 우선, 그래픽카드 유무에 따라 내장그래픽 필수 여부 반영)
-    need_igpu = gpu_item is None
+    # 모니터 구동용으로만 그래픽카드를 넣은 사무용은 CPU 를 예전처럼(내장그래픽 탑재 실속 CPU) 고른다
+    need_igpu = gpu_item is None or bool(floors_info.get("gpu_display_only"))
     cpu_item = _find_by_pno("cpu", overrides.get("CPU", 0))
     if not cpu_item:
         cpu_item = _pick_cpu_for_tier(
