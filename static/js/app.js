@@ -4039,6 +4039,7 @@ function renderCustomWizardUI() {
   // 게이밍은 함께 쓰는 프로그램(원컴 방송 등)을 게임 칩 줄 끝에 넣고 오른쪽 칸을 없애 게임 칸을 가로 전체로 쓴다
   const appsInGameRow = showGames;
   $("#cqGameCol")?.classList.toggle("hidden", !showGames);
+  $("#cqGameOpts")?.classList.toggle("hidden", !showGames); // 해상도 · 주사율 · 부스트는 선호 옵션 줄 아래에 따로 있다
   $("#cqAppCol")?.classList.toggle("hidden", appsInGameRow || !appList.length);
   $("#cqDetailBox")?.classList.toggle("cq-detail-single", appsInGameRow || !showGames || !appList.length);
   const appLabel = $("#cqAppLabel");

@@ -241,32 +241,6 @@
           <div id="cqGameCol" class="cq-detail-col">
             <div class="cq-step-label">🎮 플레이할 게임 · 함께 쓰는 프로그램 선택 (복수 선택 시 가장 높은 사양 기준 역산 · 고르지 않으면 해상도 기본 사양)</div>
             <div id="cqGameChips" class="cq-chip-grid"></div>
-            <div class="cq-game-opts">
-              <label class="cq-opt-field">
-                <span>모니터 해상도</span>
-                <select id="cqResolution">
-                  <option value="FHD">FHD (1920×1080)</option>
-                  <option value="QHD">QHD (2560×1440)</option>
-                  <option value="UHD">4K UHD (3840×2160)</option>
-                </select>
-              </label>
-              <label class="cq-opt-field">
-                <span>목표 주사율(프레임)</span>
-                <select id="cqTargetFps">
-                  <option value="60">60 fps (일반 모니터)</option>
-                  <option value="100">100 fps (준고주사율)</option>
-                  <option value="120">120 fps (고주사율)</option>
-                  <option value="144" selected>144 fps (게이밍 표준)</option>
-                  <option value="165">165 fps (고주사율)</option>
-                  <option value="180">180 fps (상급 게이밍)</option>
-                  <option value="240">240 fps (e스포츠 경쟁)</option>
-                </select>
-              </label>
-              <label class="cq-boost-check" title="DLSS / FSR 업스케일링 및 프레임 생성(FG) 지원 게임에서 체감 프레임을 반영하여 사양을 계산합니다">
-                <input type="checkbox" id="cqBoost" />
-                <span>⚡ 업스케일(DLSS/FSR) + 프레임 생성(FG) 부스트 반영</span>
-              </label>
-            </div>
           </div>
           <div id="cqAppCol" class="cq-detail-col">
             <div id="cqAppLabel" class="cq-step-label">💼 주로 쓰는 작업 프로그램 선택 (복수 선택 가능)</div>
@@ -325,6 +299,33 @@
               <input type="text" id="cqBudgetManwon" inputmode="numeric" placeholder="제한없음" autocomplete="off" />
               <span class="manwon-unit">만원</span>
             </div>
+          </label>
+        </div>
+        <!-- 게이밍 용도: 모니터 해상도 · 목표 주사율 · 부스트 (선호 옵션 줄 아래, 게임 용도에서만 보임 — app.js renderCustomWizardUI) -->
+        <div id="cqGameOpts" class="cq-game-opts">
+          <label class="cq-opt-field">
+            <span>모니터 해상도</span>
+            <select id="cqResolution">
+              <option value="FHD">FHD (1920×1080)</option>
+              <option value="QHD">QHD (2560×1440)</option>
+              <option value="UHD">4K UHD (3840×2160)</option>
+            </select>
+          </label>
+          <label class="cq-opt-field">
+            <span>목표 주사율(프레임)</span>
+            <select id="cqTargetFps">
+              <option value="60">60 fps (일반 모니터)</option>
+              <option value="100">100 fps (준고주사율)</option>
+              <option value="120">120 fps (고주사율)</option>
+              <option value="144" selected>144 fps (게이밍 표준)</option>
+              <option value="165">165 fps (고주사율)</option>
+              <option value="180">180 fps (상급 게이밍)</option>
+              <option value="240">240 fps (e스포츠 경쟁)</option>
+            </select>
+          </label>
+          <label class="cq-boost-check" title="DLSS / FSR 업스케일링 및 프레임 생성(FG) 지원 게임에서 체감 프레임을 반영하여 사양을 계산합니다">
+            <input type="checkbox" id="cqBoost" />
+            <span>⚡ 업스케일(DLSS/FSR) + 프레임 생성(FG) 부스트 반영</span>
           </label>
         </div>
         <p id="cqStatus" class="modal-status"></p>
