@@ -56,23 +56,6 @@ a:hover { text-decoration: underline; }
 .nav-brand {
   display: flex; align-items: center; gap: 0;
 }
-/* 개발???�용 ?�든 ?�역: ?�떤 ?�태?�서???�각???�서�??�기지 ?�는??
-   hover 배경 · ?�커??�?· ?��???커서 · ?�결??밑줄 모두 ?�거. */
-  width: 18px;
-  height: 28px;
-  margin-right: 2px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  cursor: default;
-  flex-shrink: 0;
-  border-radius: 6px;
-  -webkit-tap-highlight-color: transparent;
-}
-  background: transparent;
-  box-shadow: none;
-  outline: none;
-}
 .logo {
   display: flex; align-items: center; gap: 5px;
   font-size: 1.1rem; color: var(--text); text-decoration: none;
