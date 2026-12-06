@@ -2211,8 +2211,7 @@ td > .mqp-in.w-email { width: 52%; }
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
-  padding-top: 6px;
-  border-top: 1px dashed rgba(148, 163, 184, 0.2);
+  padding-top: 6px; /* 선호 옵션 줄(.cq-pref-bar) 바로 아래 둘째 줄 */
 }
 .cq-opt-field {
   display: flex;
