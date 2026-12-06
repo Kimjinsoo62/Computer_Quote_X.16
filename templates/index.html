@@ -7,6 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <!-- 🌓 화면 테마: CSS 를 그리기 전에 정해 깜빡임이 없게 한다 (기본 다크, 저장은 localStorage "appTheme") -->
+  <script>try { if (localStorage.getItem("appTheme") === "light") document.documentElement.dataset.theme = "light"; } catch (_) {}</script>
   <link rel="stylesheet" href="/static/css/style.css?v={{ asset_v("css/style.css") }}" />
 </head>
 <body>
@@ -46,6 +48,9 @@
         </button>
         <button type="button" id="btnOpenMemo" class="btn btn-outline btn-sm" title="메모장을 견적 창 밖의 작은 창으로 띄웁니다(크기 조절 · 다른 모니터로 옮기기 가능). 글과 그림을 저장 · 검색 · 관리합니다">
           🗒️ 메모장
+        </button>
+        <button type="button" id="btnThemeToggle" class="btn btn-outline btn-sm" title="화면을 라이트 모드 / 다크 모드로 바꿉니다 (이 PC 브라우저에 기억)">
+          ☀️ 라이트 모드
         </button>
         <button type="button" id="btnUpdateApp" class="btn btn-outline btn-sm" title="GitHub에서 새 버전을 확인하고, 승인하면 내려받아 갱신합니다">
           🔄 업데이트
@@ -927,7 +932,7 @@
         </p>
 
         <div class="net-share-card">
-          <div class="net-share-title" style="color: #38bdf8;">
+          <div class="net-share-title" style="color: var(--accent);">
             💻 다른 컴퓨터에서 접속할 때 (네트워크 IP)
           </div>
           <div class="net-share-row">
@@ -940,7 +945,7 @@
         </div>
 
         <div class="net-share-card">
-          <div class="net-share-title" style="color: #4ade80;">
+          <div class="net-share-title" style="color: var(--green);">
             🖥️ 현재 컴퓨터에서 접속할 때 (로컬)
           </div>
           <div class="net-share-row">

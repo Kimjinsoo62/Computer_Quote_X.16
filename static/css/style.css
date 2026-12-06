@@ -2775,3 +2775,196 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
   background: transparent; color: var(--muted); border: 1px solid var(--border);
 }
 .nav-cust-drop .ncd-edit:hover { color: #fff; border-color: var(--primary); background: rgba(59, 130, 246, 0.35); }
+
+/* ══════════════════════════════════════════════════════════════════════
+   ☀️ 라이트 모드 — <html data-theme="light">. 기본은 다크(위 :root).
+   색 이름(var)을 먼저 바꾸고, 다크 바탕에 맞춰 직접 적은 색(밝은 글자 · 어두운 칸)만 아래에서 덮어쓴다.
+   견적서 종이(.tr-paper · .mq-paper) · 노란 프리셋 버튼 · 메모장(분홍)은 원래 밝은 색이라 그대로 둔다.
+   ══════════════════════════════════════════════════════════════════════ */
+:root {
+  --warn-text: #fbbf24;   /* 노란 안내 글자 (다크) */
+}
+html[data-theme="light"] {
+  --bg: #eef2f7;
+  --bg2: #e3e9f1;
+  --card: #ffffff;
+  --card2: #f1f5f9;
+  --border: rgba(15, 23, 42, 0.16);
+  --text: #0f172a;
+  --muted: #55657a;
+  --primary: #2563eb;
+  --primary2: #4f46e5;
+  --accent: #0e7490;
+  --green: #059669;
+  --orange: #ea580c;
+  --red: #dc2626;
+  --shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  --warn-text: #b45309;
+  color-scheme: light;
+}
+html[data-theme="light"] .cto-select,
+html[data-theme="light"] .mail-form input, html[data-theme="light"] .mail-form textarea,
+html[data-theme="light"] .mail-account-row input,
+html[data-theme="light"] .ts-modal input[type="date"].tr-inp,
+html[data-theme="light"] .modal-group input { color-scheme: light; }
+
+/* 머리줄 · 바탕 */
+html[data-theme="light"] .nav { background: rgba(255, 255, 255, 0.92); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08); }
+html[data-theme="light"] .hero-bg {
+  background: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(59, 130, 246, 0.12), transparent),
+    radial-gradient(ellipse 50% 40% at 90% 60%, rgba(99, 102, 241, 0.08), transparent);
+}
+html[data-theme="light"] .store-switcher { background: rgba(255, 255, 255, 0.95); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12); }
+html[data-theme="light"] .btn-shutdown { background: #dc2626; color: #fff; border-color: #b91c1c; }
+html[data-theme="light"] .btn-shutdown:hover { background: #b91c1c; border-color: #991b1b; color: #fff; }
+html[data-theme="light"] #btnAppleRefresh { border-color: #ef4444 !important; color: #dc2626 !important; }
+html[data-theme="light"] .btn-primary { box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25); }
+html[data-theme="light"] .btn-primary:hover { box-shadow: 0 6px 16px rgba(37, 99, 235, 0.32); }
+/* Apple 분류 버튼: 다크용 검은 그라데이션이 밝은 화면에서 무거워 흰 버튼으로 (선택된 것은 원래 빨간색 그대로) */
+html[data-theme="light"] .btn-apple { background: #fff; color: #0f172a; border-color: rgba(100, 116, 139, 0.45); }
+html[data-theme="light"] .btn-apple:hover { background: #f1f5f9; box-shadow: 0 4px 12px rgba(244, 63, 94, 0.18); }
+
+/* 토글 · 마진 */
+html[data-theme="light"] .extra-toggle.extra-off { border-color: #d97706; color: #b45309; }
+html[data-theme="light"] .extra-toggle.extra-on { border-color: #059669; color: #047857; }
+html[data-theme="light"] .margin-cycle.margin-cost { border-color: #64748b; color: #334155; }
+html[data-theme="light"] .cz-sub-row .cat-btn.active,
+html[data-theme="light"] .cz-sub-row .price-cat-btn.active { background: #2563eb; color: #fff; }
+html[data-theme="light"] .cz-step { background: rgba(37, 99, 235, 0.14); }
+
+/* 견적 카드 · 표 */
+html[data-theme="light"] .summary-card { box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); }
+html[data-theme="light"] .code-block { background: #f1f5f9; color: #334155; }
+html[data-theme="light"] .tier-expert { color: #7e22ce; }
+html[data-theme="light"] .tier-expert-5090 { color: #be185d; }
+html[data-theme="light"] .estimate-table tr:hover td { background: rgba(15, 23, 42, 0.03); }
+html[data-theme="light"] .estimate-table tfoot td { background: #fff7d6; border-top-color: rgba(202, 138, 4, 0.45); }
+html[data-theme="light"] .estimate-disclaimer { color: #dc2626; }
+html[data-theme="light"] .catalog-warn { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+html[data-theme="light"] .catalog-warn-close { color: #92400e; }
+html[data-theme="light"] .btn-excel-one,
+html[data-theme="light"] .btn-compuzone { background: #dbeafe; color: #1d4ed8; border-color: #93c5fd; }
+html[data-theme="light"] .btn-excel-one:hover,
+html[data-theme="light"] .btn-compuzone:hover { background: #2563eb; color: #fff; border-color: #2563eb; }
+html[data-theme="light"] .summary-card .card-actions-main .btn-excel-one { background: linear-gradient(135deg, #059669, #10b981); color: #fff; border-color: #059669; }
+html[data-theme="light"] .btn-image { background: #f3e8ff; color: #7e22ce; border-color: #d8b4fe; }
+html[data-theme="light"] .btn-image:hover { background: #9333ea; color: #fff; border-color: #9333ea; }
+html[data-theme="light"] .btn-cto { background: #ffe4e6; color: #be123c; border-color: #fda4af; }
+html[data-theme="light"] .btn-cto:hover { background: #e11d48; color: #fff; border-color: #e11d48; }
+html[data-theme="light"] .badge-status,
+html[data-theme="light"] .cq-badge,
+html[data-theme="light"] .hub-kind-manual { color: #1d4ed8; }
+html[data-theme="light"] .ts-badge-ok { color: #047857; }
+html[data-theme="light"] .ts-badge-wait { color: #b45309; }
+
+/* 다나와 · 당근 · CTO */
+html[data-theme="light"] .danawa-base a,
+html[data-theme="light"] .dn-name a:hover { color: #0369a1; }
+html[data-theme="light"] .dn-exact { color: #15803d; }
+html[data-theme="light"] .dn-near { color: #a16207; }
+html[data-theme="light"] .dn-up { color: #dc2626; }
+html[data-theme="light"] .dn-down { color: #16a34a; }
+html[data-theme="light"] .cto-model-info,
+html[data-theme="light"] .daangn-item { background: rgba(15, 23, 42, 0.035); }
+html[data-theme="light"] .cto-select,
+html[data-theme="light"] .daangn-region-field input { background: #fff; }
+html[data-theme="light"] .daangn-thumb { background: #e2e8f0; }
+
+/* 게임 · 해상도 카드, 금액대 표 */
+html[data-theme="light"] .game-card,
+html[data-theme="light"] .resolution-card { background: #fff; }
+html[data-theme="light"] .game-card img { background: #e2e8f0; }
+
+/* 창(모달) */
+html[data-theme="light"] .modal-overlay { background: rgba(15, 23, 42, 0.45); }
+html[data-theme="light"] .modal { box-shadow: 0 24px 64px rgba(15, 23, 42, 0.3); }
+html[data-theme="light"] .modal-group input,
+html[data-theme="light"] .mail-form input, html[data-theme="light"] .mail-form textarea,
+html[data-theme="light"] .mail-account-row input { background: #f8fafc; }
+html[data-theme="light"] .extra-price-group { background: #fdf2f8; border-color: #f9a8d4; }
+html[data-theme="light"] .extra-price-group legend { color: #be185d; }
+html[data-theme="light"] .tr-modal-body::-webkit-scrollbar-track { background: #e2e8f0; }
+html[data-theme="light"] .tr-modal-body::-webkit-scrollbar-thumb { border-color: #e2e8f0; }
+html[data-theme="light"] .tr-toolbar { background: var(--card); box-shadow: 0 6px 10px -4px rgba(15, 23, 42, 0.18); }
+html[data-theme="light"] .tr-list-table th { background: #e2e8f0; }
+html[data-theme="light"] .qi-warning-banner,
+html[data-theme="light"] .tr-company-warning-notice { background: #ffe4e6; color: #be123c; }
+html[data-theme="light"] .net-share-card { background: var(--card2); border-color: var(--border); }
+html[data-theme="light"] .net-share-row input { background: #fff; border-color: var(--border); color: var(--text); }
+html[data-theme="light"] .busy-overlay { background: rgba(15, 23, 42, 0.3); }
+html[data-theme="light"] .ts-modal .tr-inp::placeholder { color: #94a3b8; }
+html[data-theme="light"] .ts-modal select.tr-inp option { background: #fff; color: #0f172a; }
+html[data-theme="light"] .fb-ok,
+html[data-theme="light"] .cz-cart-ok { color: #15803d; }
+html[data-theme="light"] .fb-warn { color: #b45309; }
+html[data-theme="light"] .cz-cart-need { background: #fef3c7; color: #92400e; }
+html[data-theme="light"] .cz-cart-money th { color: #334155; }
+html[data-theme="light"] .cz-cart-money td:nth-child(3) { color: #64748b; }
+html[data-theme="light"] .ncr-status { color: #dc2626; }
+html[data-theme="light"] .nav-cust-drop .ncd-row:hover,
+html[data-theme="light"] .nav-cust-drop .ncd-row.active { background: #dbeafe; }
+html[data-theme="light"] .nav-cust-drop .ncd-edit:hover { background: #2563eb; color: #fff; }
+
+/* 🛠️ 맞춤자동견적 */
+html[data-theme="light"] .cq-step-label { color: #334155; }
+html[data-theme="light"] .cq-detail-box,
+html[data-theme="light"] .cq-notes-box,
+html[data-theme="light"] .cq-fps-box { background: #f8fafc; }
+html[data-theme="light"] .cq-chip { background: #fff; border-color: rgba(100, 116, 139, 0.45); color: #334155; }
+html[data-theme="light"] .cq-chip small { background: rgba(15, 23, 42, 0.08); }
+html[data-theme="light"] .cq-chip.on { background: #2563eb; border-color: #1d4ed8; color: #fff; }
+html[data-theme="light"] .cq-chip.on small { background: rgba(255, 255, 255, 0.25); }
+html[data-theme="light"] .cq-chip.cq-chip-app { border-color: #fb923c; color: #c2410c; }
+html[data-theme="light"] .cq-chip.cq-chip-app.on { background: #c2410c; color: #fff; }
+html[data-theme="light"] .cq-opt-field select,
+html[data-theme="light"] .cq-budget-field input,
+html[data-theme="light"] .cq-swap-select,
+html[data-theme="light"] .cq-part-select { background: #fff; color: #0f172a; border-color: rgba(100, 116, 139, 0.5); color-scheme: light; }
+html[data-theme="light"] .cq-boost-check { color: #b45309; }
+html[data-theme="light"] .cq-cmp-table tbody th { background: #f1f5f9; color: #334155; }
+html[data-theme="light"] .cq-cmp-price,
+html[data-theme="light"] .cq-swap-now,
+html[data-theme="light"] .cq-swap-arrow,
+html[data-theme="light"] .cq-swap-table tr.is-changed .cq-swap-arrow,
+html[data-theme="light"] .cq-part-link,
+html[data-theme="light"] .cq-notes-box h4,
+html[data-theme="light"] .cq-fps-box h4 { color: #1d4ed8; }
+html[data-theme="light"] .cq-cmp-diff,
+html[data-theme="light"] .cq-cmp-meta,
+html[data-theme="light"] .cq-swap-note,
+html[data-theme="light"] .cq-swap-hint,
+html[data-theme="light"] .cq-swap-label,
+html[data-theme="light"] .cq-fps-sub,
+html[data-theme="light"] .cq-swap-table tr.is-changed td.cq-swap-base .cq-swap-cur,
+html[data-theme="light"] .cq-swap-table tr.is-changed td.cq-swap-base-price { color: #64748b; }
+html[data-theme="light"] .cq-cmp-part,
+html[data-theme="light"] .cq-swap-cur,
+html[data-theme="light"] .cq-swap-price,
+html[data-theme="light"] .cq-fps-title { color: #0f172a; }
+html[data-theme="light"] .cq-cmp-fps-chip { color: #047857; }
+html[data-theme="light"] .cq-swap-sum,
+html[data-theme="light"] .cq-swap-filter,
+html[data-theme="light"] .cq-notes-box ul { color: #334155; }
+html[data-theme="light"] .cq-swap-subrow td,
+html[data-theme="light"] .cq-swap-subrow th { color: #475569; }
+html[data-theme="light"] .cq-swap-diff.is-up,
+html[data-theme="light"] .cq-swap-rowdiff.is-up { color: #dc2626; }
+html[data-theme="light"] .cq-swap-diff.is-down,
+html[data-theme="light"] .cq-swap-rowdiff.is-down,
+html[data-theme="light"] .cq-fps-val { color: #059669; }
+html[data-theme="light"] .cq-swap-issues { background: #fee2e2; color: #991b1b; }
+html[data-theme="light"] .cq-swap-autonotes { background: #fef3c7; color: #92400e; }
+html[data-theme="light"] .cq-swap-table tbody th:first-child { background: #fef3c7; color: #713f12; }
+html[data-theme="light"] .cq-swap-table tbody tr.cq-swap-sumrow th:first-child,
+html[data-theme="light"] .cq-swap-table tbody tr.cq-swap-subrow th:first-child { background: #fde68a; }
+html[data-theme="light"] .cq-swap-table td.cq-swap-now-cell .cq-swap-cur { color: #1e3a8a; }
+html[data-theme="light"] .cq-part-reason { color: #0369a1; }
+html[data-theme="light"] .cq-fps-card { background: #fff; border-color: rgba(100, 116, 139, 0.3); }
+
+/* 🧮 계산기 창 */
+html[data-theme="light"] .calc-title { color: var(--text); }
+html[data-theme="light"] .calc-display { background: #e2e8f0; }
+html[data-theme="light"] .calc-key:hover { filter: brightness(0.94); }
+html[data-theme="light"] .calc-key:active,
+html[data-theme="light"] .calc-key.calc-key-hit { filter: brightness(0.86); }
+html[data-theme="light"] .calc-panel { box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2); }

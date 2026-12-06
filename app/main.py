@@ -270,8 +270,9 @@ def calc_page(request: Request):
 def api_calc_open(request: Request, payload: dict = Body(default={})):
     """견적 --app 창과 별도 프로세스로 계산기를 연다. 모든 버튼이 보이게 크기를 고정한다."""
     base = str(request.base_url).rstrip("/")
+    theme = "light" if payload.get("theme") == "light" else "dark"  # 🌓 계산기 창은 전용 프로필이라 테마를 주소로 넘긴다
     result = open_calc_window(
-        f"{base}/calc",
+        f"{base}/calc?theme={theme}",
         left=int(payload.get("left") or 80),
         top=int(payload.get("top") or 80),
         width=int(payload.get("width") or 280),
