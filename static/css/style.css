@@ -2749,6 +2749,10 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 .nav-cust-drop .ncd-sub { color: var(--muted); font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; }
 .nav-cust-drop .ncd-new { color: var(--green); border-top: 1px dashed var(--border); }
 .nav-cust-drop .ncd-hint { padding: 4px 10px; color: var(--muted); font-size: 0.9rem; }
+/* 📇 거래처 불러오기 검색 칸(새 견적 만들기 · 거래명세서, app.js attachCustSearch) — 목록 모양은 견적처 검색과 같다 */
+.cust-search-box { position: relative; display: block; }
+.cust-search-box > input { width: 100%; box-sizing: border-box; }
+.cust-search-drop { width: 100%; min-width: 300px; z-index: 1200; }
 .ncr-modal { max-width: 520px; }
 .ncr-lead { color: var(--muted); margin: 0 0 8px; }
 .ncr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }

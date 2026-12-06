@@ -5993,13 +5993,82 @@ function mqCustomerFromInfo() {
   };
 }
 
-/** 📇 거래처 불러오기 목록. 견적처 상호와 같은 거래처가 있으면 그 항목을 선택해 둔다. */
+/** 📇 거래처 불러오기 검색 칸 안내(거래처 수). 고르는 동작은 attachCustSearch. */
 function renderMqCustPick() {
-  const sel = $("#mqCustPick");
-  if (!sel) return;
-  const cur = (mqMeta.customer.name || "").trim();
-  sel.innerHTML = `<option value="">${custList.length ? `— 저장된 거래처 ${custList.length}곳 —` : "— 저장된 거래처 없음 —"}</option>` +
-    custList.map((c) => `<option value="${escapeHtml(c.id)}"${c.name === cur ? " selected" : ""}>${escapeHtml(c.name || "")}${c.manager ? ` (${escapeHtml(c.manager)})` : ""}</option>`).join("");
+  const input = $("#mqCustPick");
+  if (!input) return;
+  input.placeholder = custList.length ? `거래처명 · 담당자 · 전화 검색 (${custList.length.toLocaleString("ko-KR")}곳)` : "저장된 거래처 없음";
+}
+
+/**
+ * 📇 거래처 불러오기 검색 칸(새 견적 만들기 · 거래명세서): 입력하는 대로 📒 거래처 목록을 찾아(searchNavCustomers 와 같은 규칙)
+ * 아래 목록에 보여 주고, 클릭 · Enter 로 고르면 onPick(거래처)을 부른다. 1,000곳이 넘는 목록을 드롭다운에서 찾지 않게.
+ */
+function attachCustSearch(input, onPick) {
+  if (!input || input.dataset.custSearch) return;
+  input.dataset.custSearch = "1";
+  const drop = document.createElement("div");
+  drop.className = "nav-cust-drop cust-search-drop hidden";
+  drop.setAttribute("role", "listbox");
+  input.after(drop);
+  let items = [];
+  let active = -1;
+  const close = () => { hide(drop); items = []; active = -1; };
+  const pick = (i) => {
+    const c = items[i];
+    if (!c) return;
+    close();
+    input.value = "";
+    input.blur();
+    onPick(c);
+  };
+  const render = () => {
+    const text = input.value.trim();
+    if (!text) {
+      items = [];
+      active = -1;
+      drop.innerHTML = `<div class="ncd-hint">${custList.length ? `상호 · 담당자 · 전화번호로 검색합니다 (📒 거래처 ${custList.length.toLocaleString("ko-KR")}곳)` : "저장된 거래처가 없습니다 — ⚙️ 설정 → 📒 거래처에서 등록하세요"}</div>`;
+      show(drop);
+      return;
+    }
+    const { list, total } = searchNavCustomers(text);
+    items = list;
+    if (active >= items.length) active = items.length - 1;
+    const rows = items.map((c, i) => {
+      const sub = [c.manager, c.phone].filter(Boolean).join(" · ");
+      return `<div class="ncd-row${i === active ? " active" : ""}" data-i="${i}"><strong>${escapeHtml((c.name || "").trim())}</strong>${sub ? `<span class="ncd-sub">${escapeHtml(sub)}</span>` : ""}</div>`;
+    });
+    const more = total > list.length ? `<div class="ncd-hint">${total.toLocaleString("ko-KR")}건 중 ${list.length}건 — 더 입력하면 좁혀집니다</div>` : "";
+    const none = !list.length ? `<div class="ncd-hint">📒 거래처 목록에 '${escapeHtml(text)}'이(가) 없습니다</div>` : "";
+    drop.innerHTML = none + rows.join("") + more;
+    drop.querySelectorAll(".ncd-row").forEach((row) => {
+      row.addEventListener("mousedown", (e) => e.preventDefault()); // 칸에서 포커스가 빠지지 않게
+      row.addEventListener("click", () => pick(Number(row.dataset.i)));
+    });
+    show(drop);
+    drop.querySelector(".ncd-row.active")?.scrollIntoView({ block: "nearest" });
+  };
+  input.addEventListener("focus", async () => {
+    if (!custListLoaded) await loadCustomers();
+    render();
+  });
+  input.addEventListener("input", () => { active = -1; render(); });
+  input.addEventListener("blur", () => setTimeout(close, 120));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!items.length) return;
+      e.preventDefault();
+      active = (active + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      render();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (items.length) pick(active >= 0 ? active : 0);
+    } else if (e.key === "Escape") {
+      e.stopPropagation(); // 창이 닫히지 않게 목록만 닫는다
+      input.value = "";
+      close();
+    }
+  });
 }
 
 // ----- 종이(견적서 모양) 그리기 -----
@@ -6329,10 +6398,7 @@ $("#mqEditPane")?.addEventListener("click", (e) => {
   cur.splice(Number(del.dataset.idx), 1);
   renderMqRows(cur);
 });
-$("#mqCustPick")?.addEventListener("change", (e) => {
-  const c = custList.find((x) => x.id === e.target.value);
-  if (c) mqApplyCustomer(c);
-});
+attachCustSearch($("#mqCustPick"), (c) => mqApplyCustomer(c));
 $("#mqCustReset")?.addEventListener("click", () => mqApplyCustomer(mqCustomerFromInfo()));
 $("#mqCustSave")?.addEventListener("click", saveMqCustomer);
 
@@ -6826,10 +6892,7 @@ function tsGetCustomer() {
 
 function renderTsPicks() {
   const cs = $("#tsCustPick");
-  if (cs) {
-    cs.innerHTML = `<option value="">${custList.length ? `— 저장된 거래처 ${custList.length}곳 —` : "— 저장된 거래처 없음 —"}</option>` +
-      custList.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name || "")}${c.manager ? ` (${escapeHtml(c.manager)})` : ""}</option>`).join("");
-  }
+  if (cs) cs.placeholder = custList.length ? `거래처명 · 담당자 · 전화 검색 (${custList.length.toLocaleString("ko-KR")}곳)` : "저장된 거래처 없음";
   const ms = $("#tsManualPick");
   if (ms) {
     ms.innerHTML = `<option value="">${mqList.length ? `— 작성본 ${mqList.length}건 —` : "— 작성본 없음 —"}</option>` +
@@ -7035,10 +7098,7 @@ bindCustomerAutofill($("#trCustName"), (c) => {
   });
   fillPhoneInputs();
 });
-$("#tsCustPick")?.addEventListener("change", (e) => {
-  const c = custList.find((x) => x.id === e.target.value);
-  if (c) tsSetCustomer(c);
-});
+attachCustSearch($("#tsCustPick"), (c) => tsSetCustomer(c));
 $("#tsManualPick")?.addEventListener("change", (e) => {
   const m = mqList.find((x) => x.id === e.target.value);
   e.target.value = "";

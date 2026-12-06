@@ -797,8 +797,8 @@
             <label class="mq-meta-date">견적일
               <input type="date" id="mqQuoteDate" class="tr-inp" data-mq="quote_date" />
             </label>
-            <label class="mq-meta-cust" title="저장된 거래처를 고르면 견적처 칸(상호 · 담당자 · 연락처 · 이메일 · 주소)이 채워집니다">📇 거래처 불러오기
-              <select id="mqCustPick" class="tr-inp"></select>
+            <label class="mq-meta-cust" title="상호 · 담당자 · 전화번호를 입력해 저장된 거래처를 찾아 고르면 견적처 칸(상호 · 담당자 · 연락처 · 이메일 · 주소)이 채워집니다">📇 거래처 불러오기
+              <span class="cust-search-box"><input type="text" id="mqCustPick" class="tr-inp" autocomplete="off" placeholder="거래처명 · 담당자 · 전화 검색" /></span>
             </label>
             <label class="mq-meta-addr">견적처 주소
               <input type="text" class="tr-inp" data-mq="customer.address" placeholder="주소 (거래처 목록 저장용)" />
@@ -851,7 +851,7 @@
             <label>번호<input type="text" id="tsDocNo" class="tr-inp" readonly placeholder="저장하면 자동" /></label>
             <label>발행일<input type="date" id="tsIssueDate" class="tr-inp" /></label>
             <label class="ts-meta-wide">제목 (납품 내용)<input type="text" id="tsDocTitle" class="tr-inp" placeholder="예: 사무용 PC 3대 납품" /></label>
-            <label title="저장된 거래처를 고르면 공급받는자 칸이 채워집니다">📇 거래처 불러오기<select id="tsCustPick" class="tr-inp"></select></label>
+            <label title="상호 · 담당자 · 전화번호를 입력해 저장된 거래처를 찾아 고르면 공급받는자 칸이 채워집니다">📇 거래처 불러오기<span class="cust-search-box"><input type="text" id="tsCustPick" class="tr-inp" autocomplete="off" placeholder="거래처명 · 담당자 · 전화 검색" /></span></label>
           </div>
           <div class="ts-meta">
             <label>공급받는자 (상호)<input type="text" class="tr-inp" data-ts-cust="name" list="custNameList" autocomplete="off" placeholder="비우면 📒 거래처의 견적처" title="등록된 거래처명을 고르거나 입력하면 담당자 · 연락처 · 이메일 · 주소를 불러옵니다" /></label>
