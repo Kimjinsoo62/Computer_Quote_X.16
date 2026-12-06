@@ -1990,6 +1990,7 @@ td > .mqp-in.w-email { width: 52%; }
 
 /* 상단 제목 바로 오른쪽의 설정관리 · 견적서 관리 · 작업내역서 바로가기 */
 .nav-quick { display: flex; align-items: center; gap: 4px; margin-left: 10px; }
+.nav-brand #btnThemeToggle { margin-right: 8px; color: var(--text); }
 .nav-quick .btn { color: var(--text); text-decoration: none; }
 .nav-quick .btn:hover { color: var(--primary); }
 
