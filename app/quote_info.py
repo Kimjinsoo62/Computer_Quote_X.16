@@ -27,6 +27,12 @@ DEFAULT_INFO = {
     "monitor_price": "180000",
     "keyboard_price": "30000",
     "setup_price": "0",
+    # 추가 품목을 컴퓨존 목록에서 고른 상품(⚙️ 설정 → 추가 품목 금액, app/compuzone_extras.py).
+    # 이름이 비면 config.EXTRA_ITEMS 의 기본 품명, 상품 번호가 있으면 🧺 장바구니 담기 때 같이 담는다
+    "monitor_name": "",
+    "monitor_pno": "",
+    "keyboard_name": "",
+    "keyboard_pno": "",
     # 입금 계좌 (계좌번호를 넣으면 모든 Excel 견적서 하단에 표시)
     "bank_name": "",
     "bank_account": "",
@@ -57,6 +63,19 @@ def extra_item_prices() -> dict[str, int]:
         "키보드마우스": parse_won(info.get("keyboard_price"), 30000),
         "초기 세팅비": parse_won(info.get("setup_price"), 0),
     }
+
+
+def extra_item_products() -> dict[str, dict]:
+    """추가 품목별로 고른 컴퓨존 상품 {구분: {"name", "pno"}}. 고르지 않았으면 빈 이름 · 0."""
+    info = load_quote_info()
+    out: dict[str, dict] = {}
+    for cat, prefix in (("모니터", "monitor"), ("키보드마우스", "keyboard")):
+        try:
+            pno = int(str(info.get(f"{prefix}_pno") or "0").strip() or 0)
+        except ValueError:
+            pno = 0
+        out[cat] = {"name": (info.get(f"{prefix}_name") or "").strip(), "pno": max(0, pno)}
+    return out
 
 
 def bank_account_line(info: dict) -> str:

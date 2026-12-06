@@ -22,7 +22,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime
 from typing import Any
 
-from app.quote_info import extra_item_prices
+from app.quote_info import extra_item_prices, extra_item_products
 from app.config import (
     AI_STORE_TITLE,
     AI_STORE_URL,
@@ -63,7 +63,16 @@ def _priced_extra(item: tuple, prices: dict[str, int] | None = None) -> tuple:
     if cat in prices:
         price = prices[cat]
         qty = 1 if price > 0 else 0
+    picked = extra_item_products().get(cat)
+    if picked and picked["name"]:
+        name = picked["name"]  # 설정에서 컴퓨존 목록으로 고른 모델명
     return (cat, name, price, qty)
+
+
+def extra_pno(cat: str) -> int:
+    """추가 품목(모니터 · 키보드마우스)에 고른 컴퓨존 상품 번호. 없으면 0 — 장바구니에 담지 않는다."""
+    picked = extra_item_products().get(cat)
+    return int(picked["pno"]) if picked else 0
 
 
 def _active_extras(
@@ -486,8 +495,9 @@ def _parse_live_bom(
     extras = _active_extras(include_monitor, include_keyboard, include_setup)
     for i, (cat, name, price, qty) in enumerate(rows + extras, 1):
         amount = price * qty
+        pno = extra_pno(cat) if i > len(rows) and qty > 0 else 0
         parts.append(
-            QuotePart(no=i, category=cat, name=name, qty=qty, unit_price=price, amount=amount)
+            QuotePart(no=i, category=cat, name=name, qty=qty, unit_price=price, amount=amount, pno=pno)
         )
         subtotal += amount
     return parts, subtotal
@@ -502,6 +512,7 @@ def _renumber_parts(parts: list[QuotePart]) -> list[QuotePart]:
             qty=p.qty,
             unit_price=p.unit_price,
             amount=p.amount,
+            pno=p.pno,
         )
         for i, p in enumerate(parts, 1)
     ]
@@ -1039,6 +1050,7 @@ def _apply_ram32_upgrade(
             qty=p.qty,
             unit_price=p.unit_price,
             amount=p.amount,
+            pno=p.pno,
         )
         for i, p in enumerate(new_parts, 1)
     ]
