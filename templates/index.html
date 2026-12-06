@@ -7,8 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <!-- 🌓 화면 테마: CSS 를 그리기 전에 정해 깜빡임이 없게 한다 (기본 다크, 저장은 localStorage "appTheme") -->
-  <script>try { if (localStorage.getItem("appTheme") === "light") document.documentElement.dataset.theme = "light"; } catch (_) {}</script>
+  <!-- 🌓 화면 테마: CSS 를 그리기 전에 정해 깜빡임이 없게 한다 (기본 라이트 — 다크는 저장값이 "dark"일 때만, 저장은 localStorage "appTheme") -->
+  <script>try { if (localStorage.getItem("appTheme") !== "dark") document.documentElement.dataset.theme = "light"; } catch (_) {}</script>
   <link rel="stylesheet" href="/static/css/style.css?v={{ asset_v("css/style.css") }}" />
 </head>
 <body>
@@ -504,7 +504,7 @@
                     <div class="xp-item">
                       <div class="xp-head">
                         <a href="#" class="xp-label" data-xp-kind="monitor" title="컴퓨존 모니터 목록에서 모델을 고릅니다. 고르면 모델명 · 단가가 견적에 들어가고, 🧺 장바구니 담기 때 같이 담깁니다">모니터 금액</a>
-                        <button type="button" class="btn btn-outline btn-sm xp-pick" data-xp-kind="monitor" data-ib-skip title="컴퓨존 모니터 목록에서 고르기">🔎 컴퓨존에서 선택</button>
+                        <button type="button" class="btn btn-outline btn-sm xp-pick" data-xp-kind="monitor" data-ib-skip title="컴퓨존 모니터 목록에서 고르기">🔎 컴퓨존</button>
                       </div>
                       <input type="number" id="qiMonitorPrice" min="0" step="10000" placeholder="예: 180000" />
                       <input type="hidden" id="qiMonitorName" />
@@ -514,7 +514,7 @@
                     <div class="xp-item">
                       <div class="xp-head">
                         <a href="#" class="xp-label" data-xp-kind="keyboard" title="컴퓨존 키보드+마우스 세트 목록에서 모델을 고릅니다. 고르면 모델명 · 단가가 견적에 들어가고, 🧺 장바구니 담기 때 같이 담깁니다">키보드마우스 금액</a>
-                        <button type="button" class="btn btn-outline btn-sm xp-pick" data-xp-kind="keyboard" data-ib-skip title="컴퓨존 키보드+마우스 세트 목록에서 고르기">🔎 컴퓨존에서 선택</button>
+                        <button type="button" class="btn btn-outline btn-sm xp-pick" data-xp-kind="keyboard" data-ib-skip title="컴퓨존 키보드+마우스 세트 목록에서 고르기">🔎 컴퓨존</button>
                       </div>
                       <input type="number" id="qiKeyboardPrice" min="0" step="10000" placeholder="예: 30000" />
                       <input type="hidden" id="qiKeyboardName" />
