@@ -501,17 +501,31 @@
                 <fieldset class="modal-group extra-price-group">
                   <legend>추가 품목 금액</legend>
                   <div class="extra-price-grid">
-                    <label>모니터 금액
+                    <div class="xp-item">
+                      <div class="xp-head">
+                        <a href="#" class="xp-label" data-xp-kind="monitor" title="컴퓨존 모니터 목록에서 모델을 고릅니다. 고르면 모델명 · 단가가 견적에 들어가고, 🧺 장바구니 담기 때 같이 담깁니다">모니터 금액</a>
+                        <button type="button" class="btn btn-outline btn-sm xp-pick" data-xp-kind="monitor" data-ib-skip title="컴퓨존 모니터 목록에서 고르기">🔎 컴퓨존에서 선택</button>
+                      </div>
                       <input type="number" id="qiMonitorPrice" min="0" step="10000" placeholder="예: 180000" />
-                    </label>
-                    <label>키보드마우스 금액
+                      <input type="hidden" id="qiMonitorName" />
+                      <input type="hidden" id="qiMonitorPno" />
+                      <div class="xp-picked" id="xpMonitorPicked"></div>
+                    </div>
+                    <div class="xp-item">
+                      <div class="xp-head">
+                        <a href="#" class="xp-label" data-xp-kind="keyboard" title="컴퓨존 키보드+마우스 세트 목록에서 모델을 고릅니다. 고르면 모델명 · 단가가 견적에 들어가고, 🧺 장바구니 담기 때 같이 담깁니다">키보드마우스 금액</a>
+                        <button type="button" class="btn btn-outline btn-sm xp-pick" data-xp-kind="keyboard" data-ib-skip title="컴퓨존 키보드+마우스 세트 목록에서 고르기">🔎 컴퓨존에서 선택</button>
+                      </div>
                       <input type="number" id="qiKeyboardPrice" min="0" step="10000" placeholder="예: 30000" />
-                    </label>
+                      <input type="hidden" id="qiKeyboardName" />
+                      <input type="hidden" id="qiKeyboardPno" />
+                      <div class="xp-picked" id="xpKeyboardPicked"></div>
+                    </div>
                     <label>초기 세팅비 금액
                       <input type="number" id="qiSetupPrice" min="0" step="10000" placeholder="예: 0" />
                     </label>
                   </div>
-                  <small>포함으로 켠 항목에만 적용됩니다. 0원이면 별도청구로 표시됩니다.</small>
+                  <small>포함으로 켠 항목에만 적용됩니다. 0원이면 별도청구로 표시됩니다. 모니터 · 키보드마우스는 <b>금액 이름</b>이나 🔎 를 누르면 컴퓨존 목록에서 모델을 고를 수 있고, 고른 모델은 🧺 컴퓨존 장바구니에 본체와 같이 담깁니다.</small>
                 </fieldset>
                 <fieldset class="modal-group extra-price-group">
                   <legend>입금 계좌</legend>
@@ -1091,6 +1105,31 @@
   </div>
 
   <!-- 다나와 비슷한 PC 모달 -->
+  <!-- ⚙️ 설정 → 추가 품목 금액: 모니터 · 키보드마우스를 컴퓨존 분류 목록에서 고르기 (app.js openExtraPicker, 서버 app/compuzone_extras.py) -->
+  <div id="czExtraModal" class="modal-overlay hidden" aria-hidden="true">
+    <div class="modal modal-lg cx-modal" role="dialog" aria-labelledby="cxTitle">
+      <div class="modal-header">
+        <h3 id="cxTitle">🔎 컴퓨존에서 고르기</h3>
+        <button type="button" class="modal-close btn-modal-close" id="cxClose" aria-label="닫기">✕ 닫기</button>
+      </div>
+      <div class="modal-body cx-body">
+        <div class="cx-toolbar">
+          <div id="cxDivs" class="cx-divs"></div>
+          <div class="cx-search">
+            <input type="text" id="cxSearch" placeholder="모델명 · 제조사 검색 (예: LG 27)" autocomplete="off" />
+            <button type="button" class="btn btn-outline btn-sm" id="cxSearchBtn" data-ib-skip>검색</button>
+            <select id="cxOrder" title="정렬"></select>
+          </div>
+        </div>
+        <p id="cxStatus" class="cx-status"></p>
+        <table class="cx-table">
+          <tbody id="cxList"></tbody>
+        </table>
+        <div id="cxPager" class="cx-pager"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="danawaModal" class="modal-overlay hidden" aria-hidden="true">
     <div class="modal danawa-modal" role="dialog" aria-labelledby="danawaTitle">
       <div class="modal-header">

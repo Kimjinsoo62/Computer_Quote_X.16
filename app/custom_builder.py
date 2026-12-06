@@ -36,6 +36,7 @@ from app.quote_engine import (
     TodayQuotesResult,
     USER_AGENT,
     _active_extras,
+    extra_pno,
     _clean_part_name,
     _sort_key,
 )
@@ -1823,7 +1824,9 @@ def _cfg_to_quote(
     for j, (cat, name, price, qty) in enumerate(extras, start_no):
         amount = price * qty
         subtotal += amount
-        parts.append(QuotePart(no=j, category=cat, name=name, qty=qty, unit_price=price, amount=amount))
+        # 모니터 · 키보드마우스: 설정에서 컴퓨존 상품을 골랐으면 그 번호(장바구니에 같이 담김)
+        parts.append(QuotePart(no=j, category=cat, name=name, qty=qty, unit_price=price, amount=amount,
+                               pno=extra_pno(cat) if qty > 0 else 0))
 
     cpu_short = _short_cpu_label(cfg["cpu"]["name"])
     gpu_short = cfg["gpu"]["meta"]["chipset"] if cfg.get("gpu") else "내장그래픽"

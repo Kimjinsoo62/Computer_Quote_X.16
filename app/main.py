@@ -55,6 +55,7 @@ from app.quote_engine import (
 )
 from app.calc_window import close_calc_window, open_calc_window, open_memo_window
 from app import customer_book, mail_send, manual_quote, memo_book, pdf_export, quote_archive, trade_statement
+from app import compuzone_extras
 from app.shutdown_service import schedule_full_shutdown
 from app.update_service import apply_update, check_update, schedule_restart
 from app.task_report import (
@@ -431,7 +432,23 @@ def api_quote_info_get():
 
 @app.post("/api/quote-info")
 def api_quote_info_save(info: dict = Body(...)):
-    return save_quote_info(info)
+    saved = save_quote_info(info)
+    # 추가 품목 금액 · 모델(모니터 · 키보드)이 바뀌었을 수 있으니 Excel 용으로 재사용하던 수집 결과를 버린다
+    with _shared_lock:
+        _shared_results.clear()
+    return saved
+
+
+# ⚙️ 설정 → 추가 품목 금액: 모니터 · 키보드마우스를 컴퓨존 분류 목록에서 고르기 (app/compuzone_extras.py)
+@app.get("/api/compuzone/extras/{kind}")
+def api_compuzone_extras(kind: str, div: str = "", page: int = 1, q: str = "", order: str = "recommand"):
+    if kind not in compuzone_extras.EXTRA_KINDS:
+        raise HTTPException(status_code=404, detail="알 수 없는 분류입니다.")
+    try:
+        data = compuzone_extras.fetch_list(kind, div=div, page=page, keyword=q, order=order)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"컴퓨존 목록을 가져오지 못했습니다: {e}") from e
+    return {**data, "divs": compuzone_extras.fetch_divs(kind), "orders": compuzone_extras.ORDERS}
 
 
 @app.delete("/api/quote-info")
@@ -1200,6 +1217,9 @@ def _deliver_quote_excel(
             for p in picked.parts
             if getattr(p, "pno", 0)
         ]
+        # 설정에서 컴퓨존 상품으로 고른 모니터 · 키보드마우스 줄도 번호가 있다. 완제품 카드는 그 줄만 있으므로
+        # 본체(부품) 번호가 없을 때만 완제품 상품 번호(cz_product_no)를 함께 남긴다
+        cz_body_parts = [p for p in cz_parts if p["category"] not in EXTRA_CART_CATS]
         archive_bytes = buf.getvalue()
         if not selected_forms or cz_parts:
             archive_bytes = build_excel(
@@ -1229,7 +1249,7 @@ def _deliver_quote_excel(
                 # 컴퓨존 완제품(상품 하나): 보관함 🧺 장바구니용. Apple 의 product_no 는 앱이 만든 가짜 번호라 넣지 않는다
                 "cz_product_no": (
                     picked.product_no
-                    if not cz_parts and picked.product_no and archive_meta.get("kind") == "card"
+                    if not cz_body_parts and picked.product_no and archive_meta.get("kind") == "card"
                     and not str(archive_meta.get("category") or "").startswith("apple")
                     and archive_meta.get("category") not in _PARTS_CATEGORIES
                     else None
@@ -1394,6 +1414,7 @@ def api_quote_archive_open_dir(payload: dict = Body(default={})):
 
 _PNO_LINK_RE = re.compile(r"ProductNo=(\d+)")
 _PARTS_CATEGORIES = ("custom", "custom-quote", "game")  # 부품 여러 개로 된 견적(맞춤자동견적)
+EXTRA_CART_CATS = ("모니터", "키보드마우스")  # 설정에서 컴퓨존 상품으로 고를 수 있는 추가 품목(장바구니에 본체와 같이 담김)
 
 
 @app.get("/api/quotes/archive/{entry_id}/cart-items")
@@ -1408,10 +1429,12 @@ def api_quote_archive_cart_items(entry_id: str):
     if not entry:
         raise HTTPException(status_code=404, detail="보관 항목을 찾을 수 없습니다.")
     label = entry.get("model") or entry.get("tab_label") or ""
-    if entry.get("cz_parts"):
-        items = [{"pno": p["pno"], "qty": p.get("qty") or 1, "category": p.get("category", ""), "name": p.get("name", "")}
-                 for p in entry["cz_parts"] if p.get("pno")]
-        return {"items": items, "label": label, "kind": "parts"}
+    cz_items = [{"pno": p["pno"], "qty": p.get("qty") or 1, "category": p.get("category", ""), "name": p.get("name", "")}
+                for p in (entry.get("cz_parts") or []) if p.get("pno")]
+    # 모니터 · 키보드마우스(설정에서 고른 컴퓨존 상품)는 본체와 함께 담는다
+    extra_items = [it for it in cz_items if it["category"] in EXTRA_CART_CATS]
+    if len(cz_items) > len(extra_items):
+        return {"items": cz_items, "label": label, "kind": "parts"}
     category = str(entry.get("category") or "")
     if entry.get("kind") != "card" or category.startswith("apple"):
         raise HTTPException(status_code=400, detail="컴퓨존 견적이 아니라 장바구니에 담을 수 없습니다(Apple · 직접 작성 · 올린 견적서).")
@@ -1438,7 +1461,7 @@ def api_quote_archive_cart_items(entry_id: str):
                 pno = 0
     if not pno:
         raise HTTPException(status_code=400, detail="이 견적서에서 컴퓨존 상품 번호를 찾지 못했습니다.")
-    return {"items": [{"pno": pno, "qty": 1, "category": entry.get("tab_label") or "", "name": label}],
+    return {"items": [{"pno": pno, "qty": 1, "category": entry.get("tab_label") or "", "name": label}, *extra_items],
             "label": label, "kind": "product"}
 
 

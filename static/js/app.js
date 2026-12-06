@@ -633,19 +633,26 @@ function compuzoneCartItems(i) {
   if (!q) return { items: [], skipped: [] };
   const tierMeta = quoteData?.engine === "custom_405_compuzone" ? quoteData?.custom_meta?.tiers?.[i] : null;
   if (tierMeta && Array.isArray(tierMeta.part_details)) {
-    // 맞춤자동견적: 부품 8종 + 조립비를 각각(메모리 2개처럼 수량도). 모니터 · 키보드 같은 추가 품목은 상품 번호가 없어 뺀다
+    // 맞춤자동견적: 부품 8종 + 조립비를 각각(메모리 2개처럼 수량도). 모니터 · 키보드는 설정에서 컴퓨존 상품을 골랐을 때만(pno) 같이 담는다
     const items = tierMeta.part_details.filter((d) => d.pno).map((d) => ({ pno: d.pno, qty: d.qty || 1, category: d.category, name: d.name, price: d.unit_price || 0 }));
     const inCart = new Set(tierMeta.part_details.map((d) => d.category));
-    const skipped = (q.parts || []).filter((p) => !inCart.has(p.category) && (p.amount || 0) > 0).map((p) => `${p.category} ${p.name}`);
+    const rest = (q.parts || []).filter((p) => !inCart.has(p.category) && (p.amount || 0) > 0);
+    items.push(...rest.filter((p) => p.pno).map((p) => ({ pno: p.pno, qty: p.qty || 1, category: p.category, name: p.name, price: p.unit_price || 0 })));
+    const skipped = rest.filter((p) => !p.pno).map((p) => `${p.category} ${p.name}`);
     return { items, skipped };
   }
   if (!q.product_no) return { items: [], skipped: [] };
-  // 완제품 조립PC · 노트북: 상품 하나. 카드에 더한 모니터 · 키보드 · 세팅비 같은 추가 줄은 따로 담지 않는다
+  // 완제품 조립PC · 노트북: 상품 하나. 카드에 더한 모니터 · 키보드는 설정에서 컴퓨존 상품을 골랐으면(pno) 같이 담고,
+  // 세팅비 같은 나머지 추가 줄은 담지 않는다
   const extras = (q.parts || []).filter((p) => ["모니터", "키보드마우스", "초기 세팅비", "추가"].some((k) => String(p.category || "").includes(k)));
   const extrasAmt = extras.reduce((t, p) => t + (p.amount || 0), 0);
+  const withPno = extras.filter((p) => p.pno && (p.amount || 0) > 0);
   return {
-    items: [{ pno: q.product_no, qty: 1, category: q.tab_label || q.tier || "", name: q.model || "", price: Math.max(0, (q.total || 0) - extrasAmt) }],
-    skipped: extras.map((p) => `${p.category} ${p.name}`),
+    items: [
+      { pno: q.product_no, qty: 1, category: q.tab_label || q.tier || "", name: q.model || "", price: Math.max(0, (q.total || 0) - extrasAmt) },
+      ...withPno.map((p) => ({ pno: p.pno, qty: p.qty || 1, category: p.category, name: p.name, price: p.unit_price || 0 })),
+    ],
+    skipped: extras.filter((p) => !withPno.includes(p) && (p.amount || 0) > 0).map((p) => `${p.category} ${p.name}`),
   };
 }
 
@@ -2223,6 +2230,11 @@ const qiFields = {
   monitor_price: "#qiMonitorPrice",
   keyboard_price: "#qiKeyboardPrice",
   setup_price: "#qiSetupPrice",
+  // 모니터 · 키보드마우스를 컴퓨존 목록에서 고른 모델(숨은 칸, openExtraPicker)
+  monitor_name: "#qiMonitorName",
+  monitor_pno: "#qiMonitorPno",
+  keyboard_name: "#qiKeyboardName",
+  keyboard_pno: "#qiKeyboardPno",
   bank_name: "#qiBankName",
   bank_account: "#qiBankAccount",
   bank_holder: "#qiBankHolder",
@@ -2329,6 +2341,7 @@ function qiFillForm(info) {
     const input = $(sel);
     if (input) input.value = info?.[key] ?? "";
   }
+  renderExtraPicks();
   updateBlinkWarnings();
 }
 
@@ -2693,6 +2706,12 @@ function qiRerender() {
 
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
+  // 컴퓨존 모니터 · 키보드 고르기 창만 닫는다(아래 설정 창은 그대로)
+  const cxModal = $("#czExtraModal");
+  if (cxModal && !cxModal.classList.contains("hidden")) {
+    hide(cxModal);
+    return;
+  }
   // 메일 발송 창 위의 앱 비밀번호 안내만 닫는다(아래 발송 창의 입력은 그대로)
   const pwHelp = $("#appPwHelpModal");
   if (pwHelp && !pwHelp.classList.contains("hidden")) {
@@ -5644,6 +5663,147 @@ $("#trBtnRefreshList")?.addEventListener("click", loadTrReportsList);
   $(sel)?.addEventListener("input", () => {
     updateBlinkWarnings();
   });
+});
+
+// ---------- ⚙️ 설정 → 추가 품목 금액: 모니터 · 키보드마우스를 컴퓨존 분류 목록에서 고르기 ----------
+// 서버 GET /api/compuzone/extras/{kind} (app/compuzone_extras.py). 고르면 모델명 · 상품 번호 · 단가를 qi* 칸에 넣고 바로 💾 저장한다.
+// 저장된 상품 번호는 견적 품목 줄(pno)에 실려 🧺 컴퓨존 장바구니 담기 때 본체와 같이 담긴다.
+var XP_KINDS = { // var: qiFillForm 이 이 줄보다 먼저 불려도(초기화 순서) 오류 없이 건너뛰게
+  monitor: { title: "🖥️ 컴퓨존 모니터 고르기", price: "#qiMonitorPrice", name: "#qiMonitorName", pno: "#qiMonitorPno", picked: "#xpMonitorPicked", fallback: "LG PC 모니터 27U411A 68cm(27인치)" },
+  keyboard: { title: "⌨️ 컴퓨존 키보드+마우스 세트 고르기", price: "#qiKeyboardPrice", name: "#qiKeyboardName", pno: "#qiKeyboardPno", picked: "#xpKeyboardPicked", fallback: "무선키보드마우스" },
+};
+const xpState = { kind: "monitor", div: "", page: 1, q: "", order: "recommand", seq: 0 };
+
+function renderExtraPicks() {
+  if (!XP_KINDS) return;
+  for (const k of Object.values(XP_KINDS)) {
+    const box = $(k.picked);
+    if (!box) continue;
+    const name = $(k.name)?.value.trim() || "";
+    const pno = $(k.pno)?.value.trim() || "";
+    if (name && pno) {
+      box.innerHTML = `<a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(pno)}" target="_blank" rel="noopener" title="컴퓨존 상품 페이지 (상품 번호 ${escapeHtml(pno)})">🔗 ${escapeHtml(name)}</a>
+        <button type="button" class="xp-clear" data-xp-clear="${k === XP_KINDS.monitor ? "monitor" : "keyboard"}" data-ib-skip title="고른 모델을 지우고 기본 품명(${escapeHtml(k.fallback)})으로 되돌립니다. 금액은 그대로입니다">✕</button>`;
+    } else {
+      box.innerHTML = `<span class="xp-none">기본 품명: ${escapeHtml(k.fallback)} · 장바구니에 담지 않음</span>`;
+    }
+  }
+}
+
+function openExtraPicker(kind) {
+  if (!XP_KINDS[kind]) return;
+  Object.assign(xpState, { kind, div: "", page: 1, q: "", order: "recommand" });
+  $("#cxTitle").textContent = XP_KINDS[kind].title;
+  $("#cxSearch").value = "";
+  $("#cxDivs").innerHTML = "";
+  $("#cxList").innerHTML = "";
+  $("#cxPager").innerHTML = "";
+  show($("#czExtraModal"));
+  loadExtraList();
+}
+
+async function loadExtraList() {
+  const seq = ++xpState.seq;
+  const { kind, div, page, q, order } = xpState;
+  const status = $("#cxStatus");
+  status.textContent = "⏳ 컴퓨존 목록을 불러오는 중…";
+  status.classList.remove("is-error");
+  let data;
+  try {
+    const qs = new URLSearchParams({ div, page, q, order });
+    const res = await fetch(`/api/compuzone/extras/${kind}?${qs}`, { cache: "no-store" });
+    data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+  } catch (e) {
+    if (seq !== xpState.seq) return;
+    status.textContent = "⚠️ " + e.message;
+    status.classList.add("is-error");
+    return;
+  }
+  if (seq !== xpState.seq) return;
+  // 소분류 탭 · 정렬
+  const divs = [{ no: "", name: "전체" }, ...(data.divs || [])];
+  $("#cxDivs").innerHTML = divs.map((d) => `<button type="button" class="btn btn-sm cx-div${d.no === xpState.div ? " active" : ""}" data-div="${escapeHtml(d.no)}" data-ib-skip>${escapeHtml(d.name)}</button>`).join("");
+  const sel = $("#cxOrder");
+  if (!sel.options.length) {
+    sel.innerHTML = Object.entries(data.orders || {}).map(([v, t]) => `<option value="${escapeHtml(v)}">${escapeHtml(t)}</option>`).join("");
+  }
+  sel.value = xpState.order;
+  const k = XP_KINDS[kind];
+  const curPno = $(k.pno)?.value.trim() || "";
+  status.textContent = `${data.label} ${Number(data.total || 0).toLocaleString("ko-KR")}개 · ${data.page} / ${data.pages} 쪽${q ? ` · 검색 "${q}"` : ""} — [선택]을 누르면 모델명 · 단가가 견적에 들어갑니다(단가는 컴퓨존 판매가, 나중에 칸에서 고칠 수 있음)`;
+  $("#cxList").innerHTML = (data.items || []).map((it) => `
+    <tr class="${String(it.pno) === curPno ? "is-current" : ""}">
+      <td class="cx-img">${it.image ? `<img src="${escapeHtml(it.image)}" alt="" loading="lazy" />` : ""}</td>
+      <td class="cx-name"><a href="${escapeHtml(it.url)}" target="_blank" rel="noopener" title="컴퓨존 상품 페이지 열기">${escapeHtml(it.name)}</a><div class="cx-spec">${escapeHtml(it.spec || "")}</div></td>
+      <td class="cx-price">${fmt(it.price)}</td>
+      <td class="cx-act"><button type="button" class="btn btn-primary btn-sm cx-pick" data-pno="${it.pno}" data-ib-skip>${String(it.pno) === curPno ? "✔ 선택됨" : "선택"}</button></td>
+    </tr>`).join("") || `<tr><td colspan="4" class="cx-empty">상품이 없습니다. 검색어나 분류를 바꿔 보세요.</td></tr>`;
+  $("#cxList").querySelectorAll(".cx-pick").forEach((b) => {
+    const it = data.items.find((x) => String(x.pno) === b.dataset.pno);
+    b.addEventListener("click", () => pickExtraItem(it));
+  });
+  // 쪽 이동: 처음 · 이전 · 앞뒤 몇 쪽 · 다음
+  const p = data.page, last = data.pages;
+  const nums = [];
+  for (let n = Math.max(1, p - 3); n <= Math.min(last, p + 3); n++) nums.push(n);
+  const btn = (n, t, cur) => `<button type="button" class="btn btn-sm btn-outline${cur ? " active" : ""}" data-page="${n}" data-ib-skip ${n < 1 || n > last ? "disabled" : ""}>${t}</button>`;
+  $("#cxPager").innerHTML = [btn(1, "« 처음", false), btn(p - 1, "‹ 이전", false), ...nums.map((n) => btn(n, n, n === p)), btn(p + 1, "다음 ›", false)].join("");
+}
+
+function pickExtraItem(it) {
+  if (!it) return;
+  const k = XP_KINDS[xpState.kind];
+  $(k.name).value = it.name;
+  $(k.pno).value = String(it.pno);
+  $(k.price).value = String(it.price);
+  renderExtraPicks();
+  hide($("#czExtraModal"));
+  $("#qiElemSave")?.click(); // 견적요소 💾 저장과 같은 저장(모든 칸을 보냄) → 견적 다시 불러오기
+}
+
+document.addEventListener("click", (e) => {
+  const open = e.target.closest("[data-xp-kind]");
+  if (open) {
+    e.preventDefault();
+    openExtraPicker(open.dataset.xpKind);
+    return;
+  }
+  const clr = e.target.closest("[data-xp-clear]");
+  if (clr) {
+    const k = XP_KINDS[clr.dataset.xpClear];
+    $(k.name).value = "";
+    $(k.pno).value = "";
+    renderExtraPicks();
+    $("#qiElemSave")?.click();
+  }
+});
+$("#cxClose")?.addEventListener("click", () => hide($("#czExtraModal")));
+$("#cxDivs")?.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-div]");
+  if (!b) return;
+  Object.assign(xpState, { div: b.dataset.div, page: 1 });
+  loadExtraList();
+});
+$("#cxPager")?.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-page]");
+  if (!b || b.disabled) return;
+  xpState.page = Number(b.dataset.page) || 1;
+  $("#czExtraModal .cx-body")?.scrollTo(0, 0);
+  loadExtraList();
+});
+$("#cxOrder")?.addEventListener("change", (e) => {
+  Object.assign(xpState, { order: e.target.value, page: 1 });
+  loadExtraList();
+});
+function runExtraSearch() {
+  // 검색은 모델을 찾는 것이므로 소분류와 상관없이 전체에서 찾는다
+  Object.assign(xpState, { q: $("#cxSearch").value.trim(), div: "", page: 1 });
+  loadExtraList();
+}
+$("#cxSearchBtn")?.addEventListener("click", runExtraSearch);
+$("#cxSearch")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); runExtraSearch(); }
 });
 
 // 견적 정보 입력 필드 변경 시 실시간 경고 배너 갱신
