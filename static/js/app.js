@@ -3090,7 +3090,6 @@ function initNetworkModal() {
   netModal = $("#networkModal");
   const btnNetShare = $("#btnNetworkShare");
   const netClose = $("#networkModalClose");
-  const netOk = $("#networkModalOk");
   const btnCopyNet = $("#btnCopyNetUrl");
   const btnCopyLocal = $("#btnCopyLocalUrl");
   const netInput = $("#netIpInput");
@@ -3105,7 +3104,6 @@ function initNetworkModal() {
 
   btnNetShare?.addEventListener("click", openNetModal);
   netClose?.addEventListener("click", closeNetModal);
-  netOk?.addEventListener("click", closeNetModal);
   netModal?.addEventListener("click", (e) => {
     if (e.target === netModal) closeNetModal();
   });
@@ -5609,7 +5607,6 @@ async function downloadTrExcelDirect() {
 
 // 이벤트 바인딩
 $("#trModalClose")?.addEventListener("click", closeTrModal);
-$("#trBtnClose")?.addEventListener("click", closeTrModal);
 trModal?.addEventListener("click", (e) => {
   if (e.target === trModal) closeTrModal();
 });
@@ -6307,7 +6304,6 @@ $("#mqPreviewBack")?.addEventListener("click", showMqEdit);
 $("#mqBtnExcel")?.addEventListener("click", () => downloadMqExcel());
 $("#mqBtnEmail")?.addEventListener("click", emailMq);
 $("#mqClose")?.addEventListener("click", closeMqEditor);
-$("#mqBtnClose")?.addEventListener("click", closeMqEditor);
 mqModal?.addEventListener("click", (e) => {
   if (e.target === mqModal) closeMqEditor();
 });
@@ -6900,7 +6896,6 @@ $("#tsBtnSave")?.addEventListener("click", () => saveTs());
 $("#tsBtnPreview")?.addEventListener("click", showTsPreview);
 $("#tsPreviewBack")?.addEventListener("click", showTsEdit);
 $("#tsBtnExcel")?.addEventListener("click", () => downloadTsExcel());
-$("#tsBtnClose")?.addEventListener("click", closeTsEditor);
 $("#tsClose")?.addEventListener("click", closeTsEditor);
 $("#tsBtnUpload")?.addEventListener("click", () => {
   if (!tsCurrent?.id) { alert("먼저 💾 저장하세요."); return; }
