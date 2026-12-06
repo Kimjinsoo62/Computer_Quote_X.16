@@ -2695,6 +2695,12 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 .cz-flow .hero-actions { margin-bottom: 0; align-items: center; }
 .cz-main-row .cz-main-btn { flex: 0 1 220px; justify-content: center; }
 .cz-sub-row .btn { flex: 0 0 auto; min-width: 96px; justify-content: center; }
+/* 고르지 않은 대분류 버튼: 본래 색을 흰색과 반반 섞은 파스텔 톤. 고른 버튼(.active)만 본래 진한 색 */
+.cz-main-btn:not(.active) {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 50%, #fff), color-mix(in srgb, var(--primary2) 50%, #fff));
+  color: #1e3a8a; box-shadow: none;
+}
+.cz-main-btn:not(.active):hover { box-shadow: 0 4px 12px rgba(59, 130, 246, 0.22); }
 .cz-main-btn.active { outline: 2px solid rgba(96, 165, 250, 0.9); outline-offset: 1px; filter: brightness(1.15); }
 .cz-sub-row .cat-btn.active, .cz-sub-row .price-cat-btn.active {
   outline: none; filter: none; border-color: var(--primary); color: #fff; background: rgba(59, 130, 246, 0.25);
