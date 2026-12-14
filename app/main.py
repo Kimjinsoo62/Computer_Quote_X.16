@@ -17,7 +17,7 @@ from urllib.parse import quote
 
 from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -92,6 +92,12 @@ app.add_middleware(
 )
 
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon_ico():
+    """브라우저가 스스로 찾는 /favicon.ico (앱 창 · 작업 표시줄 아이콘). 페이지는 <link rel="icon"> 로 SVG 를 쓴다."""
+    return FileResponse(BASE_DIR / "static" / "img" / "favicon.ico", media_type="image/x-icon")
 
 
 @app.on_event("startup")
