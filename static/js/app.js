@@ -546,7 +546,7 @@ function summaryCardHtml(q, i) {
           <a href="https://www.compuzone.co.kr/" target="_blank" rel="noopener" class="btn btn-sm btn-compuzone" title="컴퓨존 메인 페이지를 엽니다" onclick="event.stopPropagation()">
             ⚡ 컴퓨존
           </a>`}
-          <a href="/api/image?redirect=1&url=${encodeURIComponent(q.url)}" target="_blank" rel="noopener" class="btn btn-sm btn-image" title="원본 페이지의 대표 이미지를 새 창으로 봅니다" onclick="event.stopPropagation()">
+          <a href="/api/image?redirect=1&url=${encodeURIComponent(imageSourceUrl(q))}" target="_blank" rel="noopener" class="btn btn-sm btn-image" title="원본 페이지의 대표 이미지를 새 창으로 봅니다" onclick="event.stopPropagation()">
             🖼️ 이미지
           </a>
         </div>` : ""}
@@ -1048,10 +1048,19 @@ function renderEstimateForm(q) {
       <p><a href="${q.url}" target="_blank" rel="noopener">${q.url}</a></p>
     </div>
     ${q.url ? `
-    <div class="estimate-image" data-src-url="${escapeHtml(q.url)}">
+    <div class="estimate-image" data-src-url="${escapeHtml(imageSourceUrl(q))}">
       <span class="estimate-image-status">🖼️ 대표 이미지 불러오는 중…</span>
     </div>` : ""}
   </div>`;
+}
+
+/** 대표 이미지를 가져올 상품 페이지. 🛠️ 맞춤자동견적은 카드 링크(그래픽카드 · CPU) 대신 고른 케이스 사진을 보여 준다 */
+function imageSourceUrl(q) {
+  const casePart = (q?.parts || []).find((p) => p.category === "케이스" && p.pno);
+  if (casePart && currentCat === "custom") {
+    return `https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${casePart.pno}`;
+  }
+  return q?.url || "";
 }
 
 // 원본 페이지 URL → 대표 이미지 URL ("" = 없음). 같은 상품을 다시 열 때 서버에 묻지 않는다.
@@ -1077,7 +1086,8 @@ async function loadDetailImage(container) {
     box.innerHTML = '<span class="estimate-image-status">대표 이미지를 찾지 못했습니다.</span>';
     return;
   }
-  const source = srcUrl.includes("apple.com") ? "Apple 공식몰 (제품군 대표 사진)" : "컴퓨존 상품 사진";
+  const source = srcUrl.includes("apple.com") ? "Apple 공식몰 (제품군 대표 사진)"
+    : currentCat === "custom" ? "컴퓨존 상품 사진 (고른 케이스)" : "컴퓨존 상품 사진";
   box.innerHTML = `
     <a href="${escapeHtml(image)}" target="_blank" rel="noopener" title="클릭하면 원본 크기로 엽니다">
       <img src="${escapeHtml(image)}" alt="대표 이미지" loading="lazy" />
