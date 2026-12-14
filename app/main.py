@@ -1258,7 +1258,7 @@ def _deliver_quote_excel(
         # 메인창 상단에서 컴퓨존 상품으로 고른 모니터 · 키보드마우스 · RAM 줄도 번호가 있다. 완제품 카드는
         # 번호 있는 줄이 그것뿐이라 모두 추가 품목(extra)으로 표시하고, 본체(부품) 번호가 없을 때만
         # 완제품 상품 번호(cz_product_no)를 함께 남긴다. 맞춤자동견적은 모니터 · 키보드마우스만 추가 품목
-        parts_quote = cat in _PARTS_CATEGORIES
+        parts_quote = archive_meta.get("category") in _PARTS_CATEGORIES
         cz_parts = [
             {"category": p.category, "name": p.name, "qty": p.qty, "pno": p.pno,
              **({"extra": True} if (p.category in EXTRA_CART_CATS or not parts_quote) else {})}
