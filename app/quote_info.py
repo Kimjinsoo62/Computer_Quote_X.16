@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from app.config import SUPPLIER
@@ -86,11 +87,38 @@ def _clean_ram_pick(it) -> dict | None:
     return None
 
 
+def _migrate_old_extras() -> dict:
+    """16.01 까지 ⚙️ 설정(quote_info.json)에 두던 모니터 · 키.마 모델(컴퓨존에서 고른 것, 상품 번호가 있는 것만)을
+    한 번 옮긴다. quote_extras 가 아직 없을 때만 부르고, 옮긴 뒤(빈 값이라도) 저장해 다시 부르지 않는다.
+    예전 기본 금액(모니터 180,000 · 키.마 30,000, 모델 없음)과 세팅비는 옮기지 않는다(버튼을 눌러 다시 정함)."""
+    from app.app_settings import set_setting
+
+    migrated: dict[str, dict] = {}
+    try:
+        old = json.loads(DATA_FILE.read_text(encoding="utf-8")) if DATA_FILE.exists() else {}
+    except (OSError, ValueError):
+        old = {}
+    if isinstance(old, dict):
+        for kind in EXTRA_PICK_KINDS:
+            pno = _to_int(old.get(f"{kind}_pno"))
+            name = str(old.get(f"{kind}_name") or "").strip()
+            price = _to_int(re.sub(r"[^0-9]", "", str(old.get(f"{kind}_price") or "")))
+            if pno and name and price:
+                migrated[kind] = {"name": name, "pno": pno, "price": price, "spec": ""}
+    try:
+        set_setting(EXTRAS_SETTING_KEY, migrated)
+    except OSError:
+        pass
+    return migrated
+
+
 def load_quote_extras() -> dict:
     """고른 추가 품목 {kind: {...}}, RAM 은 {"ram": {카드 상품 번호: 선택}}. 값이 잘못된 항목은 뺀다."""
     from app.app_settings import get_setting
 
-    raw = get_setting(EXTRAS_SETTING_KEY, {}) or {}
+    raw = get_setting(EXTRAS_SETTING_KEY, None)
+    if raw is None:
+        raw = _migrate_old_extras()
     out: dict[str, dict] = {}
     if not isinstance(raw, dict):
         return out
@@ -149,7 +177,7 @@ def save_quote_extra(kind: str, item: dict | None, product_no: int | str | None 
         if not (pno and price and name):
             raise ValueError("상품 번호 · 이름 · 가격이 있어야 합니다.")
         extras[kind] = {"name": name[:200], "pno": pno, "price": price, "spec": str(item.get("spec") or "")[:200]}
-    set_setting(EXTRAS_SETTING_KEY, extras or None)
+    set_setting(EXTRAS_SETTING_KEY, extras)  # 비어도 {} 로 남긴다(키가 없으면 16.01 설정을 다시 옮겨 오므로)
     return extras
 
 
