@@ -91,7 +91,13 @@ def add_entry(content: bytes, *, filename: str, meta: dict[str, Any]) -> dict[st
     with _lock:
         ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
         now = datetime.now()
+        entries = _load_index()
+        taken = {e.get("id") for e in entries}
         entry_id = now.strftime("%Y%m%d-%H%M%S-") + f"{now.microsecond // 1000:03d}"
+        seq = 1
+        while entry_id in taken:  # 📂 폴더째 가져오기처럼 같은 1ms 안에 여러 개를 넣을 때
+            entry_id = now.strftime("%Y%m%d-%H%M%S-") + f"{now.microsecond // 1000:03d}-{seq}"
+            seq += 1
         display = safe_filename_part(filename) or "견적서.xlsx"
         if not display.lower().endswith(".xlsx"):
             display += ".xlsx"
@@ -107,7 +113,6 @@ def add_entry(content: bytes, *, filename: str, meta: dict[str, Any]) -> dict[st
             "note": "",
             **{k: v for k, v in meta.items() if v is not None},
         }
-        entries = _load_index()
         entries.insert(0, entry)
         _save_index(entries)
     return entry
@@ -133,6 +138,21 @@ def attach_source_pdf(entry_id: str, content: bytes) -> dict[str, Any] | None:
                 stored = str(e.get("stored_name") or "")
                 (ARCHIVE_DIR / (stored[:-5] + ".pdf")).write_bytes(content)
                 e["source_pdf"] = True
+                _save_index(entries)
+                return e
+    return None
+
+
+_LOCKED_FIELDS = {"id", "stored_name", "filename", "size"}
+
+
+def update_fields(entry_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
+    """보관 항목의 표시용 값(견적일 · 날짜 · 거래처 등)을 바꾼다. 파일과 이어진 값(id · stored_name …)은 못 바꾼다."""
+    with _lock:
+        entries = _load_index()
+        for e in entries:
+            if e.get("id") == entry_id:
+                e.update({k: v for k, v in fields.items() if k not in _LOCKED_FIELDS})
                 _save_index(entries)
                 return e
     return None

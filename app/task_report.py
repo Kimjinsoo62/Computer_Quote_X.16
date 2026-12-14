@@ -352,9 +352,11 @@ def set_backup_dir(path: str) -> str:
     return resolved
 
 
-def choose_backup_dir_dialog(initial: str = "", timeout_sec: int = 600) -> str:
-    """서버 PC 화면에 폴더 선택 창을 띄운다. 취소하면 빈 문자열."""
+def choose_backup_dir_dialog(initial: str = "", timeout_sec: int = 600,
+                             description: str = "작업내역서 백업 폴더를 고르세요", allow_new: bool = True) -> str:
+    """서버 PC 화면에 폴더 선택 창을 띄운다. 취소하면 빈 문자열. (📂 폴더째 가져오기도 description 만 바꿔 쓴다)"""
     initial_ps = (initial or "").replace("'", "''")
+    desc_ps = (description or "").replace("'", "''")
     script = f"""
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Windows.Forms
@@ -366,8 +368,8 @@ $owner.StartPosition = 'CenterScreen'
 $owner.Show()
 $owner.Activate()
 $d = New-Object System.Windows.Forms.FolderBrowserDialog
-$d.Description = '작업내역서 백업 폴더를 고르세요'
-$d.ShowNewFolderButton = $true
+$d.Description = '{desc_ps}'
+$d.ShowNewFolderButton = ${'true' if allow_new else 'false'}
 if ('{initial_ps}' -ne '') {{ $d.SelectedPath = '{initial_ps}' }}
 if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $d.SelectedPath }}
 $owner.Close()
