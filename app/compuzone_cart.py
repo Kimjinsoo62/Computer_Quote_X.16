@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -180,8 +181,15 @@ def start(items: list[dict[str, Any]], label: str = "", customer: str = "") -> d
         except (TypeError, ValueError):
             continue
         if pno > 0:
-            clean.append({"pno": pno, "qty": max(1, min(99, int(it.get("qty") or 1))),
-                          "category": str(it.get("category") or "")[:40], "name": str(it.get("name") or "")[:200]})
+            row = {"pno": pno, "qty": max(1, min(99, int(it.get("qty") or 1))),
+                   "category": str(it.get("category") or "")[:40], "name": str(it.get("name") or "")[:200]}
+            # 완제품 사양 변경(🧠 RAM 풀뱅크): 담기 전에 상품 페이지에서 고를 선택지 [{slot, this_prd_no, name}]
+            opts = [{"slot": int(o["slot"]), "this_prd_no": str(o["this_prd_no"]), "name": str(o.get("name") or "")[:120]}
+                    for o in (it.get("options") or []) if isinstance(o, dict) and str(o.get("slot", "")).isdigit()
+                    and re.fullmatch(r"\d+_\d+", str(o.get("this_prd_no") or ""))]
+            if opts:
+                row["options"] = opts
+            clean.append(row)
     if not clean:
         raise ValueError("담을 컴퓨존 상품이 없습니다.")
     acct = get_setting(ACCOUNT_KEY, {}) or {}

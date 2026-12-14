@@ -2961,18 +2961,28 @@ html[data-theme="light"] .calc-key:hover { filter: brightness(0.94); }
 html[data-theme="light"] .calc-key:active,
 html[data-theme="light"] .calc-key.calc-key-hit { filter: brightness(0.86); }
 html[data-theme="light"] .calc-panel { box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2); }
-/* ⚙️ 설정 → 추가 품목 금액: 모니터 · 키보드마우스 컴퓨존 모델 고르기 (app.js openExtraPicker) */
-.xp-item { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.xp-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.xp-label { color: var(--text); font-weight: 600; text-decoration: underline dotted; cursor: pointer; }
-.xp-label:hover { color: var(--primary); }
-.xp-pick { padding: 1px 6px; font-size: 0.9rem; white-space: nowrap; }
-.xp-picked { display: flex; align-items: center; gap: 4px; font-size: 0.9rem; line-height: 1.3; min-height: 1.3em; }
-.xp-picked a { color: var(--accent); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
-.xp-picked a:hover { text-decoration: underline; }
-.xp-none { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.xp-clear { border: none; background: transparent; color: var(--red); cursor: pointer; font-weight: 700; padding: 0 4px; }
-#czExtraModal { z-index: 260; } /* ⚙️ 설정 창 위에 뜨게 */
+/* 메인창 상단 추가 품목: 🖥️ 모니터 · ⌨️ 키.마 · 🧠 RAM 컴퓨존 고르기 창 (app.js openExtraPicker) · 🛠️ 세팅비 금액 창 */
+.cx-current { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: rgba(16, 185, 129, 0.08); font-size: 0.95rem; }
+.cx-current a { color: var(--accent); text-decoration: none; font-weight: 600; max-width: 560px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-current a:hover { text-decoration: underline; }
+.cx-cur-label { color: var(--muted); font-weight: 700; }
+.cx-cur-none { color: var(--muted); }
+.cx-ram-info { flex-basis: 100%; line-height: 1.5; }
+.cx-ram-cur { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cx-ram-cur a { color: var(--accent); text-decoration: none; font-weight: 600; }
+.cx-mem-type { display: inline-block; padding: 0 5px; border-radius: 4px; background: var(--primary); color: #fff; font-weight: 700; font-size: 0.85rem; }
+.cx-qty { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.cx-qty select { padding: 2px 4px; border-radius: 6px; border: 1px solid var(--border); background: var(--card2); color: var(--text); }
+#cxRemove { margin-left: auto; color: var(--red); border: 1px solid var(--red); background: transparent; }
+.setup-fee-modal { max-width: 360px; width: 92%; }
+.setup-fee-body { display: flex; flex-direction: column; gap: 6px; }
+.setup-fee-body input { width: 100%; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--card2); color: var(--text); font-size: 1.05rem; text-align: right; }
+.setup-fee-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.setup-fee-status { margin: 0; color: var(--red); min-height: 1.2em; font-size: 0.9rem; }
+#setupFeeModal { z-index: 260; }
+html[data-theme="light"] .cx-qty select,
+html[data-theme="light"] .setup-fee-body input { background: #fff; color-scheme: light; }
+#czExtraModal { z-index: 260; }
 .cx-modal { max-width: 980px; width: 96%; height: 88vh; }
 .cx-body { display: flex; flex-direction: column; gap: 6px; }
 .cx-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }

@@ -56,7 +56,7 @@ DISCOUNT_CAT = "할인"
 
 
 def _priced_extra(item: tuple, prices: dict[str, int] | None = None) -> tuple:
-    """견적 정보에 저장된 모니터·키보드·초기 세팅비 단가를 반영한다. 0원이면 별도청구."""
+    """메인창 상단에서 고른 모니터·키보드(컴퓨존 상품) · 입력한 초기 세팅비 단가를 반영한다. 0원이면 별도청구."""
     cat, name, price, qty = item[0], item[1], item[2], item[3]
     if prices is None:
         prices = extra_item_prices()
@@ -65,12 +65,12 @@ def _priced_extra(item: tuple, prices: dict[str, int] | None = None) -> tuple:
         qty = 1 if price > 0 else 0
     picked = extra_item_products().get(cat)
     if picked and picked["name"]:
-        name = picked["name"]  # 설정에서 컴퓨존 목록으로 고른 모델명
+        name = picked["name"]  # 메인창 상단에서 컴퓨존 목록으로 고른 모델명
     return (cat, name, price, qty)
 
 
 def extra_pno(cat: str) -> int:
-    """추가 품목(모니터 · 키보드마우스)에 고른 컴퓨존 상품 번호. 없으면 0 — 장바구니에 담지 않는다."""
+    """추가 품목(모니터 · 키보드마우스 · 메모리)에 고른 컴퓨존 상품 번호. 없으면 0 — 장바구니에 담지 않는다."""
     picked = extra_item_products().get(cat)
     return int(picked["pno"]) if picked else 0
 
@@ -247,6 +247,9 @@ class Quote:
     fetched_at: str = ""
     cto_groups: list[dict[str, Any]] = field(default_factory=list)
     cto_live: bool = False  # 공식몰 구성하기 API 로 실시간 CTO 를 쓸 수 있는 Mac
+    # 🧠 RAM(카드별): 상세페이지에서 읽은 메모리 슬롯 정보(_parse_ram_info) · 이 카드에 적용한 선택(apply_ram_pick)
+    ram_info: dict[str, Any] = field(default_factory=dict)
+    ram_pick: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -580,6 +583,7 @@ def fetch_assembled_single(
     url = _resolve_product_url(pno, html, {})
 
     return Quote(
+        ram_info=_parse_ram_info(html),
         tier=cat_label,
         tier_key=tier_key,
         model=model,
@@ -989,6 +993,178 @@ def discover_ai_pc_product_nos() -> tuple[dict[int, bool], bool]:
     return pnos, store_ok
 
 
+_MEM_TYPE_RE = re.compile(r"\bDDR(\d)\b", re.I)
+
+
+def _sticks_per_unit(name: str, summary: str) -> int:
+    """메모리 상품 하나에 든 모듈 수: 이름의 '16GB×2' · '(16Gx2)' 나 요약의 '/ 2개 /'. 모르면 1."""
+    m = re.search(r"\d+\s*G[B]?\s*[x×X]\s*(\d)\b", name or "")
+    if m:
+        return max(1, int(m.group(1)))
+    m = re.search(r"/\s*(\d)\s*개\s*(?:/|$)", summary or "")
+    return max(1, int(m.group(1))) if m else 1
+
+
+def _parse_ram_info(html: str) -> dict[str, Any]:
+    """완제품 상세페이지에서 🧠 RAM 고르기에 쓸 정보를 읽는다. 메모리 슬롯이 없으면 {}.
+
+    slot: 메모리 슬롯(기본 메모리 상품 번호) · ea: 기본 개수 · name/summary: 기본 메모리 · mem_type: DDR5 등
+    mb_slots: 메인보드 메모리 슬롯 수(요약 '[메모리] DDR5 4개'), used: 꽂힌 모듈 수, free: 빈 슬롯(모르면 None)
+    options: 컴퓨존 '사양 변경'의 메모리 선택지 [{pno, ea, price, ori_price, diff, name, summary}] (기본 구성 제외)
+    bundle: 공유 링크(token)를 다시 만들 때 쓰는 번들 슬롯 [(slot, ea, price)]"""
+    slots = _memory_slot_ids(html)
+    if not slots:
+        return {}
+    slot = slots[0]
+    m = re.search(rf"DefListProductEa\[{slot}\]' value=\"(\d+)\"", html)
+    ea = int(m.group(1)) if m else 1
+    name = _parse_slot_name(html, slot) or ""
+    m = re.search(rf'id="list_prd_summary_{slot}" value="([^"]*)"', html)
+    summary = htmlmod.unescape(m.group(1)) if m else ""
+    mt = _MEM_TYPE_RE.search(summary) or _MEM_TYPE_RE.search(name)
+    mem_type = f"DDR{mt.group(1)}" if mt else ""
+    # 메인보드 요약: <input … value="{메인보드}" data-list-div-name="메인보드"> 뒤의 ListSummary '[메모리] DDR5 4개'
+    mb_slots = 0
+    mb = re.search(r'name="upgrade_zone_default_product_list\[\]"\s+value="(\d+)"\s+data-list-div-name="메인보드"', html)
+    if mb:
+        seg = html[mb.end(): mb.end() + 6000]
+        ms = re.search(r"\[메모리\]\s*(?:DDR\d\s*)?(\d+)\s*개", seg)
+        if ms:
+            mb_slots = int(ms.group(1))
+    used = ea * _sticks_per_unit(name, summary)
+    free = max(0, mb_slots - used) if mb_slots else None
+    # 사양 변경 선택지 (이 슬롯 안의 span.pdtl_sel_txt)
+    options: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    ori_price = 0
+    for om in re.finditer(
+        rf"<span\s+class=\"pdtl_sel_txt\"\s+def_prm_val=\"{slot}\"\s+this_prd_no=\"(\d+)_(\d+)\"\s+prm_price_ea=\"(\d+)\"\s+"
+        rf"prm_val='(\d+)'\s+prm_price=\"(\d+)\"\s+prm_ori_price='(\d+)'[^>]*>(.*?)<span\s+class=\"redNum\">",
+        html, re.S,
+    ):
+        key = f"{om.group(1)}_{om.group(2)}"
+        if key in seen:
+            continue
+        seen.add(key)
+        opno, oea, price, ori_price = int(om.group(4)), int(om.group(3)), int(om.group(5)), int(om.group(6))
+        if opno == int(slot) and oea == ea:
+            continue  # 기본 구성
+        oname = _clean_part_name(re.sub(r"<[^>]+>", "", htmlmod.unescape(om.group(7))))
+        oname = re.sub(r"\s*▶.*?◀\s*", " ", oname).strip()
+        sm = re.search(rf'id="list_prd_summary_{opno}" value="([^"]*)"', html)
+        options.append({
+            "pno": opno, "ea": oea, "price": price, "ori_price": ori_price,
+            "diff": price * oea - ori_price * ea,
+            "name": oname, "summary": htmlmod.unescape(sm.group(1)) if sm else "",
+            "this_prd_no": key,
+        })
+    options.sort(key=lambda o: (o["diff"], o["ea"]))
+    return {
+        "slot": int(slot), "ea": ea, "name": name, "summary": summary, "mem_type": mem_type,
+        "mb_slots": mb_slots, "used": used, "free": free, "options": options,
+        "bundle": _parse_bundle_slots(html),
+    }
+
+
+_TOKEN_URL_CACHE: dict[str, str] = {}  # 사양 변경 공유 링크 (Excel 창이 같은 카드를 여러 번 요청하므로)
+
+
+def _token_url_from_bundle(pno: int, bundle: list, overrides: dict[str, dict[str, str]]) -> str | None:
+    """_fetch_share_token 과 같은 공유 링크를 상세페이지 없이 저장해 둔 번들 슬롯으로 만든다."""
+    if not bundle:
+        return None
+    key = json.dumps([pno, bundle, overrides], sort_keys=True)
+    if key in _TOKEN_URL_CACHE:
+        return _TOKEN_URL_CACHE[key]
+    fake_html = "".join(
+        f"DefListProductEa[{sid}]' value=\"{qty}\" id='ListPrice{sid}' prm_ori=\"{price}\" " for sid, qty, price in bundle
+    )
+    token = _fetch_share_token(pno, fake_html, overrides)
+    url = SHARE_PRODUCT_URL.format(pno=pno, token=token) if token else None
+    if url:
+        if len(_TOKEN_URL_CACHE) > 200:
+            _TOKEN_URL_CACHE.clear()
+        _TOKEN_URL_CACHE[key] = url
+    return url
+
+
+def apply_ram_pick(result: TodayQuotesResult, picks: dict[str, dict] | None = None) -> TodayQuotesResult:
+    """🧠 RAM 카드별 선택(상품 번호 → 선택)을 완제품 · 금액대별 조립PC 카드에 적용한다.
+
+    mode "add"(메인보드에 빈 슬롯): 기존 메모리는 두고 고른 컴퓨존 메모리를 수량만큼 '메모리' 줄로 더한다.
+      빈 슬롯보다 많이는 넣지 않는다. 그 줄의 pno 로 🧺 장바구니에 본체와 따로 담긴다.
+    mode "change"(풀뱅크): 컴퓨존 '사양 변경' 메모리 선택지로 메모리 줄을 바꾸고 차액(컴퓨존 계산식)만큼 합계를 고친다.
+      상품 링크는 바뀐 사양의 공유 링크, 장바구니는 상품 페이지에서 같은 선택지를 고른 뒤 담는다(ram_pick 의 slot · this_prd_no).
+    품목 합과 합계가 같은 만큼 움직이므로 번들할인 줄은 그대로 맞는다. 맞춤자동견적 · Apple · 노트북에는 부르지 않는다."""
+    if picks is None:
+        from app.quote_info import load_quote_extras
+
+        picks = load_quote_extras().get("ram") or {}
+    if not picks:
+        return result
+    for q in result.quotes:
+        pick = picks.get(str(q.product_no))
+        info = q.ram_info or {}
+        if not pick or not info:
+            continue
+        mem_idx = [i for i, p in enumerate(q.parts) if p.category == "메모리"]
+        if not mem_idx:
+            continue
+        if pick.get("mode") == "add":
+            free = info.get("free")
+            qty = int(pick.get("qty") or 1)
+            if free is not None:
+                qty = min(qty, int(free))
+            if qty <= 0:
+                continue
+            price = int(pick["price"])
+            row = QuotePart(no=0, category="메모리", name=f"(추가) {pick['name']}", qty=qty,
+                            unit_price=price, amount=price * qty, pno=int(pick["pno"]))
+            parts = list(q.parts)
+            parts.insert(mem_idx[-1] + 1, row)
+            q.parts = _renumber_parts(parts)
+            q.parts_subtotal += row.amount
+            q.total += row.amount
+            q.ram_pick = {**pick, "qty": qty}
+        elif pick.get("mode") == "change":
+            opt = next((o for o in info.get("options") or []
+                        if o["pno"] == int(pick.get("pno") or 0) and o["ea"] == int(pick.get("ea") or 0)), None)
+            if not opt:
+                continue  # 컴퓨존 선택지가 바뀌어 더는 없는 구성
+            old = sum(q.parts[i].amount for i in mem_idx)
+            parts = []
+            for i, p in enumerate(q.parts):
+                if i == mem_idx[0]:
+                    parts.append(QuotePart(no=0, category="메모리", name=f"{opt['name']} (사양 변경)", qty=opt["ea"],
+                                           unit_price=opt["price"], amount=opt["price"] * opt["ea"]))
+                elif i not in mem_idx:
+                    parts.append(p)
+            new_amount = opt["price"] * opt["ea"]
+            q.parts = _renumber_parts(parts)
+            # 합계는 컴퓨존 차액, 품목 합은 (새 줄 - 원래 줄). 둘이 다르면(원래 줄 단가가 판매가와 다른 경우) 할인 줄로 맞춘다
+            q.total += opt["diff"]
+            item_delta = new_amount - old
+            if item_delta != opt["diff"]:
+                gap = item_delta - opt["diff"]
+                disc = next((p for p in q.parts if p.category == DISCOUNT_CAT), None)
+                if disc:
+                    disc.unit_price -= gap
+                    disc.amount -= gap
+                else:
+                    q.parts.append(QuotePart(no=len(q.parts) + 1, category=DISCOUNT_CAT, name="컴퓨존 사양 변경 할인",
+                                             qty=1, unit_price=-gap, amount=-gap))
+            q.parts_subtotal += opt["diff"]
+            url = _token_url_from_bundle(q.product_no, info.get("bundle") or [],
+                                         {str(info["slot"]): {"product_no": str(opt["pno"]), "price": str(opt["price"]),
+                                                              "ea": str(opt["ea"])}})
+            if url:
+                q.url = url
+            q.ram_pick = {"mode": "change", "pno": opt["pno"], "ea": opt["ea"], "name": opt["name"],
+                          "price": opt["price"], "diff": opt["diff"], "slot": info["slot"],
+                          "this_prd_no": opt["this_prd_no"]}
+    return result
+
+
 def _memory_slot_ids(html: str) -> list[str]:
     """상세페이지에서 메모리 슬롯 ProductNo 목록"""
     ids: list[str] = []
@@ -1135,6 +1311,7 @@ def fetch_ai_pc_live_quote(
     url = _resolve_product_url(pno, html, quote_overrides)
 
     return Quote(
+        ram_info=_parse_ram_info(html),
         tier=tier,
         tier_key=tier_key,
         model=model,

@@ -24,15 +24,6 @@ DEFAULT_INFO = {
     "customer_phone": "010-1234-5678",
     "customer_email": "email1234@gmail.com",
     "quote_date": "",  # 빈 값이면 당일 날짜 사용
-    "monitor_price": "180000",
-    "keyboard_price": "30000",
-    "setup_price": "0",
-    # 추가 품목을 컴퓨존 목록에서 고른 상품(⚙️ 설정 → 추가 품목 금액, app/compuzone_extras.py).
-    # 이름이 비면 config.EXTRA_ITEMS 의 기본 품명, 상품 번호가 있으면 🧺 장바구니 담기 때 같이 담는다
-    "monitor_name": "",
-    "monitor_pno": "",
-    "keyboard_name": "",
-    "keyboard_pno": "",
     # 입금 계좌 (계좌번호를 넣으면 모든 Excel 견적서 하단에 표시)
     "bank_name": "",
     "bank_account": "",
@@ -56,25 +47,129 @@ def parse_won(value, default: int = 0) -> int:
         return int(default)
 
 
+# ---------------------------------------------------------------------------
+# 추가 품목(메인창 상단 🖥️ 모니터 · ⌨️ 키.마 · 🧠 RAM · 🛠️ 세팅비) — app_settings.json 의 quote_extras
+#   {"monitor": {"name", "pno", "price", "spec"}, "keyboard": {...}, "setup": {"price"},
+#    "ram": {"<카드 완제품 상품 번호>": {"mode": "add", "name", "pno", "price", "qty", "spec"}
+#                                     | {"mode": "change", "pno", "ea", "name", "price"}}}
+# 모니터 · 키.마는 컴퓨존 목록(app/compuzone_extras.py)에서 고른 상품, 세팅비는 사용자가 넣은 금액이며 목록의 모든 카드에 들어간다.
+# RAM 은 카드(완제품 상품 번호)마다 따로: 빈 슬롯이 있으면 그 사양에 맞는 메모리를 더하고(add),
+# 풀뱅크면 그 완제품의 컴퓨존 '사양 변경' 메모리 선택지로 바꾼다(change) — 적용은 quote_engine.apply_ram_pick.
+# 항목이 있으면 그 품목이 '포함(O)'이다. quote_info.save_quote_info() 는 모달이 안 보낸 키를 지우므로 여기 두지 않는다.
+# ---------------------------------------------------------------------------
+EXTRAS_SETTING_KEY = "quote_extras"
+EXTRA_PICK_KINDS = ("monitor", "keyboard")  # 모든 카드에 넣는 컴퓨존 상품
+EXTRA_KIND_CATEGORY = {"monitor": "모니터", "keyboard": "키보드마우스", "ram": "메모리", "setup": "초기 세팅비"}
+RAM_MAX_QTY = 4
+RAM_MAX_CARDS = 200  # 카드별 RAM 선택을 이만큼만 기억한다(오래된 것부터 버림)
+
+
+def _to_int(value) -> int:
+    try:
+        return max(0, int(str(value or "0").replace(",", "").strip() or 0))
+    except ValueError:
+        return 0
+
+
+def _clean_ram_pick(it) -> dict | None:
+    if not isinstance(it, dict):
+        return None
+    pno, price, name = _to_int(it.get("pno")), _to_int(it.get("price")), str(it.get("name") or "").strip()[:200]
+    if not (pno and price and name):
+        return None
+    if it.get("mode") == "change":
+        ea = _to_int(it.get("ea"))
+        return {"mode": "change", "pno": pno, "ea": ea, "name": name, "price": price} if ea else None
+    if it.get("mode") == "add":
+        return {"mode": "add", "pno": pno, "name": name, "price": price,
+                "qty": min(RAM_MAX_QTY, max(1, _to_int(it.get("qty")) or 1)), "spec": str(it.get("spec") or "")[:200]}
+    return None
+
+
+def load_quote_extras() -> dict:
+    """고른 추가 품목 {kind: {...}}, RAM 은 {"ram": {카드 상품 번호: 선택}}. 값이 잘못된 항목은 뺀다."""
+    from app.app_settings import get_setting
+
+    raw = get_setting(EXTRAS_SETTING_KEY, {}) or {}
+    out: dict[str, dict] = {}
+    if not isinstance(raw, dict):
+        return out
+    for kind in EXTRA_PICK_KINDS:
+        it = raw.get(kind)
+        if not isinstance(it, dict):
+            continue
+        pno, price, name = _to_int(it.get("pno")), _to_int(it.get("price")), str(it.get("name") or "").strip()
+        if pno and price and name:
+            out[kind] = {"name": name, "pno": pno, "price": price, "spec": str(it.get("spec") or "")[:200]}
+    setup = raw.get("setup")
+    if isinstance(setup, dict) and _to_int(setup.get("price")) > 0:
+        out["setup"] = {"price": _to_int(setup.get("price"))}
+    ram = raw.get("ram")
+    if isinstance(ram, dict) and "name" not in ram:  # 예전(16.01 직후) 모든 카드 공용 형식은 버린다
+        picks = {str(k): v for k, v in ((k, _clean_ram_pick(v)) for k, v in ram.items()) if str(k).isdigit() and v}
+        if picks:
+            out["ram"] = picks
+    return out
+
+
+def save_quote_extra(kind: str, item: dict | None, product_no: int | str | None = None) -> dict:
+    """추가 품목 하나를 고르거나(item) 뺀다(None). RAM 은 product_no(카드 완제품 상품 번호)마다. 바뀐 전체 목록을 돌려준다."""
+    from app.app_settings import set_setting
+
+    if kind not in EXTRA_KIND_CATEGORY:
+        raise ValueError(f"알 수 없는 추가 품목: {kind}")
+    extras = load_quote_extras()
+    if kind == "ram":
+        key = str(_to_int(product_no if product_no is not None else (item or {}).get("product_no")))
+        if key == "0":
+            raise ValueError("RAM 을 넣을 카드(완제품 상품 번호)가 없습니다.")
+        picks = dict(extras.get("ram") or {})
+        picks.pop(key, None)
+        if item is not None:
+            pick = _clean_ram_pick(item)
+            if not pick:
+                raise ValueError("메모리 상품 번호 · 이름 · 가격 · 방식(add/change)이 있어야 합니다.")
+            picks[key] = pick
+            while len(picks) > RAM_MAX_CARDS:
+                picks.pop(next(iter(picks)))
+        if picks:
+            extras["ram"] = picks
+        else:
+            extras.pop("ram", None)
+    elif item is None:
+        extras.pop(kind, None)
+    elif kind == "setup":
+        price = _to_int(item.get("price"))
+        if price > 0:
+            extras["setup"] = {"price": price}
+        else:
+            extras.pop("setup", None)
+    else:
+        pno, price, name = _to_int(item.get("pno")), _to_int(item.get("price")), str(item.get("name") or "").strip()
+        if not (pno and price and name):
+            raise ValueError("상품 번호 · 이름 · 가격이 있어야 합니다.")
+        extras[kind] = {"name": name[:200], "pno": pno, "price": price, "spec": str(item.get("spec") or "")[:200]}
+    set_setting(EXTRAS_SETTING_KEY, extras or None)
+    return extras
+
+
 def extra_item_prices() -> dict[str, int]:
-    info = load_quote_info()
+    """추가 품목 구분별 단가. 고르지 않은 품목은 0(견적에 넣으라고 해도 별도청구로 빠진다)."""
+    extras = load_quote_extras()
     return {
-        "모니터": parse_won(info.get("monitor_price"), 180000),
-        "키보드마우스": parse_won(info.get("keyboard_price"), 30000),
-        "초기 세팅비": parse_won(info.get("setup_price"), 0),
+        "모니터": extras.get("monitor", {}).get("price", 0),
+        "키보드마우스": extras.get("keyboard", {}).get("price", 0),
+        "초기 세팅비": extras.get("setup", {}).get("price", 0),
     }
 
 
 def extra_item_products() -> dict[str, dict]:
-    """추가 품목별로 고른 컴퓨존 상품 {구분: {"name", "pno"}}. 고르지 않았으면 빈 이름 · 0."""
-    info = load_quote_info()
+    """컴퓨존에서 고른 모니터 · 키보드마우스 {구분: {"name", "pno", "price"}}. 고르지 않았으면 빈 이름 · 0."""
+    extras = load_quote_extras()
     out: dict[str, dict] = {}
-    for cat, prefix in (("모니터", "monitor"), ("키보드마우스", "keyboard")):
-        try:
-            pno = int(str(info.get(f"{prefix}_pno") or "0").strip() or 0)
-        except ValueError:
-            pno = 0
-        out[cat] = {"name": (info.get(f"{prefix}_name") or "").strip(), "pno": max(0, pno)}
+    for kind in EXTRA_PICK_KINDS:
+        it = extras.get(kind) or {}
+        out[EXTRA_KIND_CATEGORY[kind]] = {"name": it.get("name", ""), "pno": it.get("pno", 0), "price": it.get("price", 0)}
     return out
 
 
