@@ -85,19 +85,19 @@
         </div>
         <div class="nav-toggles">
           <span class="cz-step cz-only" title="견적 옵션 · 마진">③</span>
-          <button type="button" id="btnMonitorToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="monitor" title="견적에서 모니터 포함/제외를 전환합니다">
+          <button type="button" id="btnMonitorToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="monitor" title="컴퓨존 모니터 목록에서 골라 모든 카드 견적서에 넣습니다">
             <span class="btn-icon">🖥️</span>
             <span id="monitorToggleLabel" class="ib-keep">모니터 X</span>
           </button>
-          <button type="button" id="btnKeyboardToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="keyboard" title="견적에서 무선키보드 포함/제외를 전환합니다">
+          <button type="button" id="btnKeyboardToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="keyboard" title="컴퓨존 키보드+마우스 세트 목록에서 골라 모든 카드 견적서에 넣습니다">
             <span class="btn-icon">⌨️</span>
             <span id="keyboardToggleLabel" class="ib-keep">키.마 X</span>
           </button>
-          <button type="button" id="btnRam32Toggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="ram32" title="AI PC 메모리를 32GB(×2)로 확장합니다. 기본은 컴퓨존 구성(×1)과 동일합니다">
+          <button type="button" id="btnRam32Toggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="ram32" title="컴퓨존 메모리 목록에서 골라 완제품 · 금액대별 조립PC 의 메모리 줄을 바꿉니다(맞춤자동견적 제외)">
             <span class="btn-icon">🧠</span>
-            <span id="ram32ToggleLabel" class="ib-keep">RAM 32Gb로 X</span>
+            <span id="ram32ToggleLabel" class="ib-keep">RAM X</span>
           </button>
-          <button type="button" id="btnSetupToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="setup" title="견적에서 초기 세팅비 포함/제외를 전환합니다">
+          <button type="button" id="btnSetupToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="setup" title="초기 세팅비 금액을 넣어 모든 카드 견적서에 넣습니다">
             <span class="btn-icon">🛠️</span>
             <span id="setupToggleLabel" class="ib-keep">세팅비 X</span>
           </button>
@@ -376,7 +376,7 @@
         <p><span class="footer-label">이메일</span> <a href="mailto:jskimjskim@gmail.com">jskimjskim@gmail.com</a></p>
         <p><span class="footer-label">개발자</span> 애플아저씨</p>
       </div>
-      <p>데이터 출처: <a href="https://www.compuzone.co.kr/product/ai_store.htm" target="_blank" rel="noopener">컴퓨존 AI PC 전용관</a></p>
+      <p>데이터 출처: <a href="https://www.compuzone.co.kr/" target="_blank" rel="noopener">컴퓨존</a></p>
       <p class="footer-note">가격은 실시간 수집되며 프로모션에 따라 변동될 수 있습니다. {{ quote_disclaimer }}</p>
     </div>
   </footer>
@@ -443,7 +443,7 @@
         <div class="tr-modal-header-left">
           <h3 id="settingsTitle">⚙️ 설정</h3>
           <div class="settings-tabs" role="tablist">
-            <button type="button" class="btn btn-sm btn-outline settings-tab" data-tab="elements" role="tab" title="모든 견적서에 공통으로 들어가는 공급자 · 견적일 · 추가 품목 금액 · 입금 계좌를 정합니다">🧩 견적요소</button>
+            <button type="button" class="btn btn-sm btn-outline settings-tab" data-tab="elements" role="tab" title="모든 견적서에 공통으로 들어가는 공급자 · 견적일 · 입금 계좌를 정합니다">🧩 견적요소</button>
             <span class="settings-tab-sep" aria-hidden="true"></span>
             <!-- 거래처 → 견적서 → 작업내역서: 거래 흐름이 같은 탭끼리 한 묶음 -->
             <div class="settings-tab-group" role="group" aria-label="거래처 · 견적서 · 작업내역서">
@@ -500,35 +500,6 @@
                   </label>
                 </fieldset>
                 <fieldset class="modal-group extra-price-group">
-                  <legend>추가 품목 금액</legend>
-                  <div class="extra-price-grid">
-                    <div class="xp-item">
-                      <div class="xp-head">
-                        <a href="#" class="xp-label" data-xp-kind="monitor" title="컴퓨존 모니터 목록에서 모델을 고릅니다. 고르면 모델명 · 단가가 견적에 들어가고, 🧺 장바구니 담기 때 같이 담깁니다">모니터</a>
-                        <button type="button" class="btn btn-outline btn-sm xp-pick" data-xp-kind="monitor" data-ib-skip title="컴퓨존 모니터 목록에서 고르기">🔎 컴퓨존</button>
-                      </div>
-                      <input type="number" id="qiMonitorPrice" min="0" step="10000" placeholder="예: 180000" />
-                      <input type="hidden" id="qiMonitorName" />
-                      <input type="hidden" id="qiMonitorPno" />
-                      <div class="xp-picked" id="xpMonitorPicked"></div>
-                    </div>
-                    <div class="xp-item">
-                      <div class="xp-head">
-                        <a href="#" class="xp-label" data-xp-kind="keyboard" title="컴퓨존 키보드+마우스 세트 목록에서 모델을 고릅니다. 고르면 모델명 · 단가가 견적에 들어가고, 🧺 장바구니 담기 때 같이 담깁니다">키.마</a>
-                        <button type="button" class="btn btn-outline btn-sm xp-pick" data-xp-kind="keyboard" data-ib-skip title="컴퓨존 키보드+마우스 세트 목록에서 고르기">🔎 컴퓨존</button>
-                      </div>
-                      <input type="number" id="qiKeyboardPrice" min="0" step="10000" placeholder="예: 30000" />
-                      <input type="hidden" id="qiKeyboardName" />
-                      <input type="hidden" id="qiKeyboardPno" />
-                      <div class="xp-picked" id="xpKeyboardPicked"></div>
-                    </div>
-                    <label>초기세팅비
-                      <input type="number" id="qiSetupPrice" min="0" step="10000" placeholder="예: 0" />
-                    </label>
-                  </div>
-                  <small>포함으로 켠 항목에만 적용됩니다. 0원이면 별도청구로 표시됩니다. <b>모니터</b> · <b>키.마</b> 글자나 🔎 를 누르면 컴퓨존 목록에서 모델을 고를 수 있고, 고른 모델은 🧺 컴퓨존 장바구니에 본체와 같이 담깁니다.</small>
-                </fieldset>
-                <fieldset class="modal-group extra-price-group">
                   <legend>입금 계좌</legend>
                   <div class="extra-price-grid">
                     <label>은행명
@@ -567,7 +538,7 @@
             <p class="modal-status qi-status"></p>
             <div class="settings-info-foot">
               <button type="button" class="btn btn-outline btn-sm" id="quoteInfoReset" title="저장된 견적처 · 공급자 · 견적요소를 기본값으로 되돌립니다 (거래처 목록은 그대로)">🗑 초기화</button>
-              <button type="button" class="btn btn-primary btn-sm qi-save-btn" id="qiElemSave" title="공급자 · 견적일 · 추가 품목 금액 · 입금 계좌를 저장해 모든 견적서 · 작업내역서에 적용합니다">💾 저장 (견적서에 적용)</button>
+              <button type="button" class="btn btn-primary btn-sm qi-save-btn" id="qiElemSave" title="공급자 · 견적일 · 입금 계좌를 저장해 모든 견적서 · 작업내역서에 적용합니다">💾 저장 (견적서에 적용)</button>
             </div>
           </div>
         </section>
@@ -625,7 +596,7 @@
                   </label>
                 </div>
               </fieldset>
-              <p class="qa-hint">공급자 · 견적일 · 추가 품목 금액 · 입금 계좌는 <strong>🧩 견적요소</strong> 탭에서 정합니다.</p>
+              <p class="qa-hint">공급자 · 견적일 · 입금 계좌는 <strong>🧩 견적요소</strong> 탭에서 정합니다. 모니터 · 키.마 · RAM · 세팅비는 메인창 위쪽 버튼에서 고릅니다.</p>
               <p class="modal-status qi-status"></p>
               <div class="settings-info-foot">
                 <button type="button" class="btn btn-outline btn-sm" id="custBtnSaveOnly" title="현재 견적처 칸의 내용을 거래처 목록에만 저장합니다 (견적서에는 적용하지 않음)">📒 거래처 목록에만 저장</button>
@@ -1106,7 +1077,7 @@
   </div>
 
   <!-- 다나와 비슷한 PC 모달 -->
-  <!-- ⚙️ 설정 → 추가 품목 금액: 모니터 · 키보드마우스를 컴퓨존 분류 목록에서 고르기 (app.js openExtraPicker, 서버 app/compuzone_extras.py) -->
+  <!-- 메인창 상단 🖥️ 모니터 · ⌨️ 키.마 · 🧠 RAM: 컴퓨존 분류 목록에서 고르기 (app.js openExtraPicker, 서버 app/compuzone_extras.py · /api/quote-extras) -->
   <div id="czExtraModal" class="modal-overlay hidden" aria-hidden="true">
     <div class="modal modal-lg cx-modal" role="dialog" aria-labelledby="cxTitle">
       <div class="modal-header">
@@ -1122,11 +1093,32 @@
             <select id="cxOrder" title="정렬"></select>
           </div>
         </div>
+        <div id="cxCurrent" class="cx-current"></div>
         <p id="cxStatus" class="cx-status"></p>
         <table class="cx-table">
           <tbody id="cxList"></tbody>
         </table>
         <div id="cxPager" class="cx-pager"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 메인창 상단 🛠️ 세팅비: 넣은 금액이 모든 카드 견적서에 '초기 세팅비' 줄로 들어간다 (app.js openSetupFeeModal) -->
+  <div id="setupFeeModal" class="modal-overlay hidden" aria-hidden="true">
+    <div class="modal setup-fee-modal" role="dialog" aria-labelledby="setupFeeTitle">
+      <div class="modal-header">
+        <h3 id="setupFeeTitle">🛠️ 초기 세팅비</h3>
+        <button type="button" class="modal-close btn-modal-close" id="setupFeeClose" aria-label="닫기">✕ 닫기</button>
+      </div>
+      <div class="modal-body setup-fee-body">
+        <label for="setupFeeInput">금액 (원)</label>
+        <input type="number" id="setupFeeInput" min="0" step="10000" placeholder="예: 30000" />
+        <small>넣은 금액이 모든 카드 견적서에 '초기 세팅비' 줄로 들어갑니다. 0 · 빈칸이면 빠집니다.</small>
+        <p id="setupFeeStatus" class="setup-fee-status"></p>
+        <div class="setup-fee-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="setupFeeClear" data-ib-skip>✕ 빼기</button>
+          <button type="button" class="btn btn-primary btn-sm" id="setupFeeApply" data-ib-skip>✔ 적용</button>
+        </div>
       </div>
     </div>
   </div>

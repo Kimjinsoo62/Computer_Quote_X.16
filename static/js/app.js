@@ -22,10 +22,12 @@ let currentStore = "compuzone"; // "compuzone" | "apple"
 let quoteData = null;
 let activeTab = 0;
 let currentCat = "ai";
+// 메인창 상단 추가 품목: 고른 상품(세팅비는 입력 금액)이 있으면 O. 서버 app_settings.json quote_extras 에서 읽는다(applyQuoteExtras)
 let includeMonitor = false;
-let includeKeyboard = false; // 컴퓨존 기본: 무선키보드 제외
-let includeRam32 = false; // AI PC 기본: 컴퓨존과 동일(메모리 ×1), 켜면 32GB(×2)
-let includeSetup = false; // 기본: 초기 세팅비 제외 (모니터/키보드와 동일)
+let includeKeyboard = false;
+let includeRam32 = false; // 🧠 RAM: 카드(완제품 상품 번호)마다 고른 메모리가 하나라도 있으면 true. 서버는 저장된 카드별 선택을 늘 적용한다
+let includeSetup = false;
+let quoteExtras = {}; // {monitor:{name,pno,price}, keyboard, setup:{price}, ram:{카드 상품번호: {mode:"add"|"change", …}}}
 let showUnitPrices = true; // 기본: 품목별 단가·금액 표시
 const CONSUMER_MARGIN_PERCENT = 30;
 let quoteMarginPercent = CONSUMER_MARGIN_PERCENT; // 컴퓨존 기본: 총액의 30% 소비자견적
@@ -642,14 +644,17 @@ function compuzoneCartItems(i) {
     return { items, skipped };
   }
   if (!q.product_no) return { items: [], skipped: [] };
-  // 완제품 조립PC · 노트북: 상품 하나. 카드에 더한 모니터 · 키보드는 설정에서 컴퓨존 상품을 골랐으면(pno) 같이 담고,
-  // 세팅비 같은 나머지 추가 줄은 담지 않는다
-  const extras = (q.parts || []).filter((p) => ["모니터", "키보드마우스", "초기 세팅비", "추가"].some((k) => String(p.category || "").includes(k)));
+  // 완제품 조립PC · 노트북: 상품 하나. 메인창 상단에서 고른 모니터 · 키.마 · 빈 슬롯에 더한 RAM(번호 pno 있는 줄)은 같이 담고,
+  // 세팅비 같은 나머지 추가 줄은 담지 않는다. 🧠 RAM 사양 변경(풀뱅크)은 상품 페이지에서 그 메모리를 고른 뒤 담는다(options)
+  const extras = (q.parts || []).filter((p) => (p.pno && (p.amount || 0) > 0) || ["모니터", "키보드마우스", "초기 세팅비", "추가"].some((k) => String(p.category || "").includes(k)));
   const extrasAmt = extras.reduce((t, p) => t + (p.amount || 0), 0);
   const withPno = extras.filter((p) => p.pno && (p.amount || 0) > 0);
   return {
     items: [
-      { pno: q.product_no, qty: 1, category: q.tab_label || q.tier || "", name: q.model || "", price: Math.max(0, (q.total || 0) - extrasAmt) },
+      {
+        pno: q.product_no, qty: 1, category: q.tab_label || q.tier || "", name: q.model || "", price: Math.max(0, (q.total || 0) - extrasAmt),
+        ...(q.ram_pick?.mode === "change" ? { options: [{ slot: q.ram_pick.slot, this_prd_no: q.ram_pick.this_prd_no, name: q.ram_pick.name }] } : {}),
+      },
       ...withPno.map((p) => ({ pno: p.pno, qty: p.qty || 1, category: p.category, name: p.name, price: p.unit_price || 0 })),
     ],
     skipped: extras.filter((p) => !withPno.includes(p) && (p.amount || 0) > 0).map((p) => `${p.category} ${p.name}`),
@@ -1107,6 +1112,7 @@ function renderTabs(quotes) {
 }
 
 function renderDetail(quotes) {
+  syncRamButton(); // 🧠 RAM 은 선택한 카드 기준
   const q = quotes[activeTab];
   if (!q) return;
 
@@ -2013,6 +2019,56 @@ function syncExtraToggleUI({ included, labelSel, btnSel, name, text, title }) {
   }
 }
 
+/** 추가 품목 버튼 말풍선: 고른 모델 · 금액, 없으면 누르면 무엇을 하는지 */
+function extraPickTitle(kind, label) {
+  const it = quoteExtras[kind];
+  if (kind === "setup") {
+    return it ? `세팅비 O — ${fmt(it.price)}원을 모든 카드 견적서에 넣습니다 · 클릭: 금액 바꾸기 / 빼기`
+      : "세팅비 X — 클릭해 금액을 넣으면 모든 카드 견적서에 초기 세팅비 줄이 들어갑니다";
+  }
+  if (!it) return `${label} X — 클릭하면 컴퓨존 ${label} 목록에서 골라 모든 카드 견적서에 넣습니다(🧺 장바구니에도 같이 담김)`;
+  const qty = (it.qty || 1) > 1 ? ` × ${it.qty}` : "";
+  return `${label} O — ${it.name} · ${fmt(it.price)}원${qty} (상품 번호 ${it.pno}) · 클릭: 바꾸기 / 빼기`;
+}
+
+/** 🧠 RAM 을 고를 카드: 지금 선택한 카드(완제품 · 금액대별 조립PC, 메모리 슬롯 정보가 있는 것). 없으면 null */
+function ramCard() {
+  if (currentStore === "apple" || currentCat === "custom") return null;
+  if (currentCat === "price" && priceTargetType === "notebook") return null;
+  const q = (quoteData?.quotes || [])[activeTab];
+  return q && q.product_no && q.ram_info?.slot ? q : null;
+}
+
+function ramPickFor(q) {
+  return q ? (quoteExtras.ram || {})[String(q.product_no)] || null : null;
+}
+
+/** 🧠 RAM 버튼: 지금 선택한 카드의 RAM 선택 상태(O/X)와 말풍선. 카드를 바꿀 때마다(renderDetail) 다시 맞춘다 */
+function syncRamButton() {
+  const btn = $("#btnRam32Toggle");
+  if (!btn || currentStore === "apple") return;
+  const q = ramCard();
+  if (!q) {
+    syncExtraToggleUI({ included: false, labelSel: "#ram32ToggleLabel", btnSel: "#btnRam32Toggle", name: "RAM" });
+    const why = currentCat === "custom" ? "RAM (맞춤견적 제외)" : "RAM (해당 없음)";
+    setExtraNa(btn, true, "#ram32ToggleLabel", why);
+    btn.title = currentCat === "custom"
+      ? "맞춤자동견적은 위자드에서 정한 램 구성을 따르므로 RAM 을 따로 고르지 않습니다"
+      : "메모리 슬롯 정보가 있는 완제품 · 금액대별 조립PC 카드를 고르면 RAM 을 정할 수 있습니다";
+    return;
+  }
+  setExtraNa(btn, false);
+  const pick = ramPickFor(q);
+  const info = q.ram_info;
+  const slotTxt = info.mb_slots ? `메인보드 슬롯 ${info.used}/${info.mb_slots} 사용` : "슬롯 수 모름";
+  const card = `[${q.tab_label || q.tier || ""}] ${q.model || ""}`;
+  let title;
+  if (!pick) title = `RAM X — ${card} · ${info.mem_type || ""} ${slotTxt}. 클릭: ${info.free === 0 ? "풀뱅크 → 컴퓨존 사양 변경 메모리 고르기" : "이 사양에 맞는 메모리를 골라 빈 슬롯에 추가"}`;
+  else if (pick.mode === "change") title = `RAM O (사양 변경) — ${card} · ${pick.name} × ${pick.ea}. 클릭: 바꾸기 / 빼기`;
+  else title = `RAM O (추가) — ${card} · ${pick.name} × ${pick.qty} 추가. 클릭: 바꾸기 / 빼기`;
+  syncExtraToggleUI({ included: !!pick, labelSel: "#ram32ToggleLabel", btnSel: "#btnRam32Toggle", name: "RAM", title });
+}
+
 function updateExtraButtonsVisibility() {
   const apple = currentStore === "apple";
   const monitorBtn = $("#btnMonitorToggle");
@@ -2031,13 +2087,14 @@ function updateExtraButtonsVisibility() {
     hide(marginBtn);
   } else {
     // 컴퓨존: 옵션 줄 배치가 바뀌지 않게 다 보이고, 이 분류에 안 맞는 것만 흐리게(extraNa) 한다.
-    // 노트북 검색에는 모니터·키보드·세팅비·메모리 옵션이, 메모리 32GB 는 AI PC 외에는 적용되지 않는다.
+    // 노트북 검색에는 모니터·키보드·세팅비·메모리 옵션이 적용되지 않고, RAM 은 맞춤자동견적에도 적용되지 않는다
+    // (맞춤자동견적은 고른 램 구성을 따른다).
     const notebook = currentCat === "price" && priceTargetType === "notebook";
     [monitorBtn, keyboardBtn, setupBtn, $("#btnRam32Toggle"), unitPriceBtn, marginBtn].forEach(show);
     setExtraNa(monitorBtn, notebook);
     setExtraNa(keyboardBtn, notebook);
     setExtraNa(setupBtn, notebook);
-    setExtraNa($("#btnRam32Toggle"), currentCat !== "ai", "#ram32ToggleLabel", "RAM 32Gb로 (해당 없음)");
+    syncRamButton();
   }
   if (apple) [monitorBtn, keyboardBtn, setupBtn, $("#btnRam32Toggle")].forEach((b) => setExtraNa(b, false));
 }
@@ -2054,30 +2111,27 @@ function setExtraNa(btn, na, labelSel = "", naText = "") {
 }
 
 function updateExtrasUI() {
-  // 모니터 버튼 = 무선키보드 버튼과 동일한 로직·표시
+  // 모니터 · 키.마 · RAM: 컴퓨존에서 고른 상품이 있으면 O, 세팅비: 금액을 넣었으면 O
   syncExtraToggleUI({
     included: includeMonitor,
     labelSel: "#monitorToggleLabel",
     btnSel: "#btnMonitorToggle",
     name: "모니터",
+    title: extraPickTitle("monitor", "모니터"),
   });
   syncExtraToggleUI({
     included: includeKeyboard,
     labelSel: "#keyboardToggleLabel",
     btnSel: "#btnKeyboardToggle",
     name: "키.마",
-  });
-  syncExtraToggleUI({
-    included: includeRam32,
-    labelSel: "#ram32ToggleLabel",
-    btnSel: "#btnRam32Toggle",
-    name: "RAM 32Gb로",
+    title: extraPickTitle("keyboard", "키보드+마우스"),
   });
   syncExtraToggleUI({
     included: includeSetup,
     labelSel: "#setupToggleLabel",
     btnSel: "#btnSetupToggle",
     name: "세팅비",
+    title: extraPickTitle("setup", "세팅비"),
   });
   syncExtraToggleUI({
     included: showUnitPrices,
@@ -2094,16 +2148,48 @@ function updateExtrasUI() {
   if (typeof syncCzNav === "function") syncCzNav();
 }
 
-function toggleExtraAndReload(kind) {
-  if ($(`.extra-toggle[data-extra="${kind}"]`)?.classList.contains("extra-na")) return;
-  if (kind === "monitor") includeMonitor = !includeMonitor;
-  else if (kind === "keyboard") includeKeyboard = !includeKeyboard;
-  else if (kind === "ram32") includeRam32 = !includeRam32;
-  else if (kind === "setup") includeSetup = !includeSetup;
-  else return;
-
+/** 서버가 돌려준 추가 품목으로 O/X 상태를 맞춘다 */
+function applyQuoteExtras(extras) {
+  quoteExtras = extras || {};
+  includeMonitor = !!quoteExtras.monitor;
+  includeKeyboard = !!quoteExtras.keyboard;
+  includeRam32 = Object.keys(quoteExtras.ram || {}).length > 0;
+  includeSetup = !!quoteExtras.setup;
   updateExtrasUI();
+}
+
+async function loadQuoteExtras() {
+  try {
+    const r = await fetch("/api/quote-extras", { cache: "no-store" });
+    if (r.ok) applyQuoteExtras((await r.json()).extras);
+  } catch (_) { /* 못 읽으면 모두 X 로 시작 */ }
+}
+
+/** 추가 품목 하나를 고르거나(item) 뺀다(null). RAM 은 카드 상품 번호(productNo)마다. 저장한 뒤 지금 목록을 다시 불러온다 */
+async function saveQuoteExtra(kind, item, productNo = 0) {
+  const qs = productNo ? `?product_no=${encodeURIComponent(productNo)}` : "";
+  const res = await fetch(`/api/quote-extras/${kind}${qs}`, item
+    ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item) }
+    : { method: "DELETE" });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+  applyQuoteExtras(data.extras);
+  reloadQuotesForExtras(kind);
+}
+
+/** 상단 🖥️ · ⌨️ · 🧠 → 컴퓨존 목록 고르기 창, 🛠️ → 세팅비 금액 창 */
+function onExtraButton(kind) {
+  if ($(`.extra-toggle[data-extra="${kind}"]`)?.classList.contains("extra-na")) return;
+  if (kind === "setup") openSetupFeeModal();
+  else openExtraPicker(kind === "ram32" ? "ram" : kind);
+}
+
+function reloadQuotesForExtras(kind = "") {
   if (!hasLoadedOnce) return;
+  // 지금 목록에 적용되지 않는 품목이면 다시 불러오지 않는다(Apple 은 세팅비만, 맞춤자동견적 · 노트북은 RAM 제외)
+  const notebook = currentCat === "price" && priceTargetType === "notebook";
+  if (currentStore === "apple" && kind !== "setup") return;
+  if (kind === "ram" && (currentCat === "custom" || notebook)) return;
   if (currentCat === "price" && lastPriceQuery) {
     submitPriceSearch({ keepView: true });
   } else if (currentCat === "custom") {
@@ -2114,13 +2200,36 @@ function toggleExtraAndReload(kind) {
   }
 }
 
-$("#btnMonitorToggle")?.addEventListener("click", () => toggleExtraAndReload("monitor"));
-$("#btnKeyboardToggle")?.addEventListener("click", () => toggleExtraAndReload("keyboard"));
-$("#btnRam32Toggle")?.addEventListener("click", () => {
-  if (currentCat !== "ai") return;
-  toggleExtraAndReload("ram32");
+$("#btnMonitorToggle")?.addEventListener("click", () => onExtraButton("monitor"));
+$("#btnKeyboardToggle")?.addEventListener("click", () => onExtraButton("keyboard"));
+$("#btnRam32Toggle")?.addEventListener("click", () => onExtraButton("ram32"));
+$("#btnSetupToggle")?.addEventListener("click", () => onExtraButton("setup"));
+
+// 🛠️ 세팅비: 사용자가 넣은 금액이 모든 카드 견적서에 '초기 세팅비' 줄로 들어간다(0 · 빈칸 = 빼기)
+function openSetupFeeModal() {
+  const input = $("#setupFeeInput");
+  input.value = quoteExtras.setup?.price ? String(quoteExtras.setup.price) : "";
+  $("#setupFeeClear").disabled = !quoteExtras.setup;
+  $("#setupFeeStatus").textContent = "";
+  show($("#setupFeeModal"));
+  setTimeout(() => input.focus(), 30);
+}
+
+async function applySetupFee(remove = false) {
+  const price = remove ? 0 : Math.max(0, Math.round(Number(String($("#setupFeeInput").value).replace(/[^\d]/g, "")) || 0));
+  try {
+    await saveQuoteExtra("setup", price > 0 ? { price } : null);
+    hide($("#setupFeeModal"));
+  } catch (e) {
+    $("#setupFeeStatus").textContent = "⚠️ " + e.message;
+  }
+}
+$("#setupFeeApply")?.addEventListener("click", () => applySetupFee(false));
+$("#setupFeeClear")?.addEventListener("click", () => applySetupFee(true));
+$("#setupFeeClose")?.addEventListener("click", () => hide($("#setupFeeModal")));
+$("#setupFeeInput")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); applySetupFee(false); }
 });
-$("#btnSetupToggle")?.addEventListener("click", () => toggleExtraAndReload("setup"));
 
 // 단가 표시 여부는 화면 표기만 바꾸므로 견적을 다시 불러오지 않는다.
 $("#btnUnitPriceToggle")?.addEventListener("click", () => {
@@ -2195,14 +2304,6 @@ const qiFields = {
   supplier_address: "#qiSupplierAddress",
   supplier_phone: "#qiSupplierPhone",
   supplier_email: "#qiSupplierEmail",
-  monitor_price: "#qiMonitorPrice",
-  keyboard_price: "#qiKeyboardPrice",
-  setup_price: "#qiSetupPrice",
-  // 모니터 · 키보드마우스를 컴퓨존 목록에서 고른 모델(숨은 칸, openExtraPicker)
-  monitor_name: "#qiMonitorName",
-  monitor_pno: "#qiMonitorPno",
-  keyboard_name: "#qiKeyboardName",
-  keyboard_pno: "#qiKeyboardPno",
   bank_name: "#qiBankName",
   bank_account: "#qiBankAccount",
   bank_holder: "#qiBankHolder",
@@ -2309,7 +2410,6 @@ function qiFillForm(info) {
     const input = $(sel);
     if (input) input.value = info?.[key] ?? "";
   }
-  renderExtraPicks();
   updateBlinkWarnings();
 }
 
@@ -3885,6 +3985,7 @@ async function submitPriceSearch(opts = {}) {
         target_type: priceTargetType,
         monitor: includeMonitor ? 1 : 0,
         keyboard: includeKeyboard ? 1 : 0,
+        ram32: includeRam32 ? 1 : 0,
         setup: includeSetup ? 1 : 0,
       }),
     });
@@ -4559,7 +4660,7 @@ document.addEventListener("DOMContentLoaded", () => {
   updateExtrasUI();
   loadQuoteInfo();
   loadTrReportsList();
-  fetchQuotes("ai");
+  loadQuoteExtras().finally(() => fetchQuotes("ai"));
 });
 
 const logicSection = document.getElementById("logic");
@@ -5626,41 +5727,118 @@ $("#trBtnRefreshList")?.addEventListener("click", loadTrReportsList);
   });
 });
 
-// ---------- ⚙️ 설정 → 추가 품목 금액: 모니터 · 키보드마우스를 컴퓨존 분류 목록에서 고르기 ----------
-// 서버 GET /api/compuzone/extras/{kind} (app/compuzone_extras.py). 고르면 모델명 · 상품 번호 · 단가를 qi* 칸에 넣고 바로 💾 저장한다.
-// 저장된 상품 번호는 견적 품목 줄(pno)에 실려 🧺 컴퓨존 장바구니 담기 때 본체와 같이 담긴다.
-var XP_KINDS = { // var: qiFillForm 이 이 줄보다 먼저 불려도(초기화 순서) 오류 없이 건너뛰게
-  monitor: { title: "🖥️ 컴퓨존 모니터 고르기", price: "#qiMonitorPrice", name: "#qiMonitorName", pno: "#qiMonitorPno", picked: "#xpMonitorPicked", fallback: "LG PC 모니터 27U411A 68cm(27인치)" },
-  keyboard: { title: "⌨️ 컴퓨존 키보드+마우스 세트 고르기", price: "#qiKeyboardPrice", name: "#qiKeyboardName", pno: "#qiKeyboardPno", picked: "#xpKeyboardPicked", fallback: "무선키보드마우스" },
+// ---------- 메인창 상단 추가 품목: 🖥️ 모니터 · ⌨️ 키.마 · 🧠 RAM 을 컴퓨존 분류 목록에서 고르기 ----------
+// 서버 GET /api/compuzone/extras/{kind} (app/compuzone_extras.py). 고르면 이름 · 상품 번호 · 가격을 POST /api/quote-extras/{kind} 로
+// 저장(app_settings.json)하고 지금 목록을 다시 불러온다. 상품 번호는 견적 품목 줄(pno)에 실려 🧺 장바구니 담기 때 같이 담긴다.
+var XP_KINDS = {
+  monitor: { title: "🖥️ 컴퓨존 모니터 고르기", label: "모니터" },
+  keyboard: { title: "⌨️ 컴퓨존 키보드+마우스 세트 고르기", label: "키.마" },
+  ram: { title: "🧠 RAM 고르기", label: "RAM" }, // 지금 선택한 카드 기준(openExtraPicker 가 제목을 카드로 바꿈)
 };
-const xpState = { kind: "monitor", div: "", page: 1, q: "", order: "recommand", seq: 0 };
+const xpState = { kind: "monitor", div: "", page: 1, q: "", order: "recommand", seq: 0, card: null, mem: "", ramMode: "" };
 
-function renderExtraPicks() {
-  if (!XP_KINDS) return;
-  for (const k of Object.values(XP_KINDS)) {
-    const box = $(k.picked);
-    if (!box) continue;
-    const name = $(k.name)?.value.trim() || "";
-    const pno = $(k.pno)?.value.trim() || "";
-    if (name && pno) {
-      box.innerHTML = `<a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(pno)}" target="_blank" rel="noopener" title="컴퓨존 상품 페이지 (상품 번호 ${escapeHtml(pno)})">🔗 ${escapeHtml(name)}</a>
-        <button type="button" class="xp-clear" data-xp-clear="${k === XP_KINDS.monitor ? "monitor" : "keyboard"}" data-ib-skip title="고른 모델을 지우고 기본 품명(${escapeHtml(k.fallback)})으로 되돌립니다. 금액은 그대로입니다">✕</button>`;
-    } else {
-      box.innerHTML = `<span class="xp-none">기본 품명: ${escapeHtml(k.fallback)} · 장바구니에 담지 않음</span>`;
-    }
+/** 고르기 창 위쪽: 지금 고른 상품 · [✕ 빼기]. RAM 은 카드 메모리 · 슬롯 정보와 (추가일 때) 수량 */
+function renderExtraCurrent() {
+  const box = $("#cxCurrent");
+  if (!box) return;
+  const kind = xpState.kind;
+  const removeBtn = `<button type="button" class="btn btn-sm btn-danger-outline" id="cxRemove" data-ib-skip title="견적서에서 빼고 ${escapeHtml(XP_KINDS[kind].label)} X 로 돌립니다">✕ 빼기</button>`;
+  if (kind === "ram") {
+    const q = xpState.card;
+    const info = q?.ram_info || {};
+    const pick = ramPickFor(q);
+    const maxQty = info.free == null ? 4 : Math.max(1, Math.min(4, info.free));
+    const qtySel = xpState.ramMode === "add"
+      ? `<label class="cx-qty" title="빈 슬롯에 몇 개 더 꽂을지(빈 슬롯 수까지). 바꾸면 고른 메모리에 바로 적용됩니다">추가 수량
+          <select id="cxQty">${Array.from({ length: maxQty }, (_, i) => i + 1).map((n) => `<option value="${n}"${(pick?.mode === "add" ? pick.qty : 1) === n ? " selected" : ""}>${n}개</option>`).join("")}</select></label>`
+      : "";
+    const slots = info.mb_slots
+      ? `메인보드 슬롯 <b>${info.mb_slots}</b>개 중 <b>${info.used}</b>개 사용 → 빈 슬롯 <b>${info.free}</b>개`
+      : "메인보드 슬롯 수를 확인하지 못했습니다(추가로 진행)";
+    const cur = !pick ? `<span class="cx-cur-none">선택 없음</span>`
+      : pick.mode === "change"
+        ? `<span class="cx-cur-label">현재: 사양 변경</span> ${escapeHtml(pick.name)} × ${pick.ea} ${removeBtn}`
+        : `<span class="cx-cur-label">현재: 추가</span> <a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(pick.pno)}" target="_blank" rel="noopener">🔗 ${escapeHtml(pick.name)}</a> <b>${fmt(pick.price)}원</b> × ${pick.qty} ${removeBtn}`;
+    box.innerHTML = `<div class="cx-ram-info">
+        <span class="cx-cur-label">카드</span> ${escapeHtml(`[${q?.tab_label || ""}] ${q?.model || ""}`)}<br>
+        <span class="cx-cur-label">기본 메모리</span> ${escapeHtml(info.name || "")} × ${info.ea || 1} <span class="cx-mem-type">${escapeHtml(info.mem_type || "")}</span> · ${slots}
+      </div>
+      <div class="cx-ram-cur">${cur}${qtySel}</div>`;
+    return;
   }
+  const it = quoteExtras[kind];
+  box.innerHTML = it
+    ? `<span class="cx-cur-label">현재 선택</span>
+       <a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(it.pno)}" target="_blank" rel="noopener" title="컴퓨존 상품 페이지 (상품 번호 ${escapeHtml(String(it.pno))})">🔗 ${escapeHtml(it.name)}</a>
+       <b>${fmt(it.price)}원</b>${removeBtn}`
+    : `<span class="cx-cur-label">선택 없음</span><span class="cx-cur-none">[선택]을 누르면 모든 카드 견적서에 들어갑니다</span>`;
 }
 
 function openExtraPicker(kind) {
   if (!XP_KINDS[kind]) return;
-  Object.assign(xpState, { kind, div: "", page: 1, q: "", order: "recommand" });
-  $("#cxTitle").textContent = XP_KINDS[kind].title;
+  Object.assign(xpState, { kind, div: "", page: 1, q: "", order: "recommand", card: null, mem: "", ramMode: "" });
+  let title = XP_KINDS[kind].title;
+  if (kind === "ram") {
+    const q = ramCard();
+    if (!q) {
+      alert("RAM 을 정할 카드를 먼저 고르세요(완제품 · 금액대별 조립PC). 맞춤자동견적은 위자드의 램 구성을 따릅니다.");
+      return;
+    }
+    const info = q.ram_info;
+    xpState.card = q;
+    xpState.mem = info.mem_type || "";
+    // 빈 슬롯이 있으면(또는 슬롯 수를 모르면) 같은 규격 메모리를 더하고, 풀뱅크면 그 완제품의 컴퓨존 '사양 변경' 메모리로 바꾼다
+    xpState.ramMode = info.free === 0 ? "change" : "add";
+    title = xpState.ramMode === "change"
+      ? `🧠 RAM 사양 변경 (풀뱅크) — ${q.tab_label || ""} ${q.model || ""}`
+      : `🧠 RAM 추가 (${info.mem_type || "메모리"} 호환만) — ${q.tab_label || ""} ${q.model || ""}`;
+  }
+  $("#cxTitle").textContent = title;
   $("#cxSearch").value = "";
   $("#cxDivs").innerHTML = "";
   $("#cxList").innerHTML = "";
   $("#cxPager").innerHTML = "";
+  const changeMode = xpState.ramMode === "change";
+  $("#czExtraModal .cx-toolbar")?.classList.toggle("hidden", changeMode);
+  $("#cxPager")?.classList.toggle("hidden", changeMode);
+  renderExtraCurrent();
   show($("#czExtraModal"));
-  loadExtraList();
+  if (changeMode) renderRamChangeOptions();
+  else loadExtraList();
+}
+
+/** 풀뱅크 완제품: 컴퓨존 상품 페이지의 '사양 변경' 메모리 선택지(서버 _parse_ram_info 가 읽어 둠)를 보여 준다 */
+function renderRamChangeOptions() {
+  const q = xpState.card;
+  const info = q?.ram_info || {};
+  const opts = info.options || [];
+  const pick = ramPickFor(q);
+  const status = $("#cxStatus");
+  status.classList.remove("is-error");
+  status.textContent = opts.length
+    ? `메인보드 슬롯이 꽉 차 있어(풀뱅크) 더 꽂을 수 없습니다. 이 완제품의 컴퓨존 '사양 변경' 메모리 ${opts.length}가지 — [선택]하면 메모리 줄과 금액이 컴퓨존 차액대로 바뀌고, 🧺 장바구니에는 바뀐 사양으로 담깁니다`
+    : "이 완제품은 컴퓨존 상품 페이지에 메모리 사양 변경 선택지가 없습니다.";
+  if (!opts.length) status.classList.add("is-error");
+  const isCur = (o) => pick?.mode === "change" && Number(pick.pno) === o.pno && Number(pick.ea) === o.ea;
+  $("#cxList").innerHTML = opts.map((o, i) => `
+    <tr class="${isCur(o) ? "is-current" : ""}">
+      <td class="cx-img"></td>
+      <td class="cx-name"><a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${o.pno}" target="_blank" rel="noopener">${escapeHtml(o.name)}</a> <b>× ${o.ea}개</b><div class="cx-spec">${escapeHtml(o.summary || "")}</div></td>
+      <td class="cx-price">${o.diff >= 0 ? "+" : ""}${fmt(o.diff)}</td>
+      <td class="cx-act"><button type="button" class="btn btn-primary btn-sm cx-opt" data-i="${i}" data-ib-skip>${isCur(o) ? "✔ 선택됨" : "선택"}</button></td>
+    </tr>`).join("") || `<tr><td colspan="4" class="cx-empty">사양 변경 선택지가 없습니다.</td></tr>`;
+  $("#cxList").querySelectorAll(".cx-opt").forEach((b) => {
+    const o = opts[Number(b.dataset.i)];
+    b.addEventListener("click", async () => {
+      try {
+        await saveQuoteExtra("ram", { product_no: q.product_no, mode: "change", pno: o.pno, ea: o.ea, name: o.name, price: o.price });
+        hide($("#czExtraModal"));
+      } catch (e) {
+        status.textContent = "⚠️ 저장하지 못했습니다: " + e.message;
+        status.classList.add("is-error");
+      }
+    });
+  });
 }
 
 async function loadExtraList() {
@@ -5671,7 +5849,7 @@ async function loadExtraList() {
   status.classList.remove("is-error");
   let data;
   try {
-    const qs = new URLSearchParams({ div, page, q, order });
+    const qs = new URLSearchParams({ div, page, q, order, mem: kind === "ram" ? xpState.mem : "" });
     const res = await fetch(`/api/compuzone/extras/${kind}?${qs}`, { cache: "no-store" });
     data = await res.json();
     if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
@@ -5690,9 +5868,10 @@ async function loadExtraList() {
     sel.innerHTML = Object.entries(data.orders || {}).map(([v, t]) => `<option value="${escapeHtml(v)}">${escapeHtml(t)}</option>`).join("");
   }
   sel.value = xpState.order;
-  const k = XP_KINDS[kind];
-  const curPno = $(k.pno)?.value.trim() || "";
-  status.textContent = `${data.label} ${Number(data.total || 0).toLocaleString("ko-KR")}개 · ${data.page} / ${data.pages} 쪽${q ? ` · 검색 "${q}"` : ""} — [선택]을 누르면 모델명 · 단가가 견적에 들어갑니다(단가는 컴퓨존 판매가, 나중에 칸에서 고칠 수 있음)`;
+  const ramAdd = kind === "ram" ? ramPickFor(xpState.card) : null;
+  const curPno = String((kind === "ram" ? (ramAdd?.mode === "add" ? ramAdd.pno : "") : quoteExtras[kind]?.pno) || "");
+  const memNote = kind === "ram" && xpState.mem ? ` · ${xpState.mem} 데스크톱 메모리만(노트북용 · 서버용 · 다른 규격 제외)` : "";
+  status.textContent = `${data.label} ${Number(data.total || 0).toLocaleString("ko-KR")}개${memNote} · ${data.page} / ${data.pages} 쪽${q ? ` · 검색 "${q}"` : ""} — [선택]을 누르면 ${kind === "ram" ? "기존 메모리는 그대로 두고 빈 슬롯에 추가됩니다" : "모델명 · 컴퓨존 판매가가 견적에 들어갑니다"}`;
   $("#cxList").innerHTML = (data.items || []).map((it) => `
     <tr class="${String(it.pno) === curPno ? "is-current" : ""}">
       <td class="cx-img">${it.image ? `<img src="${escapeHtml(it.image)}" alt="" loading="lazy" />` : ""}</td>
@@ -5712,32 +5891,39 @@ async function loadExtraList() {
   $("#cxPager").innerHTML = [btn(1, "« 처음", false), btn(p - 1, "‹ 이전", false), ...nums.map((n) => btn(n, n, n === p)), btn(p + 1, "다음 ›", false)].join("");
 }
 
-function pickExtraItem(it) {
+async function pickExtraItem(it, qty) {
   if (!it) return;
-  const k = XP_KINDS[xpState.kind];
-  $(k.name).value = it.name;
-  $(k.pno).value = String(it.pno);
-  $(k.price).value = String(it.price);
-  renderExtraPicks();
-  hide($("#czExtraModal"));
-  $("#qiElemSave")?.click(); // 견적요소 💾 저장과 같은 저장(모든 칸을 보냄) → 견적 다시 불러오기
+  const status = $("#cxStatus");
+  try {
+    const item = { name: it.name, pno: it.pno, price: it.price, spec: it.spec || "" };
+    if (xpState.kind === "ram") {
+      Object.assign(item, { product_no: xpState.card.product_no, mode: "add", qty: qty || Number($("#cxQty")?.value) || 1 });
+    }
+    await saveQuoteExtra(xpState.kind, item);
+    hide($("#czExtraModal"));
+  } catch (e) {
+    status.textContent = "⚠️ 저장하지 못했습니다: " + e.message;
+    status.classList.add("is-error");
+  }
 }
 
-document.addEventListener("click", (e) => {
-  const open = e.target.closest("[data-xp-kind]");
-  if (open) {
-    e.preventDefault();
-    openExtraPicker(open.dataset.xpKind);
-    return;
+$("#czExtraModal")?.addEventListener("click", async (e) => {
+  if (!e.target.closest("#cxRemove")) return;
+  try {
+    await saveQuoteExtra(xpState.kind, null, xpState.kind === "ram" ? xpState.card?.product_no : 0);
+    hide($("#czExtraModal"));
+  } catch (err) {
+    $("#cxStatus").textContent = "⚠️ " + err.message;
   }
-  const clr = e.target.closest("[data-xp-clear]");
-  if (clr) {
-    const k = XP_KINDS[clr.dataset.xpClear];
-    $(k.name).value = "";
-    $(k.pno).value = "";
-    renderExtraPicks();
-    $("#qiElemSave")?.click();
-  }
+});
+// RAM 추가 수량을 바꾸면 이미 고른 메모리에 바로 적용한다(아직 안 골랐으면 [선택] 때 쓴다)
+$("#czExtraModal")?.addEventListener("change", (e) => {
+  if (e.target.id !== "cxQty") return;
+  const cur = ramPickFor(xpState.card);
+  if (!cur || cur.mode !== "add") return;
+  saveQuoteExtra("ram", { ...cur, product_no: xpState.card.product_no, qty: Number(e.target.value) || 1 })
+    .then(renderExtraCurrent)
+    .catch((err) => { $("#cxStatus").textContent = "⚠️ " + err.message; });
 });
 $("#cxClose")?.addEventListener("click", () => hide($("#czExtraModal")));
 $("#cxDivs")?.addEventListener("click", (e) => {

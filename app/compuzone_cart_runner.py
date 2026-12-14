@@ -352,18 +352,56 @@ class Runner:
             return True, "응답 확인 전"
         return False, (self.dialogs[-1][:120] if self.dialogs else "담기 요청이 나가지 않았습니다(버튼이 반응하지 않음)")
 
+    def select_options(self, options: list[dict[str, Any]]) -> tuple[bool, str]:
+        """완제품 '사양 변경'(🧠 RAM 풀뱅크): 상품 페이지 슬롯의 선택지를 사람처럼 고른다.
+        선택지 span.pdtl_sel_txt[def_prm_val=슬롯][this_prd_no=상품_개수] 를 누르면 컴퓨존 스크립트가
+        숨은 칸 change_product[슬롯] 을 채우고, 담기 버튼이 바뀐 사양으로 담는다. 고른 뒤 그 칸으로 확인한다."""
+        for o in options or []:
+            slot, tp = int(o["slot"]), str(o["this_prd_no"])
+            try:
+                opener = self.page.locator(f"#RecomOptSelectArea_{slot} a.pdtl_opt_select").first
+                if opener.count():
+                    opener.scroll_into_view_if_needed(timeout=5000)
+                    opener.click(timeout=5000)
+                    pause(0.3, 0.6)
+                target = self.page.locator(f'span.pdtl_sel_txt[def_prm_val="{slot}"][this_prd_no="{tp}"]').first
+                if not target.count():
+                    return False, f"사양 변경 선택지를 찾지 못했습니다({o.get('name') or tp})"
+                try:
+                    target.click(timeout=5000)
+                except Exception:
+                    target.evaluate("el => el.click()")  # 목록이 접혀 보이지 않으면 스크립트로 누른다
+                pause(0.4, 0.8)
+                changed = self.page.evaluate(
+                    "s => (document.querySelector(`input[name='change_product[${s}]']`) || {}).value || ''", slot)
+            except Exception as e:  # noqa: BLE001
+                return False, f"사양 변경을 고르지 못했습니다: {e}"
+            want = tp.split("_")[0]
+            if want != str(slot) and want not in str(changed):
+                return False, f"사양 변경이 적용되지 않았습니다({o.get('name') or tp})"
+        return True, ""
+
     def add_item(self, job: str, item: dict[str, Any]) -> tuple[bool, str]:
         pno, qty = int(item["pno"]), max(1, int(item.get("qty") or 1))
+        options = item.get("options") or []
         self.goto(PRODUCT_URL.format(pno=pno))
         if "product_detail" not in self.page.url:
             return False, "판매 중인 상품이 아닙니다(상품 페이지가 열리지 않음)"
         self.human_scroll()
+        if options:
+            ok, why = self.select_options(options)
+            if not ok:
+                return False, why
         # 수량: 컴퓨존 담기 버튼은 수량 1 을 고정으로 보내므로(+ 버튼이 담기 수량에 안 들어감), 같은 상품을 qty 번 담는다
         # (같은 상품을 다시 담으면 컴퓨존이 장바구니 수량을 1 씩 늘린다 — 확인함)
         for n in range(qty):
             if n:
                 if "product_detail" not in self.page.url:   # 장바구니로 넘어갔으면 상품 페이지로 돌아온다
                     self.goto(PRODUCT_URL.format(pno=pno))
+                    if options:
+                        ok, why = self.select_options(options)
+                        if not ok:
+                            return False, why
                 pause(0.2, 0.5)
             btn = self._cart_button()
             if btn is None:

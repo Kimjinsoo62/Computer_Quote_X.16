@@ -36,9 +36,16 @@ from app.custom_builder import build_custom_quotes, get_custom_builder_options
 from app import coupang_search
 from app.danawa_search import find_similar as danawa_find_similar
 from app.used_market import used_market_links
-from app.quote_info import load_quote_info, reset_quote_info, save_quote_info
+from app.quote_info import (
+    load_quote_extras,
+    load_quote_info,
+    reset_quote_info,
+    save_quote_extra,
+    save_quote_info,
+)
 from app.quote_engine import (
     QuotePart,
+    apply_ram_pick,
     apply_manwon_rounding,
     apply_quote_margin,
     fetch_apple_quotes,
@@ -200,7 +207,7 @@ def _extra_label(
     if not include_setup:
         parts.append("초기세팅비제외")
     if include_ram32:
-        parts.append("메모리32GB")
+        parts.append("RAM변경")
     return ("_" + "_".join(parts)) if parts else ""
 
 
@@ -399,13 +406,13 @@ def api_shutdown():
 
 @app.get("/api/today")
 def api_today(monitor: int = 0, keyboard: int = 0, ram32: int = 0, setup: int = 0):
+    # ram32=1: 메인창 🧠 RAM 에서 고른 메모리로 메모리 줄을 바꾼다(수집 결과 캐시와 따로, 받은 뒤에 적용)
     result = _shared_fetch(True, fetch_today_quotes,
         include_monitor=bool(monitor),
         include_keyboard=bool(keyboard),
-        include_ram32=bool(ram32),
         include_setup=bool(setup),
     )
-    return today_quotes_to_dict(result)
+    return today_quotes_to_dict(_ram_pick(result, ram32))
 
 
 @app.get("/api/today/{tier_key}")
@@ -417,12 +424,11 @@ def api_today_tier(
             tier_key=tier_key,
             include_monitor=bool(monitor),
             include_keyboard=bool(keyboard),
-            include_ram32=bool(ram32),
             include_setup=bool(setup),
         )
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
-    return today_quotes_to_dict(result)
+    return today_quotes_to_dict(_ram_pick(result, ram32))
 
 
 @app.get("/api/quote-info")
@@ -432,23 +438,58 @@ def api_quote_info_get():
 
 @app.post("/api/quote-info")
 def api_quote_info_save(info: dict = Body(...)):
-    saved = save_quote_info(info)
-    # 추가 품목 금액 · 모델(모니터 · 키보드)이 바뀌었을 수 있으니 Excel 용으로 재사용하던 수집 결과를 버린다
+    return save_quote_info(info)
+
+
+def _ram_pick(result, ram32=None):
+    """🧠 RAM 카드별 선택(완제품 상품 번호마다 저장)을 적용한다(완제품 · 금액대별 조립PC 전용).
+    선택이 카드마다 저장돼 있으므로 화면이 보내는 ram32 값과 상관없이 늘 적용한다(수집 결과 캐시 밖에서)."""
+    return apply_ram_pick(result)
+
+
+# 메인창 상단 추가 품목: 🖥️ 모니터 · ⌨️ 키.마(모든 카드) · 🧠 RAM(카드별) · 🛠️ 세팅비(입력 금액). app_settings.json 의 quote_extras
+@app.get("/api/quote-extras")
+def api_quote_extras_get():
+    return {"extras": load_quote_extras()}
+
+
+@app.post("/api/quote-extras/{kind}")
+def api_quote_extras_save(kind: str, item: dict = Body(...)):
+    try:
+        extras = save_quote_extra(kind, item, item.get("product_no"))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    # 추가 품목 모델 · 금액이 바뀌었으니 Excel 용으로 재사용하던 수집 결과를 버린다
     with _shared_lock:
         _shared_results.clear()
-    return saved
+    return {"extras": extras}
 
 
-# ⚙️ 설정 → 추가 품목 금액: 모니터 · 키보드마우스를 컴퓨존 분류 목록에서 고르기 (app/compuzone_extras.py)
+@app.delete("/api/quote-extras/{kind}")
+def api_quote_extras_delete(kind: str, product_no: int = 0):
+    try:
+        extras = save_quote_extra(kind, None, product_no or None)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    with _shared_lock:
+        _shared_results.clear()
+    return {"extras": extras}
+
+
+# 추가 품목 고르기 창: 모니터 · 키보드마우스 · 메모리를 컴퓨존 분류 목록에서 보여 준다 (app/compuzone_extras.py)
 @app.get("/api/compuzone/extras/{kind}")
-def api_compuzone_extras(kind: str, div: str = "", page: int = 1, q: str = "", order: str = "recommand"):
+def api_compuzone_extras(kind: str, div: str = "", page: int = 1, q: str = "", order: str = "recommand", mem: str = ""):
+    """mem(메모리만, 카드의 'DDR5' 등): 그 규격의 데스크톱 메모리만 보여 준다."""
     if kind not in compuzone_extras.EXTRA_KINDS:
         raise HTTPException(status_code=404, detail="알 수 없는 분류입니다.")
     try:
-        data = compuzone_extras.fetch_list(kind, div=div, page=page, keyword=q, order=order)
+        data = compuzone_extras.fetch_list(kind, div=div, page=page, keyword=q, order=order, mem=mem)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"컴퓨존 목록을 가져오지 못했습니다: {e}") from e
-    return {**data, "divs": compuzone_extras.fetch_divs(kind), "orders": compuzone_extras.ORDERS}
+    divs = compuzone_extras.fetch_divs(kind)
+    if kind == "ram" and mem:
+        divs = compuzone_extras.ram_divs_for_desktop(divs)
+    return {**data, "divs": divs, "orders": compuzone_extras.ORDERS}
 
 
 @app.delete("/api/quote-info")
@@ -497,7 +538,7 @@ def api_customers_delete(customer_id: str):
 
 
 @app.get("/api/category/{cat_key}")
-def api_category(cat_key: str, monitor: int = 0, keyboard: int = 0, setup: int = 0):
+def api_category(cat_key: str, monitor: int = 0, keyboard: int = 0, ram32: int = 0, setup: int = 0):
     # 구버전 UI가 /api/category/game-pc 로 호출해도 404 대신 위자드 유도
     if cat_key in ("game-pc", "game"):
         return {
@@ -540,7 +581,7 @@ def api_category(cat_key: str, monitor: int = 0, keyboard: int = 0, setup: int =
         include_keyboard=bool(keyboard),
         include_setup=bool(setup),
     )
-    return today_quotes_to_dict(result)
+    return today_quotes_to_dict(_ram_pick(result, ram32))
 
 
 @app.get("/api/game-pc/meta")
@@ -593,6 +634,7 @@ def api_price_search(payload: dict = Body(...)):
     monitor = bool(payload.get("monitor", 0))
     keyboard = bool(payload.get("keyboard", 0))
     setup = bool(payload.get("setup", 0))
+    ram32 = bool(payload.get("ram32", 0))
     try:
         if target_type == "notebook":
             result, meta = _shared_fetch(True, fetch_notebook_quotes_by_price,
@@ -609,6 +651,7 @@ def api_price_search(payload: dict = Body(...)):
                 include_setup=setup,
                 limit=PRICE_SEARCH_LIMIT,
             )
+            result = _ram_pick(result, ram32)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:
@@ -941,20 +984,19 @@ def download_excel(
     if margin_pct not in (CONSUMER_MARGIN_PERCENT, 25, 20, 15, 10, 0):
         margin_pct = CONSUMER_MARGIN_PERCENT
     if cat == "ai":
-        result = _shared_fetch(False, fetch_today_quotes,
+        result = _ram_pick(_shared_fetch(False, fetch_today_quotes,
             include_monitor=include_monitor,
             include_keyboard=include_keyboard,
-            include_ram32=include_ram32,
             include_setup=include_setup,
-        )
+        ), include_ram32)
         kr_label = "오늘의견적"
     elif cat in ASSEMBLED_CATEGORIES:
-        result = _shared_fetch(False, fetch_assembled_quotes,
+        result = _ram_pick(_shared_fetch(False, fetch_assembled_quotes,
             cat,
             include_monitor=include_monitor,
             include_keyboard=include_keyboard,
             include_setup=include_setup,
-        )
+        ), include_ram32)
         kr_label = f"{ASSEMBLED_CATEGORIES[cat]['label']}_견적"
     elif cat in ("game", "game-pc"):
         game_ids = [g for g in games.split("|") if g.strip()]
@@ -990,6 +1032,7 @@ def download_excel(
                     include_setup=include_setup,
                     limit=PRICE_SEARCH_LIMIT,
                 )
+                result = _ram_pick(result, include_ram32)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
         except RuntimeError as e:
@@ -1051,7 +1094,7 @@ def download_excel(
         kr_label += _extra_label(
             include_monitor,
             include_keyboard,
-            include_ram32,
+            0 <= index < len(result.quotes) and bool(result.quotes[index].ram_pick),
             include_setup=include_setup,
             is_apple=is_apple,
             apple_cat=apple_sub,
@@ -1212,14 +1255,17 @@ def _deliver_quote_excel(
         # 보관본은 서식 목록(썸네일) 시트 없이 저장하고, 맞춤자동견적 부품은 품목 이름마다 컴퓨존 상품 링크를 건다
         # (발주 뒤 컴퓨존 구매용. 고객에게 가는 다운로드 · 메일 파일 buf 에는 넣지 않는다).
         # 서식을 골랐고 링크할 부품도 없으면 buf 와 같으므로 그대로 쓴다.
+        # 메인창 상단에서 컴퓨존 상품으로 고른 모니터 · 키보드마우스 · RAM 줄도 번호가 있다. 완제품 카드는
+        # 번호 있는 줄이 그것뿐이라 모두 추가 품목(extra)으로 표시하고, 본체(부품) 번호가 없을 때만
+        # 완제품 상품 번호(cz_product_no)를 함께 남긴다. 맞춤자동견적은 모니터 · 키보드마우스만 추가 품목
+        parts_quote = cat in _PARTS_CATEGORIES
         cz_parts = [
-            {"category": p.category, "name": p.name, "qty": p.qty, "pno": p.pno}
+            {"category": p.category, "name": p.name, "qty": p.qty, "pno": p.pno,
+             **({"extra": True} if (p.category in EXTRA_CART_CATS or not parts_quote) else {})}
             for p in picked.parts
             if getattr(p, "pno", 0)
         ]
-        # 설정에서 컴퓨존 상품으로 고른 모니터 · 키보드마우스 줄도 번호가 있다. 완제품 카드는 그 줄만 있으므로
-        # 본체(부품) 번호가 없을 때만 완제품 상품 번호(cz_product_no)를 함께 남긴다
-        cz_body_parts = [p for p in cz_parts if p["category"] not in EXTRA_CART_CATS]
+        cz_body_parts = [p for p in cz_parts if not p.get("extra")]
         archive_bytes = buf.getvalue()
         if not selected_forms or cz_parts:
             archive_bytes = build_excel(
@@ -1246,6 +1292,12 @@ def _deliver_quote_excel(
                 "customer": (info.get("customer_name") or "").strip(),
                 "quote_date": result.quote_date,
                 "cz_parts": cz_parts or None,
+                # 🧠 RAM 사양 변경(풀뱅크 완제품): 장바구니에 담기 전 상품 페이지에서 고를 메모리 선택지
+                "cz_options": (
+                    [{"slot": picked.ram_pick["slot"], "this_prd_no": picked.ram_pick["this_prd_no"],
+                      "name": picked.ram_pick.get("name", "")}]
+                    if (picked.ram_pick or {}).get("mode") == "change" else None
+                ),
                 # 컴퓨존 완제품(상품 하나): 보관함 🧺 장바구니용. Apple 의 product_no 는 앱이 만든 가짜 번호라 넣지 않는다
                 "cz_product_no": (
                     picked.product_no
@@ -1414,7 +1466,7 @@ def api_quote_archive_open_dir(payload: dict = Body(default={})):
 
 _PNO_LINK_RE = re.compile(r"ProductNo=(\d+)")
 _PARTS_CATEGORIES = ("custom", "custom-quote", "game")  # 부품 여러 개로 된 견적(맞춤자동견적)
-EXTRA_CART_CATS = ("모니터", "키보드마우스")  # 설정에서 컴퓨존 상품으로 고를 수 있는 추가 품목(장바구니에 본체와 같이 담김)
+EXTRA_CART_CATS = ("모니터", "키보드마우스")  # 메인창에서 컴퓨존 상품으로 고르는 추가 품목(장바구니에 본체와 같이 담김). RAM 은 보관 때 extra 표시
 
 
 @app.get("/api/quotes/archive/{entry_id}/cart-items")
@@ -1429,10 +1481,11 @@ def api_quote_archive_cart_items(entry_id: str):
     if not entry:
         raise HTTPException(status_code=404, detail="보관 항목을 찾을 수 없습니다.")
     label = entry.get("model") or entry.get("tab_label") or ""
+    cz_raw = [p for p in (entry.get("cz_parts") or []) if p.get("pno")]
     cz_items = [{"pno": p["pno"], "qty": p.get("qty") or 1, "category": p.get("category", ""), "name": p.get("name", "")}
-                for p in (entry.get("cz_parts") or []) if p.get("pno")]
-    # 모니터 · 키보드마우스(설정에서 고른 컴퓨존 상품)는 본체와 함께 담는다
-    extra_items = [it for it in cz_items if it["category"] in EXTRA_CART_CATS]
+                for p in cz_raw]
+    # 모니터 · 키보드마우스 · 완제품에 고른 RAM(메인창에서 고른 컴퓨존 상품)은 본체와 함께 담는다
+    extra_items = [it for it, p in zip(cz_items, cz_raw) if it["category"] in EXTRA_CART_CATS or p.get("extra")]
     if len(cz_items) > len(extra_items):
         return {"items": cz_items, "label": label, "kind": "parts"}
     category = str(entry.get("category") or "")
@@ -1461,7 +1514,10 @@ def api_quote_archive_cart_items(entry_id: str):
                 pno = 0
     if not pno:
         raise HTTPException(status_code=400, detail="이 견적서에서 컴퓨존 상품 번호를 찾지 못했습니다.")
-    return {"items": [{"pno": pno, "qty": 1, "category": entry.get("tab_label") or "", "name": label}, *extra_items],
+    product = {"pno": pno, "qty": 1, "category": entry.get("tab_label") or "", "name": label}
+    if entry.get("cz_options"):
+        product["options"] = entry["cz_options"]  # 🧠 RAM 사양 변경: 상품 페이지에서 그 메모리를 고른 뒤 담는다
+    return {"items": [product, *extra_items],
             "label": label, "kind": "product"}
 
 
