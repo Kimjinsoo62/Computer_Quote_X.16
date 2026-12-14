@@ -27,6 +27,8 @@ log = logging.getLogger(__name__)
 
 QUOTE_EXTS = (".xlsx", ".xls", ".xlsm", ".pdf")
 MAX_FILES = 5000  # 실수로 드라이브 전체를 고른 경우를 막는다
+MAX_DIRS = 10000  # 견적서가 적어도 폴더가 아주 많으면(드라이브 전체 등) 훑기를 멈춘다
+MAX_SCAN_SEC = 25
 _SKIP_DIR_NAMES = {"$recycle.bin", "system volume information", "node_modules", ".git", ".venv", "__pycache__"}
 
 
@@ -124,8 +126,14 @@ def scan_folder(root: str | Path) -> list[Path]:
     archive_dir = quote_archive.ARCHIVE_DIR.resolve()
     found: list[Path] = []
     stack = [base]
+    dirs = 0
+    started = time.time()
     while stack:
         folder = stack.pop()
+        dirs += 1
+        if dirs > MAX_DIRS or time.time() - started > MAX_SCAN_SEC:
+            raise ValueError("폴더가 너무 많거나 큽니다(드라이브 전체를 고르지 않았는지 확인하세요). "
+                             "견적서가 들어 있는 최상위 폴더를 골라 주세요.")
         try:
             children = sorted(folder.iterdir(), key=lambda p: p.name)
         except OSError:

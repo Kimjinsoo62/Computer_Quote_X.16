@@ -14,6 +14,8 @@ from __future__ import annotations
 import html as htmlmod
 import json
 import re
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -1066,7 +1068,12 @@ def _parse_ram_info(html: str) -> dict[str, Any]:
     }
 
 
-_TOKEN_URL_CACHE: dict[str, str] = {}  # 사양 변경 공유 링크 (Excel 창이 같은 카드를 여러 번 요청하므로)
+# 사양 변경 공유 링크 (Excel 창이 같은 카드를 여러 번 요청하므로). 실패(None)도 잠깐 기억해, 컴퓨존 공유 링크가
+# 느리거나 안 될 때 목록 · 미리보기 요청마다 25초씩 다시 기다리지 않게 한다
+_TOKEN_URL_CACHE: dict[str, tuple[float, str | None]] = {}
+_TOKEN_URL_LOCK = threading.Lock()
+_TOKEN_OK_TTL_SEC = 6 * 3600
+_TOKEN_FAIL_TTL_SEC = 300
 
 
 def _token_url_from_bundle(pno: int, bundle: list, overrides: dict[str, dict[str, str]]) -> str | None:
@@ -1074,17 +1081,22 @@ def _token_url_from_bundle(pno: int, bundle: list, overrides: dict[str, dict[str
     if not bundle:
         return None
     key = json.dumps([pno, bundle, overrides], sort_keys=True)
-    if key in _TOKEN_URL_CACHE:
-        return _TOKEN_URL_CACHE[key]
+    with _TOKEN_URL_LOCK:
+        hit = _TOKEN_URL_CACHE.get(key)
+    if hit and time.time() - hit[0] < (_TOKEN_OK_TTL_SEC if hit[1] else _TOKEN_FAIL_TTL_SEC):
+        return hit[1]
     fake_html = "".join(
         f"DefListProductEa[{sid}]' value=\"{qty}\" id='ListPrice{sid}' prm_ori=\"{price}\" " for sid, qty, price in bundle
     )
-    token = _fetch_share_token(pno, fake_html, overrides)
+    try:
+        token = _fetch_share_token(pno, fake_html, overrides)
+    except Exception:
+        token = None
     url = SHARE_PRODUCT_URL.format(pno=pno, token=token) if token else None
-    if url:
+    with _TOKEN_URL_LOCK:
         if len(_TOKEN_URL_CACHE) > 200:
             _TOKEN_URL_CACHE.clear()
-        _TOKEN_URL_CACHE[key] = url
+        _TOKEN_URL_CACHE[key] = (time.time(), url)
     return url
 
 
@@ -1147,11 +1159,14 @@ def apply_ram_pick(result: TodayQuotesResult, picks: dict[str, dict] | None = No
             if item_delta != opt["diff"]:
                 gap = item_delta - opt["diff"]
                 disc = next((p for p in q.parts if p.category == DISCOUNT_CAT), None)
-                if disc:
+                if disc and disc.amount - gap <= 0:
                     disc.unit_price -= gap
                     disc.amount -= gap
-                else:
+                elif gap > 0:
                     q.parts.append(QuotePart(no=len(q.parts) + 1, category=DISCOUNT_CAT, name="컴퓨존 사양 변경 할인",
+                                             qty=1, unit_price=-gap, amount=-gap))
+                else:  # 더할 금액이면 '할인'(+) 줄 대신 메모리 차액 줄로
+                    q.parts.append(QuotePart(no=len(q.parts) + 1, category="메모리", name="메모리 사양 변경 차액",
                                              qty=1, unit_price=-gap, amount=-gap))
             q.parts_subtotal += opt["diff"]
             url = _token_url_from_bundle(q.product_no, info.get("bundle") or [],

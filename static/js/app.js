@@ -27,6 +27,7 @@ let includeMonitor = false;
 let includeKeyboard = false;
 let includeRam32 = false; // 🧠 RAM: 카드(완제품 상품 번호)마다 고른 메모리가 하나라도 있으면 true. 서버는 저장된 카드별 선택을 늘 적용한다
 let includeSetup = false;
+let quoteDataCat = ""; // quoteData 가 어느 견적 분류(currentCat)의 목록인지
 let quoteExtras = {}; // {monitor:{name,pno,price}, keyboard, setup:{price}, ram:{카드 상품번호: {mode:"add"|"change", …}}}
 let showUnitPrices = true; // 기본: 품목별 단가·금액 표시
 const CONSUMER_MARGIN_PERCENT = 30;
@@ -2160,6 +2161,7 @@ function extraPickTitle(kind, label) {
 function ramCard() {
   if (currentStore === "apple" || currentCat === "custom") return null;
   if (currentCat === "price" && priceTargetType === "notebook") return null;
+  if (quoteDataCat !== currentCat) return null; // 화면의 목록이 아직 예전 분류(다른 목록을 불러오는 중)
   const q = (quoteData?.quotes || [])[activeTab];
   return q && q.product_no && q.ram_info?.slot ? q : null;
 }
@@ -2183,7 +2185,18 @@ function syncRamButton() {
     return;
   }
   setExtraNa(btn, false);
-  const pick = ramPickFor(q);
+  const saved = ramPickFor(q);
+  // O/X 는 서버가 실제로 이 카드에 적용한 결과(q.ram_pick) 기준. 저장된 선택이 지금 카드에 안 맞으면(빈 슬롯이 없어짐 ·
+  // 사양 변경 선택지가 사라짐) 적용되지 않으므로 RAM ! 로 알린다
+  const pick = q.ram_pick?.mode ? q.ram_pick : null;
+  if (saved && !pick) {
+    syncExtraToggleUI({
+      included: false, labelSel: "#ram32ToggleLabel", btnSel: "#btnRam32Toggle", name: "RAM", text: "RAM !",
+      title: `RAM ! — ${q.model || ""}: 저장해 둔 RAM(${saved.name})이 지금 이 카드에 맞지 않아 견적에 들어가지 않았습니다`
+        + "(빈 슬롯이 없어졌거나 컴퓨존 사양 변경 선택지가 바뀜). 클릭해서 다시 고르거나 빼세요",
+    });
+    return;
+  }
   const info = q.ram_info;
   const slotTxt = info.mb_slots ? `메인보드 슬롯 ${info.used}/${info.mb_slots} 사용` : "슬롯 수 모름";
   const card = `[${q.tab_label || q.tier || ""}] ${q.model || ""}`;
@@ -2191,6 +2204,7 @@ function syncRamButton() {
   if (!pick) title = `RAM X — ${card} · ${info.mem_type || ""} ${slotTxt}. 클릭: ${info.free === 0 ? "풀뱅크 → 컴퓨존 사양 변경 메모리 고르기" : "이 사양에 맞는 메모리를 골라 빈 슬롯에 추가"}`;
   else if (pick.mode === "change") title = `RAM O (사양 변경) — ${card} · ${pick.name} × ${pick.ea}. 클릭: 바꾸기 / 빼기`;
   else title = `RAM O (추가) — ${card} · ${pick.name} × ${pick.qty} 추가. 클릭: 바꾸기 / 빼기`;
+  // (pick 은 서버 적용 결과라 수량은 빈 슬롯 수로 줄었을 수 있다)
   syncExtraToggleUI({ included: !!pick, labelSel: "#ram32ToggleLabel", btnSel: "#btnRam32Toggle", name: "RAM", title });
 }
 
@@ -2315,13 +2329,14 @@ function reloadQuotesForExtras(kind = "") {
   const notebook = currentCat === "price" && priceTargetType === "notebook";
   if (currentStore === "apple" && kind !== "setup") return;
   if (kind === "ram" && (currentCat === "custom" || notebook)) return;
+  const keepProduct = (quoteData?.quotes || [])[activeTab]?.product_no || 0; // 다시 불러와도 같은 카드 선택 유지
   if (currentCat === "price" && lastPriceQuery) {
-    submitPriceSearch({ keepView: true });
+    submitPriceSearch({ keepView: true, keepProduct });
   } else if (currentCat === "custom") {
     submitCustomQuote({ keepTab: true });
   } else {
     // Apple 세팅비 토글처럼 같은 목록을 다시 불러올 때 적용해 둔 CTO 구성을 유지한다.
-    fetchQuotes(currentCat, false, { ctoCarry: snapshotCto(quoteData?.quotes) });
+    fetchQuotes(currentCat, false, { ctoCarry: snapshotCto(quoteData?.quotes), keepProduct });
   }
 }
 
@@ -3786,8 +3801,12 @@ function isStaleQuoteRequest(seq) {
 function applyQuotePayload(data, opts = {}) {
   renderCatalogWarnings(data?.warnings);
   quoteData = data;
+  quoteDataCat = currentCat; // 🧠 RAM 은 화면에 그려진 목록의 카드만 대상으로(다른 목록을 불러오는 중이면 아님)
   hasLoadedOnce = true;
-  if (!opts.keepTab || activeTab >= (quoteData.quotes?.length || 0)) {
+  // 추가 품목을 바꿔 다시 불러올 때는 같은 카드(상품 번호)를 계속 선택한다(RAM 은 카드별이라 특히)
+  const keepIdx = opts.keepProduct ? (quoteData.quotes || []).findIndex((q) => q.product_no && q.product_no === opts.keepProduct) : -1;
+  if (keepIdx >= 0) activeTab = keepIdx;
+  else if (!opts.keepTab || activeTab >= (quoteData.quotes?.length || 0)) {
     activeTab = 0;
   }
   renderTabs(quoteData.quotes);
@@ -3854,7 +3873,7 @@ async function fetchQuotes(cat = "ai", forceRefresh = false, opts = {}) {
     }
 
     if (opts.ctoCarry) reapplyCto(quoteData.quotes, opts.ctoCarry);
-    applyQuotePayload(quoteData);
+    applyQuotePayload(quoteData, { keepProduct: opts.keepProduct });
   } catch (e) {
     if (isStaleQuoteRequest(seq)) return;
     hide(loading);
@@ -4120,7 +4139,7 @@ async function submitPriceSearch(opts = {}) {
       : data.detail;
     if (isStaleQuoteRequest(seq)) return;
     if (!res.ok) throw new Error(detail || `HTTP error ${res.status}`);
-    applyQuotePayload(data);
+    applyQuotePayload(data, { keepProduct: opts.keepProduct });
     const shown = data.quotes?.length || 0;
     const matched = Number(data.matched_count || shown);
     priceSetStatus(

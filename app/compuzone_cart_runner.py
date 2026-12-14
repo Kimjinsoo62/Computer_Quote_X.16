@@ -376,8 +376,10 @@ class Runner:
                     "s => (document.querySelector(`input[name='change_product[${s}]']`) || {}).value || ''", slot)
             except Exception as e:  # noqa: BLE001
                 return False, f"사양 변경을 고르지 못했습니다: {e}"
+            # 컴퓨존은 고른 선택지를 change_product[슬롯] = "상품번호|개수" 로 둔다(같은 메모리의 개수만 바꾼 선택지도 마찬가지)
             want = tp.split("_")[0]
-            if want != str(slot) and want not in str(changed):
+            got = str(changed).split("|")[0].split("_")[0].strip()
+            if got != want:
                 return False, f"사양 변경이 적용되지 않았습니다({o.get('name') or tp})"
         return True, ""
 
