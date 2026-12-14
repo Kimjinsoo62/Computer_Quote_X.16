@@ -623,6 +623,7 @@
             <div class="qa-toolbar-right">
               <button type="button" id="qaBtnUpload" class="btn btn-outline btn-sm" title="예전에 따로 만든 견적서를 목록에 📥 보관 파일로 넣습니다. Excel(.xlsx)은 그대로(.xls · .xlsm 은 .xlsx 로 바꿔서), PDF 는 그 견적서 모양(표 · 테두리 · 색 · 그림) 그대로 Excel 로 바꿔 넣습니다. 원본 PDF 도 함께 보관됩니다">📤 견적서 올리기</button>
               <input type="file" id="qaUploadFile" accept=".xlsx,.pdf,.xls,.xlsm" multiple hidden />
+              <button type="button" id="qaBtnImportFolder" class="btn btn-outline btn-sm" title="다른 PC 에서 쓰던 견적서 폴더(최상위 폴더/거래처명/년도/날짜/…)를 통째로 가져옵니다. 최상위 폴더만 고르면 아래 모든 폴더의 Excel · PDF 견적서를 📥 보관 파일로 넣고, 거래처는 폴더 이름 · 견적일은 년도 · 날짜 폴더에서 읽습니다. 이미 들어온 파일은 건너뜁니다">📂 폴더째 가져오기</button>
               <button type="button" id="qaBtnOpenDir" class="btn btn-outline btn-sm" title="보관 폴더(프로그램 폴더의 data\quote_archive)를 서버 PC 탐색기로 엽니다">📂 보관 폴더</button>
               <button type="button" id="qaBtnBackup" class="btn btn-outline btn-sm" title="보관 파일 전체를 백업 폴더(작업내역서와 같은 폴더)에 ZIP 한 파일로 저장합니다">💽 백업 (ZIP)</button>
               <button type="button" id="qaBtnRefresh" class="btn btn-outline btn-sm" title="작성본 · 보관 파일 목록을 다시 읽습니다">🔄 새로고침</button>
@@ -1118,6 +1119,35 @@
         <div class="setup-fee-actions">
           <button type="button" class="btn btn-outline btn-sm" id="setupFeeClear" data-ib-skip>✕ 빼기</button>
           <button type="button" class="btn btn-primary btn-sm" id="setupFeeApply" data-ib-skip>✔ 적용</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 📂 폴더째 가져오기: 최상위 폴더 → 아래 모든 견적서를 📥 보관 파일로 (app/quote_folder_import.py) -->
+  <div id="qfImportModal" class="modal-overlay hidden" aria-hidden="true">
+    <div class="modal qf-modal" role="dialog" aria-labelledby="qfTitle">
+      <div class="modal-header">
+        <h3 id="qfTitle">📂 견적서 폴더째 가져오기</h3>
+        <button type="button" class="modal-close btn-modal-close" id="qfClose" aria-label="닫기">✕ 닫기</button>
+      </div>
+      <div class="modal-body qf-body">
+        <p class="qf-hint">견적서가 <code>최상위 폴더 \ 거래처명 \ 년도 \ 날짜 \ 견적서</code> 처럼 들어 있는 <strong>최상위 폴더</strong>만 고르세요. 아래 모든 폴더의 Excel(.xlsx · .xls · .xlsm) · PDF 를 📥 보관 파일로 넣습니다. 거래처 = 최상위 바로 아래 폴더 이름, 견적일 = 년도 · 날짜 폴더(또는 파일 이름)의 날짜. 같은 파일은 한 번만 들어가므로 다시 가져와도 새 파일만 더해집니다.</p>
+        <div class="qf-pathrow">
+          <input type="text" id="qfPath" placeholder="예: D:\견적서  (직접 쓰거나 [📁 찾아보기])" spellcheck="false" />
+          <button type="button" class="btn btn-outline btn-sm" id="qfBrowse" data-ib-skip title="서버 PC 화면에 폴더 선택 창을 띄웁니다">📁 찾아보기</button>
+          <button type="button" class="btn btn-outline btn-sm" id="qfScan" data-ib-skip title="쓴 경로의 견적서를 세어 봅니다">🔍 확인</button>
+        </div>
+        <div id="qfPreview" class="qf-preview"></div>
+        <label class="qf-opt"><input type="checkbox" id="qfRegCust" checked /> 폴더 이름의 거래처를 📒 거래처 목록에도 등록(없는 상호만)</label>
+        <div class="qf-progress hidden" id="qfProgressWrap">
+          <div class="qf-bar"><div class="qf-bar-fill" id="qfBarFill"></div></div>
+          <div class="qf-progress-text" id="qfProgressText"></div>
+        </div>
+        <pre id="qfLog" class="qf-log hidden"></pre>
+        <div class="qf-actions">
+          <button type="button" class="btn btn-outline btn-sm hidden" id="qfCancel" data-ib-skip>⏹ 멈추기</button>
+          <button type="button" class="btn btn-primary btn-sm" id="qfStart" data-ib-skip disabled>⬇️ 가져오기 시작</button>
         </div>
       </div>
     </div>

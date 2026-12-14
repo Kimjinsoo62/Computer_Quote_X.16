@@ -2980,6 +2980,24 @@ html[data-theme="light"] .calc-panel { box-shadow: 0 12px 32px rgba(15, 23, 42, 
 .setup-fee-actions { display: flex; gap: 6px; justify-content: flex-end; }
 .setup-fee-status { margin: 0; color: var(--red); min-height: 1.2em; font-size: 0.9rem; }
 #setupFeeModal { z-index: 260; }
+/* 📂 폴더째 가져오기 */
+#qfImportModal { z-index: 260; }
+.qf-modal { max-width: 720px; width: 94%; }
+.qf-body { display: flex; flex-direction: column; gap: 8px; }
+.qf-hint { margin: 0; line-height: 1.5; color: var(--text-muted); }
+.qf-hint code { font-size: 0.9em; }
+.qf-pathrow { display: flex; gap: 6px; }
+.qf-pathrow input { flex: 1; min-width: 0; }
+.qf-preview { min-height: 1.4em; line-height: 1.5; }
+.qf-preview .qf-err { color: var(--danger, #e5484d); }
+.qf-preview .qf-sample { color: var(--text-muted); font-size: 0.9em; }
+.qf-opt { display: flex; align-items: center; gap: 6px; }
+.qf-bar { height: 10px; border-radius: 5px; background: var(--border); overflow: hidden; }
+.qf-bar-fill { height: 100%; width: 0; background: var(--primary); transition: width 0.3s; }
+.qf-progress-text { margin-top: 3px; font-size: 0.9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qf-log { max-height: 180px; overflow: auto; margin: 0; padding: 6px 8px; font-size: 0.85em; white-space: pre-wrap;
+  background: var(--bg-elev, rgba(0,0,0,0.25)); border: 1px solid var(--border); border-radius: 4px; }
+.qf-actions { display: flex; justify-content: flex-end; gap: 6px; }
 html[data-theme="light"] .cx-qty select,
 html[data-theme="light"] .setup-fee-body input { background: #fff; color-scheme: light; }
 #czExtraModal { z-index: 260; }

@@ -1829,78 +1829,14 @@ async def api_quote_upload(file: UploadFile = File(...)):
 
     from app import quote_import
 
+    from app.quote_folder_import import ingest_quote_file
+
     name = file.filename or ""
-    low = name.lower()
     content = await file.read(quote_import.MAX_UPLOAD_BYTES + 1)
-    if len(content) > quote_import.MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=400, detail="파일이 너무 큽니다(20MB 이하).")
-    title = quote_import.title_from_filename(name)
     try:
-        converted_from = ""
-        if low.endswith((".xls", ".xlsm")):
-            # 예전 형식(.xls) · 매크로 통합 문서(.xlsm)는 미리보기용 상주 Excel 로 .xlsx 로 바꿔 아래 .xlsx 와 똑같이 넣는다
-            from app import pdf_export
-
-            if not content:
-                raise quote_import.ImportError_("빈 파일입니다.")
-            if not pdf_export.excel_available():
-                raise quote_import.ImportError_("이 PC 에 Microsoft Excel 이 없어 예전 형식(.xls) · 매크로 파일(.xlsm)을 바꿀 수 "
-                                                "없습니다. 다른 PC 의 Excel 에서 [다른 이름으로 저장 → Excel 통합 문서(.xlsx)]로 "
-                                                "바꿔 올려 주세요.")
-            try:
-                content = await run_in_threadpool(pdf_export.excel_to_xlsx, content, Path(low).suffix)
-            except RuntimeError as e:
-                import html as _html
-
-                why = _html.unescape(str(e))
-                if "암호" in why or "password" in why.lower():
-                    raise quote_import.ImportError_("암호가 걸린 Excel 파일입니다. Excel 에서 열어 암호를 푼 뒤 저장해서 올려 "
-                                                    "주세요.") from e
-                raise quote_import.ImportError_(f"Excel 로 .xlsx 변환을 하지 못했습니다(손상된 파일일 수 있습니다). {why}") from e
-            converted_from = name
-            name = (Path(name).stem or "견적서") + ".xlsx"
-            low = name.lower()
-        if low.endswith(".xlsx"):
-            quote_import.check_xlsx(content)
-            summary = await run_in_threadpool(quote_import.summarize_xlsx, content)
-            entry = quote_archive.add_entry(content, filename=name, meta={
-                "kind": "upload",
-                "model": title,
-                "customer": summary["customer"],
-                "total": summary["total"],
-                "quote_date": summary["quote_date"],
-                "forms": [],
-                **({"source_file": converted_from[:200]} if converted_from else {}),
-            })
-            return {"kind": "archive", "entry": entry, "converted_from": converted_from}
-        if low.endswith(".pdf"):
-            # PDF → 그 모양 그대로의 Excel(app/pdf_to_excel.py) → 📥 보관 파일. 원본 PDF 는 옆에 같은 이름으로 둔다.
-            # PDFium 잠금을 기다릴 수 있어 이벤트 루프 밖에서 한다(다른 요청이 멈추지 않게)
-            from app import pdf_to_excel
-
-            try:
-                xlsx, pages = await run_in_threadpool(pdf_to_excel.pdf_to_xlsx, content)
-            except pdf_to_excel.ConvertError as e:
-                raise quote_import.ImportError_(str(e)) from e
-            summary = {"customer": "", "total": 0, "quote_date": ""}
-            try:  # 목록에 보일 거래처 · 합계 · 견적일만 best-effort 로 읽는다(못 읽어도 변환은 그대로)
-                parsed = quote_import.parse_rows(pdf_to_excel.rows_for_meta(pages))
-                summary = {"customer": parsed["customer_info"]["name"],
-                           "total": parsed["grand_total"] or 0, "quote_date": parsed["quote_date"]}
-            except Exception:
-                pass
-            entry = quote_archive.add_entry(xlsx, filename=Path(name).stem or "견적서", meta={
-                "kind": "upload",
-                "source_file": name[:200],
-                "model": title,
-                "forms": [],
-                "pages": len(pages),
-                **summary,
-            })
-            entry = quote_archive.attach_source_pdf(entry["id"], content) or entry
-            return {"kind": "archive", "entry": entry, "pages": len(pages),
-                    "pictures": sum(len(p.pics) for p in pages)}
-        raise quote_import.ImportError_("Excel(.xlsx · .xls · .xlsm) 또는 PDF 파일만 올릴 수 있습니다.")
+        # .xls/.xlsm 변환(Excel) · PDF 변환(PDFium 잠금)이 오래 걸릴 수 있어 이벤트 루프 밖에서 한다(다른 요청이 멈추지 않게).
+        # 파일 하나 넣는 방법은 📂 폴더째 가져오기와 같은 함수다(app/quote_folder_import.py)
+        return await run_in_threadpool(ingest_quote_file, content, name)
     except quote_import.ImportError_ as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except HTTPException:
@@ -1908,6 +1844,60 @@ async def api_quote_upload(file: UploadFile = File(...)):
     except Exception as e:  # 예상 못 한 오류도 화면에 이유가 보이게(전에는 "올리기 실패 (500)"만 보였다)
         logging.getLogger(__name__).exception("견적서 올리기 실패: %s", name)
         raise HTTPException(status_code=500, detail=f"올리기 중 오류가 났습니다({type(e).__name__}: {e})") from e
+
+
+@app.post("/api/quotes/import-folder/pick")
+def api_quote_import_folder_pick(payload: dict = Body(default={})):
+    """📂 폴더째 가져오기 ①: 최상위 폴더를 고르고(직접 쓴 경로 또는 서버 PC 의 폴더 선택 창) 들어 있는 견적서를 미리 센다."""
+    from app import quote_folder_import
+
+    typed = str(payload.get("dir") or "").strip().strip('"')
+    folder = typed or choose_backup_dir_dialog(
+        "", description="견적서가 거래처별 · 년도별 · 날짜별로 들어 있는 최상위 폴더를 고르세요", allow_new=False)
+    if not folder:
+        return {"ok": False, "message": "폴더를 고르지 않았습니다."}
+    try:
+        return {"ok": True, **quote_folder_import.preview(folder)}
+    except (OSError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.post("/api/quotes/import-folder")
+def api_quote_import_folder_start(payload: dict = Body(...)):
+    """📂 폴더째 가져오기 ②: 고른 폴더 아래 모든 견적서를 📥 보관 파일로 넣는 작업을 시작한다. 진행은 GET …/{job_id}."""
+    from app import quote_folder_import
+
+    folder = str(payload.get("dir") or "").strip()
+    if not folder:
+        raise HTTPException(status_code=400, detail="폴더를 먼저 고르세요.")
+    try:
+        job_id = quote_folder_import.start(folder, register_customers=bool(payload.get("register_customers", True)))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    return {"ok": True, "job_id": job_id}
+
+
+@app.get("/api/quotes/import-folder/{job_id}")
+def api_quote_import_folder_status(job_id: str):
+    from app import quote_folder_import
+
+    try:
+        return quote_folder_import.status(job_id)
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail="가져오기 작업을 찾을 수 없습니다.") from e
+
+
+@app.post("/api/quotes/import-folder/{job_id}/cancel")
+def api_quote_import_folder_cancel(job_id: str):
+    from app import quote_folder_import
+
+    try:
+        quote_folder_import.cancel(job_id)
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail="가져오기 작업을 찾을 수 없습니다.") from e
+    return {"ok": True}
 
 
 @app.get("/api/quotes/archive/{entry_id}/source-pdf")

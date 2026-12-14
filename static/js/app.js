@@ -1656,7 +1656,7 @@ function hubAllRows() {
     form: qaFormsLabel(e),
     total: e.total || 0,
     entry: e,
-    search: [e.customer, e.model, e.filename, e.note, e.tab_label, e.source_file],
+    search: [e.customer, e.model, e.filename, e.note, e.tab_label, e.source_file, e.source_path],
   }));
   return [...manual, ...archive].sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
@@ -1687,7 +1687,8 @@ function hubRowHtml(r) {
   const e = r.entry;
   const src = hubOriginOf(e);
   const tip = [
-    e.saved_at && `저장: ${e.saved_at}`,
+    e.saved_at && `${e.imported_at ? "견적일" : "저장"}: ${e.saved_at}`,
+    e.source_path && `📂 가져온 경로: ${e.source_path}${e.imported_at ? ` (${e.imported_at} 가져옴)` : ""}`,
     `서식: ${qaFormsLabel(e)}`,
     e.filename && `파일: ${e.filename} (${qaFmtSize(e.size)})`,
     e.note && `메모: ${e.note}`,
@@ -2005,6 +2006,120 @@ $("#qaUploadFile")?.addEventListener("change", async (e) => {
   if (done.length) lines.push(`✔ ${done.length}개 올림 — 🗂️ 견적서 목록의 📥 보관 파일에서 📊 열기로 엽니다`, ...done);
   if (failed.length) lines.push("", `✕ ${failed.length}개 실패`, ...failed);
   alert(lines.join("\n"));
+});
+
+// 📂 폴더째 가져오기: 최상위 폴더를 고르면 아래 모든 견적서를 📥 보관 파일로 (서버 app/quote_folder_import.py)
+const qf = { path: "", job: "", timer: 0 };
+function qfSetPreview(html) {
+  $("#qfPreview").innerHTML = html;
+}
+function qfReset() {
+  qf.path = "";
+  $("#qfStart").disabled = true;
+  hide($("#qfProgressWrap"));
+  hide($("#qfLog"));
+  $("#qfLog").textContent = "";
+  hide($("#qfCancel"));
+  qfSetPreview("");
+}
+async function qfPick(typed) {
+  qfReset();
+  qfSetPreview(typed ? "🔍 폴더를 확인하는 중…" : "📁 서버 PC 화면에 뜬 폴더 선택 창에서 최상위 폴더를 고르세요…");
+  try {
+    const res = await fetch("/api/quotes/import-folder/pick", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dir: typed || "" }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `확인 실패 (${res.status})`);
+    if (!data.ok) {
+      qfSetPreview(escapeHtml(data.message || "폴더를 고르지 않았습니다."));
+      return;
+    }
+    qf.path = data.path;
+    $("#qfPath").value = data.path;
+    const exts = Object.entries(data.by_ext || {}).map(([k, v]) => `${k} ${v}`).join(" · ");
+    if (!data.count) {
+      qfSetPreview(`<span class="qf-err">이 폴더 아래에 Excel · PDF 견적서가 없습니다.</span>`);
+      return;
+    }
+    qfSetPreview(`견적서 <b>${fmt(data.count)}</b>개 (${escapeHtml(exts)}) · 거래처 폴더 <b>${fmt(data.customers)}</b>개
+      ${data.customer_sample?.length ? `<div class="qf-sample">거래처: ${escapeHtml(data.customer_sample.join(", "))}${data.customers > data.customer_sample.length ? " …" : ""}</div>` : ""}
+      <div class="qf-sample">예: ${escapeHtml((data.sample || []).slice(0, 3).join("  |  "))}</div>`);
+    $("#qfStart").disabled = false;
+  } catch (e) {
+    qfSetPreview(`<span class="qf-err">⚠️ ${escapeHtml(e.message)}</span>`);
+  }
+}
+function qfRender(st) {
+  const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
+  $("#qfBarFill").style.width = `${pct}%`;
+  const phase = st.state === "scanning" ? "폴더 훑는 중…" : `${fmt(st.done)} / ${fmt(st.total)} (${pct}%)`;
+  $("#qfProgressText").textContent = `${phase} · 넣음 ${fmt(st.added)} · 이미 있음 ${fmt(st.skipped)} · 실패 ${fmt(st.failed_count || 0)}`
+    + (st.current ? ` — ${st.current}` : "");
+  if (st.failed?.length) {
+    show($("#qfLog"));
+    $("#qfLog").textContent = st.failed.map((f) => `✕ ${f.file}\n   ${f.error}`).join("\n");
+  }
+}
+async function qfPoll() {
+  try {
+    const res = await fetch(`/api/quotes/import-folder/${qf.job}`);
+    const st = await res.json();
+    if (!res.ok) throw new Error(st.detail || res.status);
+    qfRender(st);
+    if (["done", "cancelled", "error"].includes(st.state)) {
+      clearInterval(qf.timer);
+      qf.timer = 0;
+      qf.job = "";
+      hide($("#qfCancel"));
+      $("#qfStart").disabled = false;
+      $("#qfBrowse").disabled = $("#qfScan").disabled = false;
+      await refreshQuoteHub();
+      const head = st.state === "done" ? "✔ 가져오기를 마쳤습니다." : st.state === "cancelled" ? "⏹ 멈췄습니다." : `⚠️ 중단됨: ${st.error || ""}`;
+      $("#qfProgressText").textContent = `${head} 넣음 ${fmt(st.added)} · 이미 있음 ${fmt(st.skipped)} · 실패 ${fmt(st.failed_count || 0)}`
+        + (st.customers_added ? ` · 거래처 ${fmt(st.customers_added)}곳 등록` : "") + ` · ${st.elapsed}초`;
+    }
+  } catch (e) {
+    $("#qfProgressText").textContent = `⚠️ 진행 상황을 읽지 못했습니다: ${e.message}`;
+  }
+}
+$("#qaBtnImportFolder")?.addEventListener("click", () => {
+  if (!qf.job) qfReset();
+  show($("#qfImportModal"));
+});
+$("#qfClose")?.addEventListener("click", () => hide($("#qfImportModal"))); // 닫아도 작업은 서버에서 계속된다
+$("#qfBrowse")?.addEventListener("click", () => qfPick(""));
+$("#qfScan")?.addEventListener("click", () => {
+  const typed = $("#qfPath").value.trim();
+  if (typed) qfPick(typed);
+});
+$("#qfPath")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("#qfScan").click();
+});
+$("#qfStart")?.addEventListener("click", async () => {
+  if (!qf.path || qf.job) return;
+  try {
+    const res = await fetch("/api/quotes/import-folder", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dir: qf.path, register_customers: $("#qfRegCust").checked }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `시작 실패 (${res.status})`);
+    qf.job = data.job_id;
+    $("#qfStart").disabled = true;
+    $("#qfBrowse").disabled = $("#qfScan").disabled = true;
+    show($("#qfProgressWrap"));
+    show($("#qfCancel"));
+    hide($("#qfLog"));
+    $("#qfLog").textContent = "";
+    qf.timer = setInterval(qfPoll, 700);
+    qfPoll();
+  } catch (e) {
+    qfSetPreview(`<span class="qf-err">⚠️ ${escapeHtml(e.message)}</span>`);
+  }
+});
+$("#qfCancel")?.addEventListener("click", () => {
+  if (qf.job) fetch(`/api/quotes/import-folder/${qf.job}/cancel`, { method: "POST" });
 });
 
 // 시작 시 견적서 탭의 건수 배지 (작성본은 아래 새 견적 만들기 코드 끝에서 읽는다)
