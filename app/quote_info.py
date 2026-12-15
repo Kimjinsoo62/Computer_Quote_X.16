@@ -63,6 +63,7 @@ EXTRA_PICK_KINDS = ("monitor", "keyboard")  # 모든 카드에 넣는 컴퓨존 
 EXTRA_KIND_CATEGORY = {"monitor": "모니터", "keyboard": "키보드마우스", "ram": "메모리", "setup": "초기 세팅비"}
 RAM_MAX_QTY = 4
 RAM_MAX_CARDS = 200  # 카드별 RAM 선택을 이만큼만 기억한다(오래된 것부터 버림)
+EXTRA_MARGIN_MAX = 200  # 모니터 · 키.마 별도 마진율(%) 상한. 전체 마진(C·25·20…) 버튼과 상관없이 이 값만 쓴다
 
 
 def _to_int(value) -> int:
@@ -128,7 +129,8 @@ def load_quote_extras() -> dict:
             continue
         pno, price, name = _to_int(it.get("pno")), _to_int(it.get("price")), str(it.get("name") or "").strip()
         if pno and price and name:
-            out[kind] = {"name": name, "pno": pno, "price": price, "spec": str(it.get("spec") or "")[:200]}
+            out[kind] = {"name": name, "pno": pno, "price": price, "spec": str(it.get("spec") or "")[:200],
+                         "margin": min(EXTRA_MARGIN_MAX, _to_int(it.get("margin")))}
     setup = raw.get("setup")
     if isinstance(setup, dict) and _to_int(setup.get("price")) > 0:
         out["setup"] = {"price": _to_int(setup.get("price"))}
@@ -176,7 +178,8 @@ def save_quote_extra(kind: str, item: dict | None, product_no: int | str | None 
         pno, price, name = _to_int(item.get("pno")), _to_int(item.get("price")), str(item.get("name") or "").strip()
         if not (pno and price and name):
             raise ValueError("상품 번호 · 이름 · 가격이 있어야 합니다.")
-        extras[kind] = {"name": name[:200], "pno": pno, "price": price, "spec": str(item.get("spec") or "")[:200]}
+        extras[kind] = {"name": name[:200], "pno": pno, "price": price, "spec": str(item.get("spec") or "")[:200],
+                        "margin": min(EXTRA_MARGIN_MAX, _to_int(item.get("margin")))}
     set_setting(EXTRAS_SETTING_KEY, extras)  # 비어도 {} 로 남긴다(키가 없으면 16.01 설정을 다시 옮겨 오므로)
     return extras
 
@@ -189,6 +192,12 @@ def extra_item_prices() -> dict[str, int]:
         "키보드마우스": extras.get("keyboard", {}).get("price", 0),
         "초기 세팅비": extras.get("setup", {}).get("price", 0),
     }
+
+
+def extra_item_margins() -> dict[str, int]:
+    """고른 모니터 · 키보드마우스의 별도 마진율(%) {구분: 마진}. 고르지 않은 품목은 빠진다."""
+    extras = load_quote_extras()
+    return {EXTRA_KIND_CATEGORY[k]: extras[k].get("margin", 0) for k in EXTRA_PICK_KINDS if k in extras}
 
 
 def extra_item_products() -> dict[str, dict]:

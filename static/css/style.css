@@ -2980,6 +2980,13 @@ html[data-theme="light"] .calc-panel { box-shadow: 0 12px 32px rgba(15, 23, 42, 
 .setup-fee-actions { display: flex; gap: 6px; justify-content: flex-end; }
 .setup-fee-status { margin: 0; color: var(--red); min-height: 1.2em; font-size: 0.9rem; }
 #setupFeeModal { z-index: 260; }
+#extraMarginModal { z-index: 270; }
+.extra-margin-item { line-height: 1.5; word-break: keep-all; }
+.extra-margin-item b { color: var(--accent); }
+.extra-margin-presets { display: flex; gap: 4px; flex-wrap: wrap; }
+.extra-margin-presets .btn { flex: 1; min-width: 0; }
+.extra-margin-preview { font-weight: 700; text-align: right; }
+.cx-margin-tag { color: var(--muted); }
 /* 📂 폴더째 가져오기 */
 #qfImportModal { z-index: 260; }
 .qf-modal { max-width: 720px; width: 94%; }
