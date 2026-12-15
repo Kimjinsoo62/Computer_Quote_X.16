@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime
 from typing import Any
 
-from app.quote_info import extra_item_prices, extra_item_products
+from app.quote_info import extra_item_margins, extra_item_prices, extra_item_products
 from app.config import (
     AI_STORE_TITLE,
     AI_STORE_URL,
@@ -194,25 +194,58 @@ def reconcile_parts_to_total(parts: list[QuotePart], total: int) -> list[QuotePa
     return parts
 
 
-def apply_quote_margin(result: TodayQuotesResult, margin_percent: int) -> TodayQuotesResult:
-    """마진을 합계와 품목 단가에 함께 적용한 사본을 반환한다. 0%는 컴퓨존 단가 그대로."""
+def separate_margin_unit(unit_price: int, margin_percent: int) -> int:
+    """모니터 · 키보드마우스 별도 마진 단가: 올림 없이 실제 금액(원 미만만 사사오입). app.js separateMarginUnit 과 같다."""
+    n = int(unit_price or 0) * (100 + max(0, int(margin_percent or 0)))
+    return (n + 50) // 100 if n >= 0 else -((-n + 50) // 100)
+
+
+def separate_margin_of(part: QuotePart, extra_margins: dict[str, int]) -> int | None:
+    """메인창에서 고른 모니터 · 키보드마우스 줄이면 그 품목의 별도 마진율, 아니면 None(전체 마진 대상).
+    app.js separateMarginOf 와 같은 규칙이다."""
+    if part.pno and part.qty > 0 and part.category in extra_margins:
+        return int(extra_margins[part.category] or 0)
+    return None
+
+
+def apply_quote_margin(
+    result: TodayQuotesResult,
+    margin_percent: int,
+    extra_margins: dict[str, int] | None = None,
+) -> TodayQuotesResult:
+    """마진을 합계와 품목 단가에 함께 적용한 사본을 반환한다. 0%는 컴퓨존 단가 그대로.
+    모니터 · 키보드마우스 줄은 전체 마진 대신 각자 별도 마진율(extra_margins, 기본은 저장된 값)을 쓰며 만원 올림을 하지 않는다."""
     if not result:
         return result
     pct = int(margin_percent or 0)
-    if pct <= 0:
+    if extra_margins is None:
+        extra_margins = extra_item_margins()
+    if pct <= 0 and not any(v > 0 for v in extra_margins.values()):
         return result
     quotes = []
     for q in result.quotes:
-        total = ceil_to_manwon(marked_up_amount(q.total, pct))
-        parts = reconcile_parts_to_total(
-            [marked_up_part(p, pct) for p in q.parts], total
-        )
+        parts: list[QuotePart] = []
+        sep_cost = sep_total = 0
+        for p in q.parts:
+            m = separate_margin_of(p, extra_margins)
+            if m is None:
+                parts.append(marked_up_part(p, pct) if pct > 0 else p)
+                continue
+            unit = separate_margin_unit(p.unit_price, m)
+            marked = replace(p, unit_price=unit, amount=unit * p.qty)
+            sep_cost += p.amount
+            sep_total += marked.amount
+            parts.append(marked)
+        body = q.total - sep_cost
+        total = (ceil_to_manwon(marked_up_amount(body, pct)) if pct > 0 else body) + sep_total
+        if pct > 0:
+            parts = reconcile_parts_to_total(parts, total)
         quotes.append(
             replace(
                 q,
                 parts=parts,
                 total=total,
-                parts_subtotal=sum(p.amount for p in parts),
+                parts_subtotal=sum(p.amount for p in parts) if pct > 0 else q.parts_subtotal - sep_cost + sep_total,
             )
         )
     return replace(result, quotes=quotes)

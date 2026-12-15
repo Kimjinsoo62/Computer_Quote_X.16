@@ -116,10 +116,34 @@ function markedUpAmount(n, percent) {
   return percent > 0 ? Math.round(v * (100 + percent) / 100) : v;
 }
 
+// 메인창에서 고른 모니터 · 키.마는 전체 마진(C·25·20…) 대신 각자 별도 마진율(quoteExtras[kind].margin)을 쓴다.
+// 서버 quote_engine.separate_margin_of · apply_quote_margin 과 같은 규칙이다.
+const SEPARATE_MARGIN_KINDS = { "모니터": "monitor", "키보드마우스": "keyboard" };
+
+function separateMarginOf(p) {
+  const kind = SEPARATE_MARGIN_KINDS[p.category];
+  if (!kind || !quoteExtras[kind] || !p.pno || !(p.qty > 0)) return null;
+  return Number(quoteExtras[kind].margin) || 0;
+}
+
+/** 별도 마진 단가: 만원 올림 없이 실제 금액(원 미만만 사사오입). 서버 separate_margin_unit 과 같다 */
+function separateMarginUnit(unitPrice, m) {
+  const n = (Number(unitPrice) || 0) * (100 + Math.max(0, Number(m) || 0));
+  return n >= 0 ? Math.floor((n + 50) / 100) : -Math.floor((-n + 50) / 100);
+}
+
 function displayTotal(q) {
   if (isAppleQuote(q)) return Number(q.total) || 0;
-  const base = markedUpAmount(q.total, activeMarginPercent());
-  return shouldCeilManwon() ? ceilToManwon(base) : base;
+  let sepCost = 0;
+  let sepShown = 0;
+  (q.parts || []).forEach((p) => {
+    const m = separateMarginOf(p);
+    if (m == null) return;
+    sepCost += (Number(p.unit_price) || 0) * p.qty;
+    sepShown += separateMarginUnit(p.unit_price, m) * p.qty;
+  });
+  const base = markedUpAmount((Number(q.total) || 0) - sepCost, activeMarginPercent());
+  return (shouldCeilManwon() ? ceilToManwon(base) : base) + sepShown;
 }
 
 /**
@@ -136,7 +160,8 @@ function displayParts(q) {
   }
   const pct = activeMarginPercent();
   const rows = q.parts.map((p) => {
-    const unit = displayAmount(markedUpAmount(p.unit_price, pct));
+    const m = separateMarginOf(p);
+    const unit = m == null ? displayAmount(markedUpAmount(p.unit_price, pct)) : separateMarginUnit(p.unit_price, m);
     return { ...p, unit_price: unit, amount: p.qty > 0 ? unit * p.qty : 0 };
   });
 
@@ -2154,7 +2179,8 @@ function extraPickTitle(kind, label) {
   }
   if (!it) return `${label} X — 클릭하면 컴퓨존 ${label} 목록에서 골라 모든 카드 견적서에 넣습니다(🧺 장바구니에도 같이 담김)`;
   const qty = (it.qty || 1) > 1 ? ` × ${it.qty}` : "";
-  return `${label} O — ${it.name} · ${fmt(it.price)}원${qty} (상품 번호 ${it.pno}) · 클릭: 바꾸기 / 빼기`;
+  const margin = kind === "monitor" || kind === "keyboard" ? ` · 별도 마진 ${Number(it.margin) || 0}%` : "";
+  return `${label} O — ${it.name} · ${fmt(it.price)}원${qty}${margin} (상품 번호 ${it.pno}) · 클릭: 바꾸기 / 마진 / 빼기`;
 }
 
 /** 🧠 RAM 을 고를 카드: 지금 선택한 카드(완제품 · 금액대별 조립PC, 메모리 슬롯 정보가 있는 것). 없으면 null */
@@ -2305,7 +2331,7 @@ async function loadQuoteExtras() {
 }
 
 /** 추가 품목 하나를 고르거나(item) 뺀다(null). RAM 은 카드 상품 번호(productNo)마다. 저장한 뒤 지금 목록을 다시 불러온다 */
-async function saveQuoteExtra(kind, item, productNo = 0) {
+async function saveQuoteExtra(kind, item, productNo = 0, { reload = true } = {}) {
   const qs = productNo ? `?product_no=${encodeURIComponent(productNo)}` : "";
   const res = await fetch(`/api/quote-extras/${kind}${qs}`, item
     ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item) }
@@ -2313,7 +2339,14 @@ async function saveQuoteExtra(kind, item, productNo = 0) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
   applyQuoteExtras(data.extras);
-  reloadQuotesForExtras(kind);
+  if (reload) {
+    reloadQuotesForExtras(kind);
+  } else if (quoteData?.quotes) {
+    // 마진만 바뀌면 품목은 그대로라 다시 수집하지 않고 화면 금액만 다시 그린다
+    renderTabs(quoteData.quotes);
+    renderDetail(quoteData.quotes);
+    applyResultView();
+  }
 }
 
 /** 상단 🖥️ · ⌨️ · 🧠 → 컴퓨존 목록 고르기 창, 🛠️ → 세팅비 금액 창 */
@@ -5911,10 +5944,13 @@ function renderExtraCurrent() {
     return;
   }
   const it = quoteExtras[kind];
+  const m = Number(it?.margin) || 0;
   box.innerHTML = it
     ? `<span class="cx-cur-label">현재 선택</span>
        <a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(it.pno)}" target="_blank" rel="noopener" title="컴퓨존 상품 페이지 (상품 번호 ${escapeHtml(String(it.pno))})">🔗 ${escapeHtml(it.name)}</a>
-       <b>${fmt(it.price)}원</b>${removeBtn}`
+       <b>${fmt(it.price)}원</b>
+       <span class="cx-margin-tag">· 마진 ${m}% → 견적 ${fmt(separateMarginUnit(it.price, m))}원</span>
+       <button type="button" class="btn btn-sm btn-outline" id="cxMargin" data-ib-skip title="이 품목의 마진율만 바꿉니다(전체 마진 버튼과 별개)">✏️ 마진</button>${removeBtn}`
     : `<span class="cx-cur-label">선택 없음</span><span class="cx-cur-none">[선택]을 누르면 모든 카드 견적서에 들어갑니다</span>`;
 }
 
@@ -6040,9 +6076,11 @@ async function pickExtraItem(it, qty) {
   const status = $("#cxStatus");
   try {
     const item = { name: it.name, pno: it.pno, price: it.price, spec: it.spec || "" };
-    if (xpState.kind === "ram") {
-      Object.assign(item, { product_no: xpState.card.product_no, mode: "add", qty: qty || Number($("#cxQty")?.value) || 1 });
+    if (xpState.kind !== "ram") {
+      openExtraMarginModal(xpState.kind, item); // 모니터 · 키.마: 마진율을 정한 뒤 저장한다
+      return;
     }
+    Object.assign(item, { product_no: xpState.card.product_no, mode: "add", qty: qty || Number($("#cxQty")?.value) || 1 });
     await saveQuoteExtra(xpState.kind, item);
     hide($("#czExtraModal"));
   } catch (e) {
@@ -6050,6 +6088,66 @@ async function pickExtraItem(it, qty) {
     status.classList.add("is-error");
   }
 }
+
+// 모니터 · 키.마 별도 마진율 창: 고르기 창에서 [선택]하면(새 상품) 또는 [✏️ 마진]을 누르면(지금 상품) 연다.
+// 고른 상품 · 마진을 함께 POST /api/quote-extras/{kind} 로 저장한다(app_settings.json quote_extras[kind].margin).
+const emState = { kind: "", item: null };
+
+function extraMarginInputValue() {
+  return Math.min(200, Math.max(0, Math.round(Number($("#extraMarginInput").value) || 0)));
+}
+
+function renderExtraMarginPreview() {
+  const it = emState.item;
+  if (!it) return;
+  const m = extraMarginInputValue();
+  $("#extraMarginPreview").textContent = `견적 단가 ${fmt(separateMarginUnit(it.price, m))}원`;
+}
+
+function openExtraMarginModal(kind, item) {
+  const prev = quoteExtras[kind];
+  emState.kind = kind;
+  emState.item = item;
+  $("#extraMarginTitle").textContent = kind === "monitor" ? "🖥️ 모니터 마진율" : "⌨️ 키.마 마진율";
+  $("#extraMarginItem").innerHTML = `${escapeHtml(item.name)}<br>컴퓨존 판매가 <b>${fmt(item.price)}원</b>`;
+  const input = $("#extraMarginInput");
+  input.value = String(Number(item.margin ?? prev?.margin) || 0);
+  $("#extraMarginStatus").textContent = "";
+  renderExtraMarginPreview();
+  show($("#extraMarginModal"));
+  setTimeout(() => { input.focus(); input.select(); }, 30);
+}
+
+async function applyExtraMargin() {
+  if (!emState.item) return;
+  try {
+    const sameItem = String(quoteExtras[emState.kind]?.pno || "") === String(emState.item.pno);
+    await saveQuoteExtra(emState.kind, { ...emState.item, margin: extraMarginInputValue() }, 0, { reload: !sameItem });
+    hide($("#extraMarginModal"));
+    hide($("#czExtraModal"));
+  } catch (e) {
+    $("#extraMarginStatus").textContent = "⚠️ 저장하지 못했습니다: " + e.message;
+  }
+}
+
+$("#extraMarginInput")?.addEventListener("input", renderExtraMarginPreview);
+$("#extraMarginInput")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); applyExtraMargin(); }
+});
+$("#extraMarginModal")?.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-em-pct]");
+  if (!b) return;
+  $("#extraMarginInput").value = b.dataset.emPct;
+  renderExtraMarginPreview();
+});
+$("#extraMarginApply")?.addEventListener("click", applyExtraMargin);
+$("#extraMarginClose")?.addEventListener("click", () => hide($("#extraMarginModal")));
+
+$("#czExtraModal")?.addEventListener("click", (e) => {
+  if (!e.target.closest("#cxMargin")) return;
+  const it = quoteExtras[xpState.kind];
+  if (it) openExtraMarginModal(xpState.kind, { name: it.name, pno: it.pno, price: it.price, spec: it.spec || "", margin: it.margin || 0 });
+});
 
 $("#czExtraModal")?.addEventListener("click", async (e) => {
   if (!e.target.closest("#cxRemove")) return;

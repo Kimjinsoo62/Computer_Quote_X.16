@@ -1107,6 +1107,35 @@
     </div>
   </div>
 
+  <!-- 모니터 · 키.마 별도 마진율: 고르기 창에서 [선택]하거나 [✏️ 마진]을 누르면 열린다. 전체 마진(C·25·20…) 버튼과 상관없다 (app.js openExtraMarginModal) -->
+  <div id="extraMarginModal" class="modal-overlay hidden" aria-hidden="true">
+    <div class="modal setup-fee-modal" role="dialog" aria-labelledby="extraMarginTitle">
+      <div class="modal-header">
+        <h3 id="extraMarginTitle">마진율</h3>
+        <button type="button" class="modal-close btn-modal-close" id="extraMarginClose" aria-label="닫기">✕ 닫기</button>
+      </div>
+      <div class="modal-body setup-fee-body">
+        <div id="extraMarginItem" class="extra-margin-item"></div>
+        <label for="extraMarginInput">마진율 (%)</label>
+        <input type="number" id="extraMarginInput" min="0" max="200" step="1" placeholder="0" />
+        <div class="extra-margin-presets">
+          <button type="button" class="btn btn-outline btn-sm" data-em-pct="0" data-ib-skip>0</button>
+          <button type="button" class="btn btn-outline btn-sm" data-em-pct="5" data-ib-skip>5</button>
+          <button type="button" class="btn btn-outline btn-sm" data-em-pct="10" data-ib-skip>10</button>
+          <button type="button" class="btn btn-outline btn-sm" data-em-pct="15" data-ib-skip>15</button>
+          <button type="button" class="btn btn-outline btn-sm" data-em-pct="20" data-ib-skip>20</button>
+          <button type="button" class="btn btn-outline btn-sm" data-em-pct="30" data-ib-skip>30</button>
+        </div>
+        <div id="extraMarginPreview" class="extra-margin-preview"></div>
+        <small>전체 마진(C · 25 · 20 · 15 · 10 · 0) 버튼과 상관없이 이 품목에는 이 마진율만 붙습니다. 만원 단위 올림 없이 판매가 × (1 + 마진율) 실제 금액이 들어갑니다(예: 189,000원 · 10% → 207,900원).</small>
+        <p id="extraMarginStatus" class="setup-fee-status"></p>
+        <div class="setup-fee-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="extraMarginApply" data-ib-skip>✔ 적용</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 메인창 상단 🛠️ 세팅비: 넣은 금액이 모든 카드 견적서에 '초기 세팅비' 줄로 들어간다 (app.js openSetupFeeModal) -->
   <div id="setupFeeModal" class="modal-overlay hidden" aria-hidden="true">
     <div class="modal setup-fee-modal" role="dialog" aria-labelledby="setupFeeTitle">

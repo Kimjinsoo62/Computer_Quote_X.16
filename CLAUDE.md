@@ -61,6 +61,7 @@ templates/index.html + static/js/app.js  ──fetch──▶  app/main.py (모�
 
 - 컴퓨존 견적만 마진이 붙는다. 기본 `CONSUMER_MARGIN_PERCENT = 30`, 순환 `30 → 25 → 20 → 15 → 10 → 0`.
 - 서버는 **Excel 다운로드 시에만** `apply_quote_margin()`을 적용하고, 화면 표시는 `app.js`가 같은 로직(`markedUpAmount`, `ceilToManwon`, `displayParts`)을 클라이언트에서 재계산한다. 한쪽 수식을 바꾸면 반드시 다른 쪽도 맞춘다.
+- 메인창에서 고른 모니터 · 키보드마우스 줄(구분이 맞고 `pno` 있음)은 전체 마진에서 빠지고 `quote_extras[kind].margin`(고르기 창의 마진율 창 `openExtraMarginModal`에서 입력, 만원 올림 없이 실제 금액, 원 미만만 사사오입 — `separate_margin_unit` / `separateMarginUnit`, 정수 계산)만 붙는다. 서버 `separate_margin_of` / 화면 `separateMarginOf`가 같은 규칙이고, 본체 합계(전체 − 그 줄들)에만 전체 마진 · 올림을 한 뒤 그 줄 금액을 더한다.
 - 금액은 만원 단위 올림(`ceil_to_manwon`). 단가 올림으로 생긴 잔액은 `reconcile_parts_to_total()`이 `할인` 행에 흡수시켜 품목 합계 = 총액을 유지한다.
 - Apple 견적은 마진 · 올림 없이 공식몰 원단위 가격 그대로 쓴다.
 
