@@ -116,7 +116,7 @@ function markedUpAmount(n, percent) {
   return percent > 0 ? Math.round(v * (100 + percent) / 100) : v;
 }
 
-// 메인창에서 고른 모니터 · 키.마는 전체 마진(C·25·20…) 대신 각자 별도 마진율(quoteExtras[kind].margin)을 쓴다.
+// 메인창에서 고른 모니터 · 키.마는 전체 마진(C·25·20…) 대신 ③ 줄 공용 마진율(quoteExtras[kind].margin = quoteExtras.margin)을 쓴다.
 // 서버 quote_engine.separate_margin_of · apply_quote_margin 과 같은 규칙이다.
 const SEPARATE_MARGIN_KINDS = { "모니터": "monitor", "키보드마우스": "keyboard" };
 
@@ -610,7 +610,7 @@ function appleCardActionsHtml(q, i) {
         </button>
         <button type="button" class="btn btn-sm btn-outline btn-statement-one" data-index="${i}" title="이 견적의 품목 · 금액(화면에 보이는 마진 적용가)으로 납품용 거래명세표(위아래 두 벌)를 만듭니다">
           🧾 거래명세서
-        </button>
+        </button>${wbCardButtonsHtml(q, i)}
       </div>`;
 }
 
@@ -620,12 +620,12 @@ const CARD_MORE_COLLAPSED = true;
 
 function compuzoneCardActionsHtml(q, i) {
   const main = `
-        <button type="button" class="btn btn-sm btn-primary btn-excel-one btn-card-main" data-index="${i}" data-ib-skip title="서식을 골라(마지막에 쓴 서식이 먼저 열림) 이 견적의 견적서를 받거나 메일로 보냅니다">
+        <button type="button" class="btn btn-sm btn-primary btn-excel-one btn-card-main" data-index="${i}" title="서식을 골라(마지막에 쓴 서식이 먼저 열림) 이 견적의 견적서를 받거나 메일로 보냅니다">
           📄 견적서 만들기
         </button>
-        <button type="button" class="btn btn-sm btn-cz-cart btn-card-main" data-ib-skip title="저장한 컴퓨존 계정으로 로그인해 이 견적의 상품을 컴퓨존 장바구니에 담고 장바구니를 보여 줍니다" onclick="startCompuzoneCart(${i}, event)">
+        <button type="button" class="btn btn-sm btn-cz-cart btn-card-main" title="저장한 컴퓨존 계정으로 로그인해 이 견적의 상품을 컴퓨존 장바구니에 담고 장바구니를 보여 줍니다" onclick="startCompuzoneCart(${i}, event)">
           🧺 장바구니
-        </button>`;
+        </button>${wbCardButtonsHtml(q, i)}`;
   const more = `
         <a href="${q.url}" target="_blank" rel="noopener" class="btn btn-sm btn-buy" onclick="event.stopPropagation()" title="컴퓨존 상품 상세 페이지를 엽니다">
           🛍️ 상품상세 ↗
@@ -648,11 +648,467 @@ function compuzoneCardActionsHtml(q, i) {
   if (!CARD_MORE_COLLAPSED) return `<div class="card-actions">${main}${more}</div>`;
   return `
       <div class="card-actions card-actions-main">${main}
-        <button type="button" class="btn btn-sm btn-outline btn-card-more" data-ib-skip aria-expanded="false" title="상품상세 · 다나와 · 쿠팡 · 번개장터 · 중고나라 · 거래명세서">⋯ 더보기</button>
+        <button type="button" class="btn btn-sm btn-outline btn-card-more" data-ib-skip aria-expanded="false" title="⋯ 더보기 — 상품상세 · 다나와 · 쿠팡 · 번개장터 · 중고나라 · 거래명세서 버튼 줄을 펼치고 접습니다">⋯</button>
       </div>
       <div class="card-actions card-more hidden">${more}
       </div>`;
 }
+
+// ---------- ⭐ 찜 · 📦 견적 바구니 (서버 app/wish_basket.py, data/basket/wish_basket.json) ----------
+// 찜 = 상품을 찜할 때 모습(화면 가격)으로 기억, 바구니 = 여러 상품을 줄로 모아 📝 작성본 하나로.
+// 견적 카드는 📄 견적서 만들기와 같은 견적서 Excel(기본 서식)을 서버에 남기고(stash=1) 그 품목 줄(items, 마진 적용 단가 ·
+// 할인 줄 포함)을 함께 담는다. 바구니에서 펼치면 그 품목 그대로, 접으면 본체 1줄(견적 합계)로 작성본에 들어간다.
+let wbState = { wish: [], basket: { rows: [], form: 1, title: "" } };
+let wbTab = "wish";
+let wbSaveTimer = null;
+let wbSaveSeq = 0;
+const WB_EXTRA_CAT = { monitor: "모니터", keyboard: "키보드마우스", ram: "메모리" };
+const WB_EXTRA_ICON = { monitor: "🖥️ 모니터", keyboard: "⌨️ 키.마", ram: "🧠 RAM" };
+
+/** 카드 한 장 → 찜 항목(row = 바구니에 담을 줄). 가격 · 품목은 지금 화면 견적서(마진 · 올림 · 할인 반영).
+ * 담을 때 wbStashCard 가 서버 견적서(Excel)의 품목 · 합계로 바꾼다. */
+function wbFromCard(i) {
+  const q = quoteData?.quotes?.[i];
+  if (!q) return null;
+  const apple = isAppleQuote(q);
+  const rows = displayParts(q);
+  const total = rows.reduce((t, r) => t + (Number(r.amount) || 0), 0);
+  const items = rows.filter((p) => String(p.name || "").trim())
+    .map((p) => ({ category: p.category || "", name: p.name, qty: p.qty > 0 ? p.qty : 1, unit_price: p.qty > 0 ? p.unit_price : 0 }));
+  const custom = quoteData?.engine === "custom_405_compuzone";
+  const pno = !apple && !custom && q.product_no ? q.product_no : 0;
+  const change = q.ram_pick?.mode === "change";
+  const source = `${apple ? "🍎" : "💻"} ${q.tier || q.tab_label || ""}`.trim();
+  return {
+    key: pno ? `cz:${pno}${change ? `:${q.ram_pick.this_prd_no}` : ""}` : `${source}|${q.model}|${total}`,
+    kind: "card",
+    source,
+    name: q.model || "",
+    price: total,
+    margin: apple ? "공식가" : `마진 ${activeMarginPercent()}%`,
+    cz_pno: pno,
+    // 사양 변경 RAM 은 합계에 컴퓨존 차액이 들어가 상품 페이지 가격과 다르므로 서버가 찜할 때 다시 읽는다(0)
+    cz_price: pno && !change ? (compuzoneCartItems(i).items[0]?.price || 0) : 0,
+    url: q.url || "",
+    row: { category: apple ? (items[0]?.category || "제품") : "컴퓨터", name: q.model || "", qty: 1, unit_price: total, items, expand: true, pno, source },
+  };
+}
+
+/** 카드 견적서를 📄 견적서 만들기와 같은 Excel(마지막에 쓴 서식)로 서버에 남기고, 그 품목 · 합계 · 파일을 항목에 붙인다 */
+async function wbStashCard(i, w) {
+  const form = EXCEL_FORM_LABELS[defaultFormNo] ? defaultFormNo : 1;
+  const res = await fetch(`/api/download/excel?${excelQueryParams(i)}&forms=${form}&stash=1`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || `견적서를 만들지 못했습니다 (${res.status})`);
+  const total = Number(data.total) || w.price;
+  return {
+    ...w,
+    price: total,
+    row: { ...w.row, unit_price: total, items: data.items?.length ? data.items : w.row.items,
+      file: data.file || "", filename: data.filename || "", form: Number(data.form) || form },
+  };
+}
+
+function wbItemsText(items) {
+  return (items || []).map((s) => `${s.category ? `[${s.category}] ` : ""}${s.name}${s.qty > 1 ? ` ×${s.qty}` : ""}  ${fmt(s.qty * s.unit_price)}`).join("\n");
+}
+
+/** 견적서 파일 버튼(📊 Excel 로 열기 · 📥 받기). 예전 방식으로 담은 항목은 파일이 없다 */
+function wbFileButtons(row) {
+  if (!row?.file) return "";
+  const f = escapeHtml(row.file);
+  const n = escapeHtml(row.filename || "");
+  return `<button type="button" class="btn btn-outline btn-xs" data-wb="open" data-file="${f}" title="담을 때 만든 견적서(폼${row.form || ""})를 이 PC 의 Excel 로 엽니다">📊</button>`
+    + `<button type="button" class="btn btn-outline btn-xs" data-wb="dl" data-file="${f}" data-name="${n}" title="견적서 Excel 파일을 내려받습니다 — ${n}">📥</button>`;
+}
+
+/** 모니터 · 키.마 · RAM 고르기 목록의 한 상품 → 찜 항목. 가격은 목록에 보이는 단가(모니터 · 키.마는 M,K 마진 포함) */
+function wbFromExtra(kind, it) {
+  if (!it) return null;
+  const m = kind === "ram" ? null : extraMarginPercent();
+  const price = m == null ? Number(it.price) || 0 : separateMarginUnit(it.price, m);
+  return {
+    key: `cz:${it.pno}`,
+    kind: "extra",
+    source: WB_EXTRA_ICON[kind] || kind,
+    name: it.name,
+    price,
+    margin: m == null ? "컴퓨존가" : `M,K ${m}%`,
+    cz_pno: Number(it.pno) || 0,
+    cz_price: Number(it.price) || 0,
+    url: it.url || "",
+    row: { category: WB_EXTRA_CAT[kind] || "", name: it.name, qty: 1, unit_price: price, specs: [], pno: Number(it.pno) || 0, source: WB_EXTRA_ICON[kind] || "" },
+  };
+}
+
+function wbWished(key) {
+  return !!key && wbState.wish.some((w) => w.key === key);
+}
+
+function wbCardButtonsHtml(q, i) {
+  return `
+        <button type="button" class="btn btn-sm btn-outline btn-wish" data-index="${i}" data-ib-skip title="☆ 찜 — 이 상품을 지금 화면 가격 · 사양으로 ⭐ 찜 목록에 남깁니다(다시 누르면 빠짐)">☆</button>
+        <button type="button" class="btn btn-sm btn-outline btn-basket-add" data-index="${i}" data-ib-skip title="📦 견적 바구니에 담기 — 본체 1줄(화면 가격) + 사양 줄. 바구니에서 여러 상품을 모아 작성본 한 장으로 만듭니다">📦</button>`;
+}
+
+/** 화면의 ☆ 버튼들(카드 · 고르기 목록)을 지금 찜 목록에 맞춘다 */
+function wbSyncWishButtons() {
+  document.querySelectorAll(".btn-wish[data-index]").forEach((b) => {
+    const on = wbWished(wbFromCard(Number(b.dataset.index))?.key);
+    b.textContent = on ? "★" : "☆";
+    b.classList.toggle("is-wished", on);
+  });
+  document.querySelectorAll(".cx-wish[data-pno]").forEach((b) => {
+    const on = wbWished(`cz:${b.dataset.pno}`);
+    b.textContent = on ? "★" : "☆";
+    b.classList.toggle("is-wished", on);
+  });
+}
+
+function wbBasketLines(rows = wbState.basket.rows || []) {
+  return rows.reduce((n, r) => n + (r.items?.length && r.expand !== false ? r.items.length : 1), 0);
+}
+
+function wbSyncCounts() {
+  const nw = wbState.wish.length;
+  const nb = (wbState.basket.rows || []).length;
+  [["#wishCount", nw], ["#basketCount", nb]].forEach(([sel, n]) => {
+    const el = $(sel);
+    if (!el) return;
+    el.textContent = String(n);
+    el.classList.toggle("hidden", !n);
+  });
+  if ($("#wbWishN")) $("#wbWishN").textContent = String(nw);
+  if ($("#wbBasketN")) $("#wbBasketN").textContent = String(nb);
+}
+
+function wbApply(data, { render = true } = {}) {
+  if (!data || !Array.isArray(data.wish)) return;
+  wbState = { wish: data.wish, basket: { rows: [], form: 1, title: "", ...(data.basket || {}) } };
+  wbSyncCounts();
+  wbSyncWishButtons();
+  if (render && wbOpen()) renderWb();
+}
+
+async function wbLoad() {
+  try {
+    const res = await fetch("/api/wish-basket", { cache: "no-store" });
+    if (res.ok) wbApply(await res.json());
+  } catch (_) { /* 서버가 아직 없으면 다음에 */ }
+}
+
+async function wbCall(url, method, body) {
+  const res = await fetch(url, {
+    method,
+    headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+  return data;
+}
+
+function wbFlash(btn, text) {
+  if (!btn) return;
+  const old = btn.textContent;
+  btn.textContent = text;
+  btn.disabled = true;
+  setTimeout(() => { btn.textContent = old; btn.disabled = false; wbSyncWishButtons(); }, 1100);
+}
+
+/** cardIndex 를 주면(견적 카드) 담기 전에 견적서 Excel 을 만들어 붙인다 */
+async function toggleWish(w, btn, cardIndex) {
+  if (!w) return;
+  const had = wbState.wish.find((x) => x.key === w.key);
+  if (btn) btn.disabled = true;
+  try {
+    if (!had && cardIndex != null) w = await wbStashCard(cardIndex, w);
+    wbApply(had ? await wbCall(`/api/wish/${encodeURIComponent(had.id)}`, "DELETE") : await wbCall("/api/wish", "POST", w));
+  } catch (e) {
+    alert("⚠️ 찜하지 못했습니다: " + e.message);
+    return;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+  if (btn && !had) btn.classList.add("wish-pop");
+  setTimeout(() => btn?.classList.remove("wish-pop"), 400);
+}
+
+async function addToBasket(rows, btn, cardIndex) {
+  if (btn) btn.disabled = true;
+  try {
+    if (cardIndex != null) rows = [(await wbStashCard(cardIndex, wbFromCard(cardIndex))).row];
+    wbApply(await wbCall("/api/basket/add", "POST", { rows }));
+    wbFlash(btn, btn && btn.textContent.trim().length <= 2 ? "✔" : "✔ 담음");
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    alert("⚠️ 견적 바구니에 담지 못했습니다: " + e.message);
+  }
+}
+
+// ── 찜 · 바구니 창 ──
+const wbModal = $("#wishBasketModal");
+
+function wbOpen() {
+  const m = document.getElementById("wishBasketModal");
+  return !!m && !m.classList.contains("hidden");
+}
+
+function openWishBasket(tab) {
+  if (!wbModal) return;
+  wbTab = tab || wbTab;
+  show(wbModal);
+  renderWb();
+  wbLoad();
+}
+
+function renderWb() {
+  document.querySelectorAll(".wb-tab").forEach((b) => {
+    const on = b.dataset.wbTab === wbTab;
+    b.classList.toggle("btn-primary", on);
+    b.classList.toggle("btn-outline", !on);
+  });
+  document.querySelectorAll(".wb-panel").forEach((p) => p.classList.toggle("hidden", p.dataset.wbPanel !== wbTab));
+  if (wbTab === "wish") renderWbWish();
+  else renderWbBasket();
+}
+
+function wbChangeCell(w) {
+  if (!w.cz_pno) return `<span class="wb-muted" title="맞춤자동견적 · Apple 은 상품 번호가 하나가 아니라 가격을 확인하지 않습니다">—</span>`;
+  if (!w.checked_at) return `<span class="wb-muted">${w.cz_price ? `컴퓨존 ${fmt(w.cz_price)}` : "확인 전"}</span>`;
+  if (!w.now_price) return `<span class="wb-warn" title="${escapeHtml(w.checked_at)} 확인">⚠️ 못 읽음(품절 · 판매 종료?)</span>`;
+  if (!w.cz_price) return `지금 ${fmt(w.now_price)}`;
+  const d = w.now_price - w.cz_price;
+  const tag = d < 0 ? `<b class="wb-down">▼ ${fmt(-d)} 내림</b>` : d > 0 ? `<b class="wb-up">▲ ${fmt(d)} 올림</b>` : `<span class="wb-same">변동 없음</span>`;
+  return `${tag}<div class="wb-muted" title="${escapeHtml(w.checked_at)} 확인">컴퓨존 ${fmt(w.cz_price)} → ${fmt(w.now_price)}</div>`;
+}
+
+function renderWbWish() {
+  const tb = $("#wbWishRows");
+  if (!tb) return;
+  if (!wbState.wish.length) {
+    tb.innerHTML = `<tr><td colspan="7" class="wb-empty">찜한 상품이 없습니다. 견적 카드나 모니터 · 키.마 · RAM 고르기 목록의 ☆ 를 눌러 보세요.</td></tr>`;
+    return;
+  }
+  tb.innerHTML = wbState.wish.map((w) => {
+    const id = escapeHtml(w.id);
+    const items = w.row?.items || [];
+    return `
+      <tr>
+        <td>${escapeHtml(String(w.added_at || "").slice(0, 16))}</td>
+        <td>${escapeHtml(w.source || "")}</td>
+        <td class="wb-name" title="${escapeHtml(wbItemsText(items))}">${w.url ? `<a href="${escapeHtml(w.url)}" target="_blank" rel="noopener">${escapeHtml(w.name)}</a>` : escapeHtml(w.name)}${items.length ? ` <span class="wb-muted">· 견적서 ${items.length}줄</span>` : ""}</td>
+        <td class="wb-num">${fmt(w.price)}<div class="wb-muted">${escapeHtml(w.margin || "")}</div></td>
+        <td>${wbChangeCell(w)}</td>
+        <td><input type="text" class="wb-note" data-id="${id}" value="${escapeHtml(w.note || "")}" maxlength="300" placeholder="메모 (예: ○○사 관심)" /></td>
+        <td class="wb-act">${wbFileButtons(w.row)}
+          <button type="button" class="btn btn-primary btn-xs" data-wb="put" data-id="${id}" title="이 상품을 📦 견적 바구니에 담습니다(찜할 때 가격)">📦 담기</button>
+          <button type="button" class="btn btn-shutdown btn-xs" data-wb="unwish" data-id="${id}" title="찜 목록에서 뺍니다">✕</button>
+        </td>
+      </tr>`;
+  }).join("");
+}
+
+function renderWbBasket() {
+  const b = wbState.basket;
+  const sel = $("#wbForm");
+  if (sel && !sel.childElementCount) {
+    sel.innerHTML = Object.entries(EXCEL_FORM_LABELS).map(([n, l]) => `<option value="${n}">폼${n} · ${l}</option>`).join("");
+  }
+  if (sel) sel.value = String(b.form || 1);
+  const ti = $("#wbTitleInp");
+  if (ti && document.activeElement !== ti) ti.value = b.title || "";
+  const cust = (quoteInfo?.customer_name || "").trim();
+  $("#wbCust").textContent = `견적처: ${cust || "(지정 안 됨)"} — 메인창 ① 견적처가 작성본에 들어갑니다`;
+  const tb = $("#wbBasketRows");
+  const rows = b.rows || [];
+  if (!rows.length) {
+    tb.innerHTML = `<tr><td colspan="7" class="wb-empty">바구니가 비었습니다. 견적 카드 · 고르기 목록의 📦 담기, 찜 목록의 📦 담기, 또는 ➕ 빈 줄로 품목을 넣으세요.</td></tr>`;
+  } else {
+    tb.innerHTML = rows.map((r, i) => {
+      const items = r.items || [];
+      const quote = items.length > 0;
+      const price = quote
+        ? `<div class="wb-num" title="견적서 품목 합계(담을 때 마진 · 올림 · 할인 반영)">${fmt(r.unit_price || 0)}</div>`
+        : `<input type="number" class="wb-in wb-in-num" data-k="unit_price" data-i="${i}" value="${r.unit_price || 0}" step="1000" title="할인 줄은 음수로 적습니다" />`;
+      return `
+      <tr data-i="${i}">
+        <td><input type="text" class="wb-in" data-k="category" data-i="${i}" value="${escapeHtml(r.category || "")}" maxlength="40" /></td>
+        <td><input type="text" class="wb-in wb-in-name" data-k="name" data-i="${i}" value="${escapeHtml(r.name || "")}" maxlength="200" />${r.source ? `<div class="wb-muted">${escapeHtml(r.source)}</div>` : ""}</td>
+        <td><input type="number" class="wb-in wb-in-num" data-k="qty" data-i="${i}" value="${r.qty || 1}" min="1" max="999" /></td>
+        <td>${price}</td>
+        <td class="wb-num" data-amt="${i}">${fmt((r.qty || 1) * (r.unit_price || 0))}</td>
+        <td title="${escapeHtml(quote ? wbItemsText(items) : "한 줄 품목")}">${quote ? `<label class="wb-spec"><input type="checkbox" data-k="expand" data-i="${i}" ${r.expand !== false ? "checked" : ""} /> ${items.length}줄</label>` : `<span class="wb-muted">-</span>`}</td>
+        <td class="wb-act">${wbFileButtons(r)}
+          <button type="button" class="btn btn-outline btn-xs" data-wb="up" data-i="${i}" ${i ? "" : "disabled"} title="위로">▲</button>
+          <button type="button" class="btn btn-outline btn-xs" data-wb="down" data-i="${i}" ${i < rows.length - 1 ? "" : "disabled"} title="아래로">▼</button>
+          <button type="button" class="btn btn-shutdown btn-xs" data-wb="del" data-i="${i}" title="이 줄 빼기">✕</button>
+        </td>
+      </tr>`;
+    }).join("");
+  }
+  wbBasketTotals();
+}
+
+function wbBasketTotals() {
+  const rows = wbState.basket.rows || [];
+  const total = rows.reduce((t, r) => t + (Number(r.qty) || 1) * (Number(r.unit_price) || 0), 0);
+  $("#wbTotal").textContent = fmt(total);
+  const lines = wbBasketLines(rows);
+  const st = $("#wbBasketStatus");
+  st.textContent = `작성본 ${lines} / ${MQ_MAX_ROWS}줄`;
+  st.classList.toggle("wb-warn", lines > MQ_MAX_ROWS);
+  $("#wbToManual").disabled = !rows.length;
+  wbSyncCounts();
+}
+
+/** 바구니를 고친 뒤 잠깐 기다렸다 저장(입력 중 포커스를 잃지 않게 다시 그리지 않는다) */
+function wbScheduleSave() {
+  clearTimeout(wbSaveTimer);
+  wbSaveTimer = setTimeout(wbSaveNow, 500);
+}
+
+async function wbSaveNow() {
+  clearTimeout(wbSaveTimer);
+  const seq = ++wbSaveSeq;
+  const b = wbState.basket;
+  try {
+    const data = await wbCall("/api/basket", "PUT", { rows: b.rows, form: b.form, title: b.title });
+    if (seq === wbSaveSeq) {
+      // 서버가 정한 줄 id 만 받아 둔다(화면 칸은 그대로)
+      (data.basket?.rows || []).forEach((r, i) => { if (b.rows[i]) b.rows[i].id = r.id; });
+    }
+  } catch (e) {
+    $("#wbBasketStatus").textContent = "⚠️ 저장하지 못했습니다: " + e.message;
+  }
+}
+
+async function wbToManual() {
+  await wbSaveNow();
+  const b = wbState.basket;
+  const items = [];
+  (b.rows || []).forEach((r) => {
+    if (!String(r.name || "").trim()) return;
+    const n = Number(r.qty) || 1;
+    if (r.items?.length && r.expand !== false) {
+      r.items.forEach((s) => items.push({ category: s.category || "", name: s.name, qty: (s.qty || 1) * n, unit_price: Number(s.unit_price) || 0 }));
+    } else {
+      items.push({ category: r.category || "", name: r.name, qty: n, unit_price: Number(r.unit_price) || 0 });
+    }
+  });
+  if (!items.length) { alert("바구니에 품명이 있는 줄이 없습니다."); return; }
+  if (items.length > MQ_MAX_ROWS) {
+    alert(`견적서 품목까지 펼치면 ${items.length}줄이라 작성본(최대 ${MQ_MAX_ROWS}줄)에 다 들어가지 않습니다.\n몇 개 견적의 '펼치기' ☑ 를 끄면 그 견적은 본체 1줄(합계)로 들어갑니다.`);
+    return;
+  }
+  const customer_info = Object.fromEntries(["name", "manager", "phone", "email", "address"].map((k) => [k, (quoteInfo?.[`customer_${k}`] || "").trim()]));
+  let rec;
+  try {
+    const data = await wbCall("/api/manual-quotes", "POST", { form: Number(b.form) || 1, title: (b.title || "").trim() || "컴퓨터 견적", customer_info, items });
+    rec = data.quote;
+  } catch (e) {
+    alert("⚠️ 작성본을 만들지 못했습니다: " + e.message);
+    return;
+  }
+  await loadMqList();
+  if (confirm(`✔ 📝 작성본을 만들었습니다 (${items.length}줄 · ${fmt(rec.total)}).\n작성 창을 엽니다. 견적 바구니는 비울까요?\n(취소 = 바구니 그대로 두기)`)) {
+    try { wbApply(await wbCall("/api/basket", "DELETE")); } catch (_) { /* 다음에 */ }
+  }
+  hide(wbModal);
+  openMqEditor(rec, rec.form);
+}
+
+$("#btnNavWish")?.addEventListener("click", () => openWishBasket("wish"));
+$("#btnNavBasket")?.addEventListener("click", () => openWishBasket("basket"));
+$("#wbClose")?.addEventListener("click", () => hide(wbModal));
+wbModal?.addEventListener("click", async (e) => {
+  if (e.target === wbModal) { hide(wbModal); return; }
+  const tab = e.target.closest(".wb-tab");
+  if (tab) { wbTab = tab.dataset.wbTab; renderWb(); return; }
+  const btn = e.target.closest("button[data-wb]");
+  if (!btn || btn.disabled) return;
+  const act = btn.dataset.wb;
+  const rows = wbState.basket.rows || [];
+  const i = Number(btn.dataset.i);
+  try {
+    if (act === "put") {
+      const w = wbState.wish.find((x) => x.id === btn.dataset.id);
+      if (w?.row) await addToBasket([w.row], btn);
+    } else if (act === "open") {
+      await wbCall(`/api/wish-basket/file/${encodeURIComponent(btn.dataset.file)}/open`, "POST");
+      wbFlash(btn, "✔");
+    } else if (act === "dl") {
+      window.location.href = `/api/wish-basket/file/${encodeURIComponent(btn.dataset.file)}?name=${encodeURIComponent(btn.dataset.name || "")}`;
+    } else if (act === "unwish") {
+      wbApply(await wbCall(`/api/wish/${encodeURIComponent(btn.dataset.id)}`, "DELETE"));
+    } else if (act === "del" || act === "up" || act === "down") {
+      if (act === "del") rows.splice(i, 1);
+      else {
+        const j = act === "up" ? i - 1 : i + 1;
+        [rows[i], rows[j]] = [rows[j], rows[i]];
+      }
+      renderWbBasket();
+      wbScheduleSave();
+    }
+  } catch (err) {
+    alert("⚠️ " + err.message);
+  }
+});
+wbModal?.addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.id === "wbTitleInp") { wbState.basket.title = el.value; wbScheduleSave(); return; }
+  if (!el.classList.contains("wb-in")) return;
+  const r = wbState.basket.rows?.[Number(el.dataset.i)];
+  if (!r) return;
+  const k = el.dataset.k;
+  r[k] = k === "qty" ? Math.max(1, Math.round(Number(el.value) || 1)) : k === "unit_price" ? Math.round(Number(el.value) || 0) : el.value;
+  const amt = wbModal.querySelector(`[data-amt="${el.dataset.i}"]`);
+  if (amt) amt.textContent = fmt((r.qty || 1) * (r.unit_price || 0));
+  wbBasketTotals();
+  wbScheduleSave();
+});
+wbModal?.addEventListener("change", async (e) => {
+  const el = e.target;
+  if (el.id === "wbForm") { wbState.basket.form = Number(el.value) || 1; wbScheduleSave(); return; }
+  if (el.dataset.k === "expand") {
+    const r = wbState.basket.rows?.[Number(el.dataset.i)];
+    if (r) { r.expand = el.checked; wbBasketTotals(); wbScheduleSave(); }
+    return;
+  }
+  if (el.classList.contains("wb-note")) {
+    try { wbApply(await wbCall(`/api/wish/${encodeURIComponent(el.dataset.id)}`, "PUT", { note: el.value }), { render: false }); } catch (_) { /* 다음에 */ }
+  }
+});
+$("#wbAddRow")?.addEventListener("click", () => {
+  const rows = wbState.basket.rows || (wbState.basket.rows = []);
+  if (rows.length >= MQ_MAX_ROWS) { alert(`바구니에는 ${MQ_MAX_ROWS}줄까지 담을 수 있습니다.`); return; }
+  rows.push({ category: "", name: "", qty: 1, unit_price: 0, items: [], expand: true, pno: 0, source: "" });
+  renderWbBasket();
+  [...document.querySelectorAll("#wbBasketRows .wb-in-name")].pop()?.focus();
+});
+$("#wbClear")?.addEventListener("click", async () => {
+  if (!(wbState.basket.rows || []).length || !confirm("견적 바구니를 비울까요?")) return;
+  try { wbApply(await wbCall("/api/basket", "DELETE")); } catch (e) { alert("⚠️ " + e.message); }
+});
+$("#wbToManual")?.addEventListener("click", wbToManual);
+$("#wbCheck")?.addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const st = $("#wbWishStatus");
+  const n = new Set(wbState.wish.map((w) => w.cz_pno).filter(Boolean)).size;
+  if (!n) { st.textContent = "컴퓨존 상품 번호가 있는 찜이 없습니다."; return; }
+  btn.disabled = true;
+  st.textContent = `컴퓨존에서 ${n}개 상품 가격을 읽는 중…`;
+  try {
+    const data = await wbCall("/api/wish/check", "POST", {});
+    wbApply(data);
+    st.textContent = `✔ ${data.checked}개 확인${data.failed ? ` · ${data.failed}개는 못 읽음` : ""}`;
+  } catch (err) {
+    st.textContent = "⚠️ " + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+wbLoad();
 
 // ---------- 🛒 컴퓨존 장바구니 담기 (서버 app/compuzone_cart.py → Playwright 로 Edge 를 사람처럼 조작) ----------
 /** 카드 하나에서 컴퓨존에 담을 상품 [{pno, qty, category, name}] 과 담지 못하는 줄(상품 번호 없음). */
@@ -890,6 +1346,24 @@ function bindSummaryCardEvents(container) {
     });
   });
 
+  // ☆ 찜 · 📦 견적 바구니에 담기
+  container.querySelectorAll(".btn-wish").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const i = parseInt(btn.dataset.index, 10);
+      toggleWish(wbFromCard(i), btn, i);
+    });
+  });
+  container.querySelectorAll(".btn-basket-add").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const i = parseInt(btn.dataset.index, 10);
+      const w = wbFromCard(i);
+      if (w) addToBasket([w.row], btn, i);
+    });
+  });
+  wbSyncWishButtons();
+
   // 🧾 거래명세서 = 이 카드 품목으로 새 거래명세표 작성 창
   container.querySelectorAll(".btn-statement-one").forEach((btn) => {
     btn.addEventListener("click", (e) => {
@@ -907,7 +1381,7 @@ function bindSummaryCardEvents(container) {
       const open = more.classList.contains("hidden");
       more.classList.toggle("hidden", !open);
       btn.setAttribute("aria-expanded", open ? "true" : "false");
-      btn.textContent = open ? "⋯ 접기" : "⋯ 더보기";
+      btn.classList.toggle("is-open", open);
     });
   });
 
@@ -1687,6 +2161,8 @@ function hubAllRows() {
   return [...manual, ...archive].sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
+const HUB_STMT_BTN = (kind, id, dis) => `<button type="button" class="btn btn-xs btn-outline" data-act="stmt" data-kind="${kind}" data-id="${id}" ${dis} title="이 견적서의 품목 · 거래처로 거래명세서를 새로 만들어 🧾 거래명세서 목록에 넣습니다(발행일 = 오늘)">🧾 명세서</button>`;
+
 function hubRowHtml(r) {
   const id = escapeHtml(r.id);
   const date = escapeHtml(String(r.date).slice(0, 16));
@@ -1705,6 +2181,7 @@ function hubRowHtml(r) {
           <button type="button" class="btn btn-xs btn-primary" data-act="edit" data-kind="manual" data-id="${id}" title="작성 창에서 열어 고치거나 미리보기 · 이메일로 보냅니다">✏️ 열기</button>
           <button type="button" class="btn btn-xs btn-outline" data-act="excel" data-kind="manual" data-id="${id}" title="저장된 서식으로 Excel 을 받고 보관 파일로도 남깁니다">📥 Excel</button>
           ${r.source_pdf ? `<button type="button" class="btn btn-xs btn-outline" data-act="srcpdf" data-kind="manual" data-id="${id}" title="📤 올린 원본 PDF(${escapeHtml(r.source_file || "")})를 새 탭으로 엽니다">📄 원본</button>` : ""}
+          ${HUB_STMT_BTN("manual", id, "")}
           <button type="button" class="btn btn-xs btn-shutdown" data-act="del" data-kind="manual" data-id="${id}" title="작성본 삭제 (보관 파일은 남습니다)">✕ 삭제</button>
         </div>
       </td>
@@ -1748,6 +2225,7 @@ function hubRowHtml(r) {
           ${cart}
           ${e.source_pdf ? `<button type="button" class="btn btn-xs btn-outline" data-act="srcpdf" data-kind="archive" data-id="${id}" title="올린 원본 PDF(${escapeHtml(e.source_file || "")})를 새 탭으로 엽니다">📄 PDF</button>` : ""}
           <button type="button" class="btn btn-xs btn-outline" data-act="dir" data-kind="archive" data-id="${id}" ${dis} title="서버 PC 탐색기에서 이 파일을 선택해 보여 줍니다">📂</button>
+          ${HUB_STMT_BTN("archive", id, e.missing && !e.items?.length && !src ? "disabled" : "")}
           <button type="button" class="btn btn-xs btn-shutdown" data-act="del" data-kind="archive" data-id="${id}" title="보관 파일 삭제">✕ 삭제</button>
         </div>
       </td>
@@ -1921,6 +2399,33 @@ function qaBackup() {
   });
 }
 
+/** 🧾 명세서: 견적서 한 줄로 거래명세서를 만들어 목록에 넣는다. 같은 견적서로 만든 명세서가 있으면 한 번 묻는다 */
+async function hubMakeStatement(kind, id, btn) {
+  const ref = `${kind}:${id}`;
+  const prev = tsList.filter((s) => s.quote_ref === ref);
+  if (prev.length && !confirm(`이 견적서로 만든 거래명세서가 이미 있습니다(${prev.map((s) => s.doc_no).join(", ")}).\n하나 더 만들까요?`)) return;
+  btn.disabled = true;
+  showBusy("거래명세서 만드는 중…");
+  let res;
+  try {
+    res = await postJsonRaw("/api/trade-statements/from-quote", { kind, id });
+  } catch (_) {
+    res = { ok: false, data: { detail: "서버에 연결할 수 없습니다." } };
+  } finally {
+    hideBusy();
+    btn.disabled = false;
+  }
+  if (!res.ok) {
+    alert("⚠️ " + (res.data?.detail || "거래명세서를 만들지 못했습니다."));
+    return;
+  }
+  await loadTsList();
+  const s = res.data.statement;
+  const warn = (res.data.warnings || []).map((w) => `\n· ${w}`).join("");
+  const msg = `✔ 거래명세서 ${s.doc_no}를 만들었습니다.\n${s.customer || "-"} · ${s.title || ""} · ${fmt(s.total)} (${s.items.length}줄)${warn ? `\n\n확인해 주세요:${warn}` : ""}\n\n🧾 거래명세서 목록으로 갈까요?`;
+  if (confirm(msg)) switchSettingsTab("statement");
+}
+
 function refreshQuoteHub() {
   return Promise.all([loadMqList(), loadQuoteArchive()]);
 }
@@ -1957,6 +2462,10 @@ $("#qaTbody")?.addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-act]");
   if (!btn || btn.disabled) return;
   const { act, kind, id } = btn.dataset;
+  if (act === "stmt") {
+    hubMakeStatement(kind, id, btn);
+    return;
+  }
   if (kind === "manual") {
     const rec = mqList.find((r) => r.id === id);
     if (act === "edit" && rec) openMqEditor(rec);
@@ -2160,27 +2669,45 @@ function syncExtraToggleUI({ included, labelSel, btnSel, name, text, title }) {
   const status = extraStatusText(included);
   const label = $(labelSel);
   const btn = $(btnSel);
-  // 버튼 글자는 짧게 "모니터 O" / "모니터 X", 말풍선은 "포함됨" / "제외됨" 그대로
-  if (label) label.textContent = text || `${name} ${included ? "O" : "X"}`;
+  // ③ 줄에는 고른 것만 보이므로 버튼 글자는 이름만, 말풍선은 "포함됨" / "제외됨" 그대로
+  if (label) label.textContent = text || name;
   if (btn) {
     btn.classList.toggle("extra-off", !included);
     btn.classList.toggle("extra-on", included);
     btn.setAttribute("aria-pressed", included ? "true" : "false");
-    btn.title = title || `${name} ${status} — 클릭하여 전환`;
+    btn.title = title || `${name} ${status} — 맨 위 ➕ 추가옵션에서 바꿉니다`;
   }
 }
 
-/** 추가 품목 버튼 말풍선: 고른 모델 · 금액, 없으면 누르면 무엇을 하는지 */
+/** ③ 줄 표시 말풍선: 고른 모델 · 금액 */
 function extraPickTitle(kind, label) {
   const it = quoteExtras[kind];
   if (kind === "setup") {
-    return it ? `세팅비 O — ${fmt(it.price)}원을 모든 카드 견적서에 넣습니다 · 클릭: 금액 바꾸기 / 빼기`
-      : "세팅비 X — 클릭해 금액을 넣으면 모든 카드 견적서에 초기 세팅비 줄이 들어갑니다";
+    return it ? `세팅비 O — ${fmt(it.price)}원을 모든 카드 견적서에 넣습니다 · ➕ 추가옵션에서 바꿉니다`
+      : "세팅비 X";
   }
-  if (!it) return `${label} X — 클릭하면 컴퓨존 ${label} 목록에서 골라 모든 카드 견적서에 넣습니다(🧺 장바구니에도 같이 담김)`;
+  if (!it) return `${label} X`;
   const qty = (it.qty || 1) > 1 ? ` × ${it.qty}` : "";
-  const margin = kind === "monitor" || kind === "keyboard" ? ` · 별도 마진 ${Number(it.margin) || 0}%` : "";
-  return `${label} O — ${it.name} · ${fmt(it.price)}원${qty}${margin} (상품 번호 ${it.pno}) · 클릭: 바꾸기 / 마진 / 빼기`;
+  const margin = kind === "monitor" || kind === "keyboard" ? ` · M,K 마진 ${Number(it.margin) || 0}%` : "";
+  return `${label} O — ${it.name} · ${fmt(it.price)}원${qty}${margin} (상품 번호 ${it.pno}) · ➕ 추가옵션에서 바꿉니다`;
+}
+
+/** ③ 줄은 누르는 버튼이 아니라 표시만 한다: 고른(O) 것만 보이고 고르지 않은 것은 숨긴다. 💳 마진은 늘 보인다 */
+function syncExtraIndicators() {
+  const apple = currentStore === "apple";
+  const showIf = (sel, on) => $(sel)?.classList.toggle("ind-hidden", !on);
+  const ramLabel = $("#ram32ToggleLabel")?.textContent || "";
+  showIf("#btnMonitorToggle", includeMonitor);
+  showIf("#btnKeyboardToggle", includeKeyboard);
+  showIf("#btnRam32Toggle", $("#btnRam32Toggle")?.classList.contains("extra-on") || ramLabel === "RAM !");
+  showIf("#btnSetupToggle", includeSetup);
+  showIf("#btnUnitPriceToggle", showUnitPrices);
+  const chips = $("#customExtraChips");
+  if (chips) {
+    const rows = apple ? [] : quoteExtras.custom || [];
+    chips.innerHTML = rows.map((r) => `<span class="btn btn-outline btn-sm extra-toggle extra-on custom-extra-chip" title="📌 사용자 추가 품목 — ${escapeHtml(r.name)} · ${fmt(r.price)}원 × ${r.qty} · ➕ 추가옵션에서 바꿉니다">📌 ${escapeHtml(r.name)}</span>`).join("");
+  }
+  renderExtraOpt();
 }
 
 /** 🧠 RAM 을 고를 카드: 지금 선택한 카드(완제품 · 금액대별 조립PC, 메모리 슬롯 정보가 있는 것). 없으면 null */
@@ -2196,8 +2723,13 @@ function ramPickFor(q) {
   return q ? (quoteExtras.ram || {})[String(q.product_no)] || null : null;
 }
 
-/** 🧠 RAM 버튼: 지금 선택한 카드의 RAM 선택 상태(O/X)와 말풍선. 카드를 바꿀 때마다(renderDetail) 다시 맞춘다 */
+/** 🧠 RAM 표시: 지금 선택한 카드의 RAM 선택 상태(O/X)와 말풍선. 카드를 바꿀 때마다(renderDetail) 다시 맞춘다 */
 function syncRamButton() {
+  syncRamButtonState();
+  syncExtraIndicators();
+}
+
+function syncRamButtonState() {
   const btn = $("#btnRam32Toggle");
   if (!btn || currentStore === "apple") return;
   const q = ramCard();
@@ -2219,7 +2751,7 @@ function syncRamButton() {
     syncExtraToggleUI({
       included: false, labelSel: "#ram32ToggleLabel", btnSel: "#btnRam32Toggle", name: "RAM", text: "RAM !",
       title: `RAM ! — ${q.model || ""}: 저장해 둔 RAM(${saved.name})이 지금 이 카드에 맞지 않아 견적에 들어가지 않았습니다`
-        + "(빈 슬롯이 없어졌거나 컴퓨존 사양 변경 선택지가 바뀜). 클릭해서 다시 고르거나 빼세요",
+        + "(빈 슬롯이 없어졌거나 컴퓨존 사양 변경 선택지가 바뀜). ➕ 추가옵션에서 다시 고르거나 빼세요",
     });
     return;
   }
@@ -2227,9 +2759,9 @@ function syncRamButton() {
   const slotTxt = info.mb_slots ? `메인보드 슬롯 ${info.used}/${info.mb_slots} 사용` : "슬롯 수 모름";
   const card = `[${q.tab_label || q.tier || ""}] ${q.model || ""}`;
   let title;
-  if (!pick) title = `RAM X — ${card} · ${info.mem_type || ""} ${slotTxt}. 클릭: ${info.free === 0 ? "풀뱅크 → 컴퓨존 사양 변경 메모리 고르기" : "이 사양에 맞는 메모리를 골라 빈 슬롯에 추가"}`;
-  else if (pick.mode === "change") title = `RAM O (사양 변경) — ${card} · ${pick.name} × ${pick.ea}. 클릭: 바꾸기 / 빼기`;
-  else title = `RAM O (추가) — ${card} · ${pick.name} × ${pick.qty} 추가. 클릭: 바꾸기 / 빼기`;
+  if (!pick) title = `RAM X — ${card} · ${info.mem_type || ""} ${slotTxt}`;
+  else if (pick.mode === "change") title = `RAM O (사양 변경) — ${card} · ${pick.name} × ${pick.ea} · ➕ 추가옵션에서 바꿉니다`;
+  else title = `RAM O (추가) — ${card} · ${pick.name} × ${pick.qty} 추가 · ➕ 추가옵션에서 바꿉니다`;
   // (pick 은 서버 적용 결과라 수량은 빈 슬롯 수로 줄었을 수 있다)
   syncExtraToggleUI({ included: !!pick, labelSel: "#ram32ToggleLabel", btnSel: "#btnRam32Toggle", name: "RAM", title });
 }
@@ -2259,9 +2791,10 @@ function updateExtraButtonsVisibility() {
     setExtraNa(monitorBtn, notebook);
     setExtraNa(keyboardBtn, notebook);
     setExtraNa(setupBtn, notebook);
-    syncRamButton();
+    syncRamButtonState();
   }
   if (apple) [monitorBtn, keyboardBtn, setupBtn, $("#btnRam32Toggle")].forEach((b) => setExtraNa(b, false));
+  syncExtraIndicators();
 }
 
 /** 이 분류에 적용되지 않는 옵션 버튼을 흐리게 한다(disabled 대신 class — 말풍선이 계속 보이게). */
@@ -2276,7 +2809,7 @@ function setExtraNa(btn, na, labelSel = "", naText = "") {
 }
 
 function updateExtrasUI() {
-  // 모니터 · 키.마 · RAM: 컴퓨존에서 고른 상품이 있으면 O, 세팅비: 금액을 넣었으면 O
+  // 모니터 · 키.마 · RAM: 컴퓨존에서 고른 상품이 있으면 포함, 세팅비: 금액을 넣었으면 포함
   syncExtraToggleUI({
     included: includeMonitor,
     labelSel: "#monitorToggleLabel",
@@ -2320,8 +2853,79 @@ function applyQuoteExtras(extras) {
   includeKeyboard = !!quoteExtras.keyboard;
   includeRam32 = Object.keys(quoteExtras.ram || {}).length > 0;
   includeSetup = !!quoteExtras.setup;
+  syncExtraMarginUI();
   updateExtrasUI();
 }
+
+/** 모니터 · 키.마 공용 마진율(%) — 메인창 ③ 줄 [M,K] 버튼 */
+function extraMarginPercent() {
+  return Number(quoteExtras.margin) || 0;
+}
+
+// 💳 전체 마진 버튼처럼 누를 때마다 이 순서대로 순환한다
+const EXTRA_MARGIN_CYCLE = [30, 25, 20, 15, 10, 0];
+
+function nextExtraMargin() {
+  const at = EXTRA_MARGIN_CYCLE.indexOf(extraMarginPercent());
+  return EXTRA_MARGIN_CYCLE[(at + 1) % EXTRA_MARGIN_CYCLE.length];
+}
+
+function syncExtraMarginUI() {
+  const m = extraMarginPercent();
+  const label = $("#extraMarginLabel");
+  if (label) label.textContent = String(m);
+  const btn = $("#btnExtraMarginCycle");
+  if (!btn) return;
+  btn.classList.toggle("margin-cost", m === 0);
+  btn.title =
+    `🖥️ 모니터 · ⌨️ 키.마 마진 ${m}% — 클릭하면 ${nextExtraMargin()}%(으)로 바뀝니다\n` +
+    `${EXTRA_MARGIN_CYCLE.join(" → ")} 순으로 순환. 💳 전체 마진과 별개로, 만원 올림 없이 판매가 × (1 + 마진율)이 견적 단가가 되고 고르기 창 목록에도 그 단가로 나옵니다`;
+}
+
+/** 마진율을 저장하고, 품목은 그대로라 다시 수집하지 않고 카드 금액 · 열린 고르기 창 단가만 다시 그린다 */
+let extraMarginSeq = 0;
+
+async function saveExtraMargin(m) {
+  if (m === extraMarginPercent()) return;
+  // 빠르게 여러 번 눌러도 한 단계씩 넘어가게 화면부터 바꾸고, 마지막 요청의 응답만 반영한다
+  quoteExtras.margin = m;
+  ["monitor", "keyboard"].forEach((k) => { if (quoteExtras[k]) quoteExtras[k].margin = m; });
+  syncExtraMarginUI();
+  redrawForExtraMargin();
+  const seq = ++extraMarginSeq;
+  try {
+    const res = await fetch("/api/quote-extras-margin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ margin: m }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    if (seq === extraMarginSeq) applyQuoteExtras(data.extras);
+  } catch (e) {
+    alert("모니터 · 키.마 마진율을 저장하지 못했습니다: " + e.message);
+    await loadQuoteExtras();
+    redrawForExtraMargin();
+  }
+}
+
+function redrawForExtraMargin() {
+  renderExtraOpt();
+  if (quoteData?.quotes) {
+    renderTabs(quoteData.quotes);
+    renderDetail(quoteData.quotes);
+    applyResultView();
+  }
+  if (!$("#czExtraModal")?.classList.contains("hidden") && xpState.kind !== "ram") {
+    renderExtraCurrent();
+    if (xpState.data) renderExtraList(xpState.data);
+  }
+}
+
+$("#btnExtraMarginCycle")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  saveExtraMargin(nextExtraMargin());
+});
 
 async function loadQuoteExtras() {
   try {
@@ -2349,13 +2953,6 @@ async function saveQuoteExtra(kind, item, productNo = 0, { reload = true } = {})
   }
 }
 
-/** 상단 🖥️ · ⌨️ · 🧠 → 컴퓨존 목록 고르기 창, 🛠️ → 세팅비 금액 창 */
-function onExtraButton(kind) {
-  if ($(`.extra-toggle[data-extra="${kind}"]`)?.classList.contains("extra-na")) return;
-  if (kind === "setup") openSetupFeeModal();
-  else openExtraPicker(kind === "ram32" ? "ram" : kind);
-}
-
 function reloadQuotesForExtras(kind = "") {
   if (!hasLoadedOnce) return;
   // 지금 목록에 적용되지 않는 품목이면 다시 불러오지 않는다(Apple 은 세팅비만, 맞춤자동견적 · 노트북은 RAM 제외)
@@ -2373,39 +2970,198 @@ function reloadQuotesForExtras(kind = "") {
   }
 }
 
-$("#btnMonitorToggle")?.addEventListener("click", () => onExtraButton("monitor"));
-$("#btnKeyboardToggle")?.addEventListener("click", () => onExtraButton("keyboard"));
-$("#btnRam32Toggle")?.addEventListener("click", () => onExtraButton("ram32"));
-$("#btnSetupToggle")?.addEventListener("click", () => onExtraButton("setup"));
+// ---------- ➕ 추가옵션 창: ③ 줄 표시들의 실제 설정 ----------
+const xoModal = $("#extraOptModal");
+let xoCustomDraft = []; // 사용자 추가 품목 편집 중인 줄 [{name, price, qty}] — 💾 적용 전까지 서버에 보내지 않는다
+const XO_CUSTOM_MAX = 10; // 서버 quote_info.CUSTOM_EXTRA_MAX 와 같게
 
-// 🛠️ 세팅비: 사용자가 넣은 금액이 모든 카드 견적서에 '초기 세팅비' 줄로 들어간다(0 · 빈칸 = 빼기)
-function openSetupFeeModal() {
-  const input = $("#setupFeeInput");
-  input.value = quoteExtras.setup?.price ? String(quoteExtras.setup.price) : "";
-  $("#setupFeeClear").disabled = !quoteExtras.setup;
-  $("#setupFeeStatus").textContent = "";
-  show($("#setupFeeModal"));
-  setTimeout(() => input.focus(), 30);
+// 추가옵션 칸(.xo-body)은 하나뿐이고, 맨 위 창과 ⚙️ 설정의 ➕ 추가옵션 탭 중 지금 여는 쪽으로 옮겨 쓴다
+const xoBody = xoModal?.querySelector(".xo-body");
+
+/** 추가옵션 칸이 창이든 설정 탭이든 화면에 보이는지. 시작할 때 이 선언보다 먼저 불릴 수 있어 xoBody 를 쓰지 않는다 */
+function xoOpen() {
+  const b = document.querySelector(".xo-body");
+  return !!b && b.offsetParent !== null;
 }
 
+function xoModalOpen() {
+  return !!xoModal && !xoModal.classList.contains("hidden");
+}
+
+/** 칸을 저장된 값으로 다시 채운다(저장하지 않은 사용자 품목 편집은 버림) */
+function xoPrepare() {
+  xoCustomDraft = (quoteExtras.custom || []).map((r) => ({ ...r }));
+  if (!xoCustomDraft.length) xoCustomDraft.push({ name: "", price: "", qty: 1 });
+  $("#setupFeeInput").value = quoteExtras.setup?.price ? String(quoteExtras.setup.price) : "";
+  $("#xoCustomStatus").textContent = "";
+  renderXoCustomRows();
+  renderExtraOpt();
+}
+
+function openExtraOpt() {
+  if (!xoModal || !xoBody) return;
+  xoModal.querySelector(".xo-modal").appendChild(xoBody);
+  show(xoModal);
+  xoPrepare();
+}
+
+/** ⚙️ 설정의 ➕ 추가옵션 탭 */
+function mountExtraOptInSettings() {
+  const host = $("#xoSettingsHost");
+  if (!host || !xoBody) return;
+  hide(xoModal);
+  host.appendChild(xoBody);
+  xoPrepare();
+}
+
+function closeExtraOpt() {
+  hide(xoModal);
+}
+
+/** 모니터 · 키.마 현재 선택 글자 */
+function xoPickText(kind) {
+  const it = quoteExtras[kind];
+  if (!it) return `<span class="xo-off">선택 없음 (X)</span>`;
+  const m = extraMarginPercent();
+  return `<span class="xo-on">O</span> <a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(it.pno)}" target="_blank" rel="noopener">${escapeHtml(it.name)}</a>
+    · 견적 <b>${fmt(separateMarginUnit(it.price, m))}</b> <span class="xo-hint">(컴퓨존 ${fmt(it.price)} + M,K ${m}%)</span>`;
+}
+
+/** 창이 열려 있을 때만 현재 상태로 다시 그린다(③ 줄 표시가 바뀔 때마다 불림). 사용자 추가 품목 편집 칸은 건드리지 않는다 */
+function renderExtraOpt() {
+  if (!xoOpen()) return;
+  const apple = currentStore === "apple";
+  const notebook = currentCat === "price" && priceTargetType === "notebook";
+  $("#xoNotice").textContent = apple
+    ? "🍎 Apple 견적에는 Mac 의 초기 세팅비만 적용됩니다(모니터 · 키.마 · RAM · 단가표시 · 마진 · 사용자 추가 품목은 컴퓨존 견적에만)."
+    : notebook ? "💻 노트북 견적에는 모니터 · 키.마 · RAM · 세팅비 · 사용자 추가 품목이 들어가지 않습니다." : "";
+  $("#xoMonitorCur").innerHTML = xoPickText("monitor");
+  $("#xoKeyboardCur").innerHTML = xoPickText("keyboard");
+  $$("[data-xo-remove]").forEach((b) => { b.disabled = !quoteExtras[b.dataset.xoRemove]; });
+  // RAM: 지금 선택한 카드 기준
+  const q = ramCard();
+  const ramCur = $("#xoRamCur");
+  if (!q) {
+    ramCur.innerHTML = `<span class="xo-off">${currentCat === "custom" ? "맞춤자동견적은 위자드의 램 구성을 따릅니다" : "메모리 슬롯 정보가 있는 완제품 · 금액대별 조립PC 카드를 먼저 고르세요"}</span>`;
+  } else {
+    const pick = q.ram_pick?.mode ? q.ram_pick : null;
+    const saved = ramPickFor(q);
+    const card = escapeHtml(`[${q.tab_label || q.tier || ""}] ${q.model || ""}`);
+    ramCur.innerHTML = pick
+      ? `<span class="xo-on">O</span> ${card} · ${escapeHtml(pick.name)} × ${pick.mode === "change" ? pick.ea : pick.qty} ${pick.mode === "change" ? "(사양 변경)" : "추가"}`
+      : saved ? `<span class="xo-warn">!</span> ${card} · 저장한 RAM(${escapeHtml(saved.name)})이 지금 카드에 맞지 않습니다`
+        : `<span class="xo-off">X</span> ${card} · ${escapeHtml(q.ram_info?.mem_type || "")}`;
+  }
+  $("#xoRamPick").disabled = !q;
+  $("#xoRamRemove").disabled = !(q && ramPickFor(q));
+  $("#setupFeeClear").disabled = !quoteExtras.setup;
+  if (document.activeElement !== $("#setupFeeInput")) {
+    $("#setupFeeInput").value = quoteExtras.setup?.price ? String(quoteExtras.setup.price) : "";
+  }
+  $("#xoUnitCur").innerHTML = showUnitPrices
+    ? `<span class="xo-on">O</span> 품목별 단가 · 금액을 표시합니다`
+    : `<span class="xo-off">X</span> 품목별 단가 · 금액을 숨기고 합계만 보여 줍니다`;
+  $("#xoUnitToggle").textContent = showUnitPrices ? "단가 숨기기" : "단가 표시하기";
+  $("#xoMarginCur").textContent = `${marginFullLabel(quoteMarginPercent)} — 본체 부품 · RAM · 세팅비 · 사용자 추가 품목에 붙습니다(${MARGIN_CYCLE.map(marginButtonLabel).join(" → ")} 순환)`;
+  const mb = $("#xoMarginCycle");
+  mb.textContent = `💳 ${marginButtonLabel(quoteMarginPercent)}`;
+  mb.classList.toggle("margin-cost", quoteMarginPercent === 0);
+}
+
+function renderXoCustomRows() {
+  const tbody = $("#xoCustomRows");
+  if (!tbody) return;
+  tbody.innerHTML = xoCustomDraft.map((r, i) => `
+    <tr>
+      <td><input type="text" class="xo-c-name" data-i="${i}" value="${escapeHtml(r.name || "")}" maxlength="200" placeholder="품명 (예: 무선 공유기)" /></td>
+      <td><input type="number" class="xo-c-price" data-i="${i}" value="${escapeHtml(String(r.price ?? ""))}" step="1000" placeholder="0" /></td>
+      <td><input type="number" class="xo-c-qty" data-i="${i}" value="${escapeHtml(String(r.qty || 1))}" min="1" max="99" /></td>
+      <td><button type="button" class="btn btn-outline btn-sm xo-c-del" data-i="${i}" title="이 줄 지우기">✕</button></td>
+    </tr>`).join("");
+  $("#xoCustomAdd").disabled = xoCustomDraft.length >= XO_CUSTOM_MAX;
+}
+
+async function saveXoCustom() {
+  const status = $("#xoCustomStatus");
+  const items = xoCustomDraft
+    .map((r) => ({ name: String(r.name || "").trim(), price: Math.round(Number(r.price) || 0), qty: Math.max(1, Math.round(Number(r.qty) || 1)) }))
+    .filter((r) => r.name && r.price);
+  status.textContent = "⏳ 저장 중…";
+  try {
+    const res = await fetch("/api/quote-extras-custom", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    applyQuoteExtras(data.extras);
+    xoCustomDraft = (quoteExtras.custom || []).map((r) => ({ ...r }));
+    if (!xoCustomDraft.length) xoCustomDraft.push({ name: "", price: "", qty: 1 });
+    renderXoCustomRows();
+    status.textContent = items.length ? `✔ ${items.length}줄을 모든 카드 견적서에 넣었습니다` : "✔ 사용자 추가 품목을 모두 뺐습니다";
+    reloadQuotesForExtras("custom");
+  } catch (e) {
+    status.textContent = "⚠️ " + e.message;
+  }
+}
+
+$("#btnNavExtraOpt")?.addEventListener("click", openExtraOpt);
+$("#xoClose")?.addEventListener("click", closeExtraOpt);
+xoBody?.addEventListener("click", async (e) => {
+  const pick = e.target.closest("[data-xo-pick]");
+  if (pick) { openExtraPicker(pick.dataset.xoPick); return; }
+  const rm = e.target.closest("[data-xo-remove]");
+  if (rm) {
+    try { await saveQuoteExtra(rm.dataset.xoRemove, null); } catch (err) { alert("⚠️ " + err.message); }
+    return;
+  }
+  const del = e.target.closest(".xo-c-del");
+  if (del) {
+    xoCustomDraft.splice(Number(del.dataset.i), 1);
+    if (!xoCustomDraft.length) xoCustomDraft.push({ name: "", price: "", qty: 1 });
+    renderXoCustomRows();
+  }
+});
+xoBody?.addEventListener("input", (e) => {
+  const i = Number(e.target.dataset.i);
+  if (!xoCustomDraft[i]) return;
+  if (e.target.classList.contains("xo-c-name")) xoCustomDraft[i].name = e.target.value;
+  else if (e.target.classList.contains("xo-c-price")) xoCustomDraft[i].price = e.target.value;
+  else if (e.target.classList.contains("xo-c-qty")) xoCustomDraft[i].qty = e.target.value;
+});
+$("#xoCustomAdd")?.addEventListener("click", () => {
+  if (xoCustomDraft.length >= XO_CUSTOM_MAX) return;
+  xoCustomDraft.push({ name: "", price: "", qty: 1 });
+  renderXoCustomRows();
+  [...$$("#xoCustomRows .xo-c-name")].pop()?.focus();
+});
+$("#xoCustomSave")?.addEventListener("click", saveXoCustom);
+$("#xoRamPick")?.addEventListener("click", () => openExtraPicker("ram"));
+$("#xoRamRemove")?.addEventListener("click", async () => {
+  const q = ramCard();
+  if (!q) return;
+  try { await saveQuoteExtra("ram", null, q.product_no); } catch (err) { alert("⚠️ " + err.message); }
+});
+
+// 🛠️ 세팅비: 넣은 금액이 모든 카드 견적서에 '초기 세팅비' 줄로 들어간다(0 · 빈칸 = 빼기)
 async function applySetupFee(remove = false) {
   const price = remove ? 0 : Math.max(0, Math.round(Number(String($("#setupFeeInput").value).replace(/[^\d]/g, "")) || 0));
   try {
     await saveQuoteExtra("setup", price > 0 ? { price } : null);
-    hide($("#setupFeeModal"));
+    if (remove) $("#setupFeeInput").value = "";
   } catch (e) {
-    $("#setupFeeStatus").textContent = "⚠️ " + e.message;
+    alert("⚠️ " + e.message);
   }
 }
 $("#setupFeeApply")?.addEventListener("click", () => applySetupFee(false));
 $("#setupFeeClear")?.addEventListener("click", () => applySetupFee(true));
-$("#setupFeeClose")?.addEventListener("click", () => hide($("#setupFeeModal")));
 $("#setupFeeInput")?.addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); applySetupFee(false); }
 });
 
 // 단가 표시 여부는 화면 표기만 바꾸므로 견적을 다시 불러오지 않는다.
-$("#btnUnitPriceToggle")?.addEventListener("click", () => {
+$("#xoUnitToggle")?.addEventListener("click", () => {
   showUnitPrices = !showUnitPrices;
   updateExtrasUI();
   if (quoteData?.quotes) renderDetail(quoteData.quotes);
@@ -2433,9 +3189,11 @@ function syncMarginUI() {
   if (!btn) return;
   const next = MARGIN_CYCLE[(MARGIN_CYCLE.indexOf(quoteMarginPercent) + 1) % MARGIN_CYCLE.length];
   btn.classList.toggle("margin-cost", quoteMarginPercent === 0);
-  btn.title =
-    `현재 ${marginFullLabel(quoteMarginPercent)} — 클릭하면 ${marginFullLabel(next)}(으)로 바뀝니다\n` +
-    MARGIN_CYCLE.map(marginButtonLabel).join(" → ") + " 순으로 순환";
+  btn.title = `현재 ${marginFullLabel(quoteMarginPercent)} — 맨 위 ➕ 추가옵션에서 바꿉니다`;
+  const xoBtn = $("#xoMarginCycle");
+  if (xoBtn) {
+    xoBtn.title = `클릭하면 ${marginFullLabel(next)}(으)로 바뀝니다 · ` + MARGIN_CYCLE.map(marginButtonLabel).join(" → ") + " 순으로 순환";
+  }
 }
 
 function setQuoteMargin(percent) {
@@ -2456,7 +3214,7 @@ function cycleQuoteMargin() {
   setQuoteMargin(MARGIN_CYCLE[(at + 1) % MARGIN_CYCLE.length]);
 }
 
-$("#btnMarginCycle")?.addEventListener("click", (e) => {
+$("#xoMarginCycle")?.addEventListener("click", (e) => {
   e.preventDefault();
   cycleQuoteMargin();
 });
@@ -2953,6 +3711,14 @@ document.addEventListener("keydown", (e) => {
     hide(cxModal);
     return;
   }
+  if (xoModalOpen()) {
+    closeExtraOpt();
+    return;
+  }
+  if (wbOpen()) {
+    hide(wbModal);
+    return;
+  }
   // 메일 발송 창 위의 앱 비밀번호 안내만 닫는다(아래 발송 창의 입력은 그대로)
   const pwHelp = $("#appPwHelpModal");
   if (pwHelp && !pwHelp.classList.contains("hidden")) {
@@ -3282,6 +4048,7 @@ const SETTINGS_TAB_TITLES = {
   archive: ["🗂️ 견적서 목록", "직접 작성한 견적(작성본) · 내려받은 Excel 견적서(보관 파일) · 새 견적 만들기"],
   taskreport: ["📋 작업내역서 목록", "출장 · 수리 작업내역서 작성 · 검색 · 열기 · 백업"],
   statement: ["🧾 거래명세서 목록", "거래명세표 작성 · 열기 · 인쇄 · 서명본 보관"],
+  extraopt: ["➕ 추가옵션", "모니터 · 키.마 · RAM · 세팅비 · 단가표시 · 마진 · 사용자 추가 품목 (메인창 ③ 줄에는 고른 것만 표시)"],
 };
 
 function switchSettingsTab(tab) {
@@ -3312,6 +4079,8 @@ function switchSettingsTab(tab) {
     loadTrBackupDir();
   } else if (tab === "statement") {
     loadTsList();
+  } else if (tab === "extraopt") {
+    mountExtraOptInSettings();
   }
 }
 
@@ -5912,7 +6681,7 @@ var XP_KINDS = {
   keyboard: { title: "⌨️ 컴퓨존 키보드+마우스 세트 고르기", label: "키.마" },
   ram: { title: "🧠 RAM 고르기", label: "RAM" }, // 지금 선택한 카드 기준(openExtraPicker 가 제목을 카드로 바꿈)
 };
-const xpState = { kind: "monitor", div: "", page: 1, q: "", order: "recommand", seq: 0, card: null, mem: "", ramMode: "" };
+const xpState = { kind: "monitor", div: "", page: 1, q: "", order: "recommand", seq: 0, card: null, mem: "", ramMode: "", data: null };
 
 /** 고르기 창 위쪽: 지금 고른 상품 · [✕ 빼기]. RAM 은 카드 메모리 · 슬롯 정보와 (추가일 때) 수량 */
 function renderExtraCurrent() {
@@ -5944,19 +6713,18 @@ function renderExtraCurrent() {
     return;
   }
   const it = quoteExtras[kind];
-  const m = Number(it?.margin) || 0;
+  const m = extraMarginPercent();
   box.innerHTML = it
     ? `<span class="cx-cur-label">현재 선택</span>
        <a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(it.pno)}" target="_blank" rel="noopener" title="컴퓨존 상품 페이지 (상품 번호 ${escapeHtml(String(it.pno))})">🔗 ${escapeHtml(it.name)}</a>
-       <b>${fmt(it.price)}원</b>
-       <span class="cx-margin-tag">· 마진 ${m}% → 견적 ${fmt(separateMarginUnit(it.price, m))}원</span>
-       <button type="button" class="btn btn-sm btn-outline" id="cxMargin" data-ib-skip title="이 품목의 마진율만 바꿉니다(전체 마진 버튼과 별개)">✏️ 마진</button>${removeBtn}`
+       <b>${fmt(separateMarginUnit(it.price, m))}원</b>
+       <span class="cx-margin-tag">· 컴퓨존 ${fmt(it.price)}원 + 마진 ${m}%</span>${removeBtn}`
     : `<span class="cx-cur-label">선택 없음</span><span class="cx-cur-none">[선택]을 누르면 모든 카드 견적서에 들어갑니다</span>`;
 }
 
 function openExtraPicker(kind) {
   if (!XP_KINDS[kind]) return;
-  Object.assign(xpState, { kind, div: "", page: 1, q: "", order: "recommand", card: null, mem: "", ramMode: "" });
+  Object.assign(xpState, { kind, div: "", page: 1, q: "", order: "recommand", card: null, mem: "", ramMode: "", data: null });
   let title = XP_KINDS[kind].title;
   if (kind === "ram") {
     const q = ramCard();
@@ -6040,6 +6808,14 @@ async function loadExtraList() {
     return;
   }
   if (seq !== xpState.seq) return;
+  xpState.data = data;
+  renderExtraList(data);
+}
+
+/** 고르기 창 목록. 모니터 · 키.마는 ③ 줄 마진율을 붙인 견적 단가로 보여 주고 컴퓨존 판매가는 아래에 작게 둔다 */
+function renderExtraList(data) {
+  const { kind, q } = xpState;
+  const status = $("#cxStatus");
   // 소분류 탭 · 정렬
   const divs = [{ no: "", name: "전체" }, ...(data.divs || [])];
   $("#cxDivs").innerHTML = divs.map((d) => `<button type="button" class="btn btn-sm cx-div${d.no === xpState.div ? " active" : ""}" data-div="${escapeHtml(d.no)}" data-ib-skip>${escapeHtml(d.name)}</button>`).join("");
@@ -6051,18 +6827,32 @@ async function loadExtraList() {
   const ramAdd = kind === "ram" ? ramPickFor(xpState.card) : null;
   const curPno = String((kind === "ram" ? (ramAdd?.mode === "add" ? ramAdd.pno : "") : quoteExtras[kind]?.pno) || "");
   const memNote = kind === "ram" && xpState.mem ? ` · ${xpState.mem} 데스크톱 메모리만(노트북용 · 서버용 · 다른 규격 제외)` : "";
-  status.textContent = `${data.label} ${Number(data.total || 0).toLocaleString("ko-KR")}개${memNote} · ${data.page} / ${data.pages} 쪽${q ? ` · 검색 "${q}"` : ""} — [선택]을 누르면 ${kind === "ram" ? "기존 메모리는 그대로 두고 빈 슬롯에 추가됩니다" : "모델명 · 컴퓨존 판매가가 견적에 들어갑니다"}`;
+  const m = kind === "ram" ? null : extraMarginPercent();
+  status.textContent = `${data.label} ${Number(data.total || 0).toLocaleString("ko-KR")}개${memNote} · ${data.page} / ${data.pages} 쪽${q ? ` · 검색 "${q}"` : ""} — ${kind === "ram" ? "[선택]을 누르면 기존 메모리는 그대로 두고 빈 슬롯에 추가됩니다" : `단가는 컴퓨존 판매가 + 마진 ${m}%(메인창 ③ 줄) · [선택]을 누르면 이 단가로 견적에 들어갑니다`}`;
+  const priceCell = (it) => m == null
+    ? fmt(it.price)
+    : `${fmt(separateMarginUnit(it.price, m))}${m > 0 ? `<div class="cx-cost">컴퓨존 ${fmt(it.price)}</div>` : ""}`;
   $("#cxList").innerHTML = (data.items || []).map((it) => `
     <tr class="${String(it.pno) === curPno ? "is-current" : ""}">
       <td class="cx-img">${it.image ? `<img src="${escapeHtml(it.image)}" alt="" loading="lazy" />` : ""}</td>
       <td class="cx-name"><a href="${escapeHtml(it.url)}" target="_blank" rel="noopener" title="컴퓨존 상품 페이지 열기">${escapeHtml(it.name)}</a><div class="cx-spec">${escapeHtml(it.spec || "")}</div></td>
-      <td class="cx-price">${fmt(it.price)}</td>
-      <td class="cx-act"><button type="button" class="btn btn-primary btn-sm cx-pick" data-pno="${it.pno}" data-ib-skip>${String(it.pno) === curPno ? "✔ 선택됨" : "선택"}</button></td>
+      <td class="cx-price">${priceCell(it)}</td>
+      <td class="cx-act"><button type="button" class="btn btn-primary btn-sm cx-pick" data-pno="${it.pno}" data-ib-skip>${String(it.pno) === curPno ? "✔ 선택됨" : "선택"}</button>
+        <div class="cx-wb"><button type="button" class="btn btn-outline btn-xs cx-wish" data-pno="${it.pno}" data-ib-skip title="☆ 찜 — 이 상품을 지금 단가로 ⭐ 찜 목록에 남깁니다(다시 누르면 빠짐)">☆</button><button type="button" class="btn btn-outline btn-xs cx-basket" data-pno="${it.pno}" data-ib-skip title="📦 견적 바구니에 이 단가로 한 줄 담습니다(견적 카드에는 넣지 않음)">📦</button></div></td>
     </tr>`).join("") || `<tr><td colspan="4" class="cx-empty">상품이 없습니다. 검색어나 분류를 바꿔 보세요.</td></tr>`;
   $("#cxList").querySelectorAll(".cx-pick").forEach((b) => {
     const it = data.items.find((x) => String(x.pno) === b.dataset.pno);
     b.addEventListener("click", () => pickExtraItem(it));
   });
+  $("#cxList").querySelectorAll(".cx-wish, .cx-basket").forEach((b) => {
+    const it = data.items.find((x) => String(x.pno) === b.dataset.pno);
+    b.addEventListener("click", () => {
+      const w = wbFromExtra(kind, it);
+      if (b.classList.contains("cx-wish")) toggleWish(w, b);
+      else if (w) addToBasket([w.row], b);
+    });
+  });
+  wbSyncWishButtons();
   // 쪽 이동: 처음 · 이전 · 앞뒤 몇 쪽 · 다음
   const p = data.page, last = data.pages;
   const nums = [];
@@ -6076,11 +6866,9 @@ async function pickExtraItem(it, qty) {
   const status = $("#cxStatus");
   try {
     const item = { name: it.name, pno: it.pno, price: it.price, spec: it.spec || "" };
-    if (xpState.kind !== "ram") {
-      openExtraMarginModal(xpState.kind, item); // 모니터 · 키.마: 마진율을 정한 뒤 저장한다
-      return;
+    if (xpState.kind === "ram") {
+      Object.assign(item, { product_no: xpState.card.product_no, mode: "add", qty: qty || Number($("#cxQty")?.value) || 1 });
     }
-    Object.assign(item, { product_no: xpState.card.product_no, mode: "add", qty: qty || Number($("#cxQty")?.value) || 1 });
     await saveQuoteExtra(xpState.kind, item);
     hide($("#czExtraModal"));
   } catch (e) {
@@ -6088,66 +6876,6 @@ async function pickExtraItem(it, qty) {
     status.classList.add("is-error");
   }
 }
-
-// 모니터 · 키.마 별도 마진율 창: 고르기 창에서 [선택]하면(새 상품) 또는 [✏️ 마진]을 누르면(지금 상품) 연다.
-// 고른 상품 · 마진을 함께 POST /api/quote-extras/{kind} 로 저장한다(app_settings.json quote_extras[kind].margin).
-const emState = { kind: "", item: null };
-
-function extraMarginInputValue() {
-  return Math.min(200, Math.max(0, Math.round(Number($("#extraMarginInput").value) || 0)));
-}
-
-function renderExtraMarginPreview() {
-  const it = emState.item;
-  if (!it) return;
-  const m = extraMarginInputValue();
-  $("#extraMarginPreview").textContent = `견적 단가 ${fmt(separateMarginUnit(it.price, m))}원`;
-}
-
-function openExtraMarginModal(kind, item) {
-  const prev = quoteExtras[kind];
-  emState.kind = kind;
-  emState.item = item;
-  $("#extraMarginTitle").textContent = kind === "monitor" ? "🖥️ 모니터 마진율" : "⌨️ 키.마 마진율";
-  $("#extraMarginItem").innerHTML = `${escapeHtml(item.name)}<br>컴퓨존 판매가 <b>${fmt(item.price)}원</b>`;
-  const input = $("#extraMarginInput");
-  input.value = String(Number(item.margin ?? prev?.margin) || 0);
-  $("#extraMarginStatus").textContent = "";
-  renderExtraMarginPreview();
-  show($("#extraMarginModal"));
-  setTimeout(() => { input.focus(); input.select(); }, 30);
-}
-
-async function applyExtraMargin() {
-  if (!emState.item) return;
-  try {
-    const sameItem = String(quoteExtras[emState.kind]?.pno || "") === String(emState.item.pno);
-    await saveQuoteExtra(emState.kind, { ...emState.item, margin: extraMarginInputValue() }, 0, { reload: !sameItem });
-    hide($("#extraMarginModal"));
-    hide($("#czExtraModal"));
-  } catch (e) {
-    $("#extraMarginStatus").textContent = "⚠️ 저장하지 못했습니다: " + e.message;
-  }
-}
-
-$("#extraMarginInput")?.addEventListener("input", renderExtraMarginPreview);
-$("#extraMarginInput")?.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { e.preventDefault(); applyExtraMargin(); }
-});
-$("#extraMarginModal")?.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-em-pct]");
-  if (!b) return;
-  $("#extraMarginInput").value = b.dataset.emPct;
-  renderExtraMarginPreview();
-});
-$("#extraMarginApply")?.addEventListener("click", applyExtraMargin);
-$("#extraMarginClose")?.addEventListener("click", () => hide($("#extraMarginModal")));
-
-$("#czExtraModal")?.addEventListener("click", (e) => {
-  if (!e.target.closest("#cxMargin")) return;
-  const it = quoteExtras[xpState.kind];
-  if (it) openExtraMarginModal(xpState.kind, { name: it.name, pno: it.pno, price: it.price, spec: it.spec || "", margin: it.margin || 0 });
-});
 
 $("#czExtraModal")?.addEventListener("click", async (e) => {
   if (!e.target.closest("#cxRemove")) return;
@@ -6252,6 +6980,12 @@ let mqPreviewSeq = 0;
 
 function mqDigits(v) {
   return String(v ?? "").replace(/[^\d]/g, "");
+}
+
+/** 단가 칸: 할인 줄은 앞에 - 를 붙여 음수로 적는다 */
+function mqSigned(v) {
+  const d = mqDigits(v).slice(0, 12);
+  return d ? (/^\s*-/.test(String(v ?? "")) ? -Number(d) : Number(d)) : 0;
 }
 
 function mqFmt(n) {
@@ -6655,7 +7389,7 @@ function getMqItems({ keepEmpty = false } = {}) {
     category: tr.querySelector(".mq-cat").value.trim(),
     name: tr.querySelector(".mq-name").value.trim(),
     qty: Math.max(1, Number(mqDigits(tr.querySelector(".mq-qty").value)) || 1),
-    unit_price: Number(mqDigits(tr.querySelector(".mq-price").value)) || 0,
+    unit_price: mqSigned(tr.querySelector(".mq-price").value),
   }));
   return keepEmpty ? items : items.filter((it) => it.name);
 }
@@ -6664,7 +7398,7 @@ function calcMqTotal() {
   let total = 0;
   document.querySelectorAll("#mqItemsTbody .mq-row").forEach((tr) => {
     const qty = Math.max(1, Number(mqDigits(tr.querySelector(".mq-qty").value)) || 1);
-    const price = Number(mqDigits(tr.querySelector(".mq-price").value)) || 0;
+    const price = mqSigned(tr.querySelector(".mq-price").value);
     const cat = tr.querySelector(".mq-cat").value.trim();
     const named = tr.querySelector(".mq-name").value.trim();
     const amount = named || price ? qty * price : 0;
@@ -6770,8 +7504,9 @@ $("#mqEditPane")?.addEventListener("input", (e) => {
     return;
   }
   if (el.classList.contains("mq-price")) {
+    const neg = /^\s*-/.test(el.value);
     const d = mqDigits(el.value).slice(0, 12);
-    el.value = d ? mqFmt(Number(d)) : "";
+    el.value = d ? (neg ? "-" : "") + mqFmt(Number(d)) : neg ? "-" : "";
   } else if (el.classList.contains("mq-qty")) {
     el.value = mqDigits(el.value).slice(0, 4);
   }

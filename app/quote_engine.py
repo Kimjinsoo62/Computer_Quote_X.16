@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime
 from typing import Any
 
-from app.quote_info import extra_item_margins, extra_item_prices, extra_item_products
+from app.quote_info import extra_custom_rows, extra_item_margins, extra_item_prices, extra_item_products
 from app.config import (
     AI_STORE_TITLE,
     AI_STORE_URL,
@@ -54,6 +54,7 @@ from app.config import (
 # 모니터·키보드마우스 등 공통 추가 항목 합계 (수량 0 항목은 별도청구로 제외)
 EXTRA_ITEMS_TOTAL = sum(price * qty for _, _, price, qty in EXTRA_ITEMS)
 KEYBOARD_EXTRA_CAT = "키보드마우스"
+TECH_SUPPORT_CAT = "기술지원"
 DISCOUNT_CAT = "할인"
 
 
@@ -93,6 +94,8 @@ def _active_extras(
             continue
         if cat == SETUP_EXTRA_CAT and not include_setup:
             continue
+        if cat == TECH_SUPPORT_CAT:
+            rows.extend(extra_custom_rows())  # ➕ 추가옵션의 사용자 품목은 별도청구 안내 줄 바로 앞에
         rows.append(_priced_extra(item, prices))
     return rows
 

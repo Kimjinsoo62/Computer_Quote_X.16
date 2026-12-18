@@ -2693,7 +2693,7 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 /* ── 견적 대분류 (🏪 완제품 · 🛠️ 맞춤자동견적 · 💵 금액대별 견적) + 소분류 줄 ── */
 .cz-flow { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
 .cz-flow .hero-actions { margin-bottom: 0; align-items: center; }
-.cz-main-row .cz-main-btn { flex: 0 1 220px; justify-content: center; }
+.cz-main-row .cz-main-btn, .cz-main-row .cz-direct-btn { flex: 0 0 auto; min-width: 110px; min-height: 22px; padding: 3px 10px; justify-content: center; }
 .cz-sub-row .btn { flex: 0 0 auto; min-width: 96px; justify-content: center; }
 /* 고르지 않은 대분류 버튼: 본래 색을 흰색과 반반 섞은 파스텔 톤. 고른 버튼(.active)만 본래 진한 색 */
 .cz-main-btn:not(.active) {
@@ -2725,8 +2725,8 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 #navCustomer.nav-cust-err { border-color: var(--red); }
 /* 컴퓨존 카드: 📄 견적서 만들기 · 🧺 장바구니 + ⋯ 더보기(나머지 버튼 줄) · ✍️ 직접 작성 */
 .summary-card .card-actions.card-actions-main { display: flex; flex-wrap: nowrap; }
-.summary-card .card-actions-main .btn.btn-card-main { flex: 1 1 0; width: auto; justify-content: center; font-weight: 700; }
-.summary-card .card-actions-main .btn.btn-card-more { flex: 0 0 auto; width: auto; padding: 0 10px; }
+.summary-card .card-actions-main .btn { flex: 0 0 30px; width: 30px; min-width: 0; padding: 0; font-size: 1.1rem; line-height: 1; justify-content: center; }
+.summary-card .card-actions-main .btn.btn-card-more.is-open { background: var(--primary); border-color: var(--primary); color: #fff; }
 .summary-card .card-actions-main .btn-excel-one {
   background: linear-gradient(135deg, #059669, #10b981); color: #fff; border-color: #059669;
 }
@@ -2979,14 +2979,46 @@ html[data-theme="light"] .calc-panel { box-shadow: 0 12px 32px rgba(15, 23, 42, 
 .setup-fee-body input { width: 100%; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--card2); color: var(--text); font-size: 1.05rem; text-align: right; }
 .setup-fee-actions { display: flex; gap: 6px; justify-content: flex-end; }
 .setup-fee-status { margin: 0; color: var(--red); min-height: 1.2em; font-size: 0.9rem; }
-#setupFeeModal { z-index: 260; }
-#extraMarginModal { z-index: 270; }
-.extra-margin-item { line-height: 1.5; word-break: keep-all; }
-.extra-margin-item b { color: var(--accent); }
-.extra-margin-presets { display: flex; gap: 4px; flex-wrap: wrap; }
-.extra-margin-presets .btn { flex: 1; min-width: 0; }
-.extra-margin-preview { font-weight: 700; text-align: right; }
+/* ③ 줄: 누르는 버튼이 아닌 표시. 고르지 않은 것은 숨긴다 (app.js syncExtraIndicators) */
+.extra-indicator { cursor: default; }
+.extra-indicator:hover { transform: none; filter: none; box-shadow: none; }
+.extra-indicator.ind-hidden { display: none !important; }
+.custom-extra-chips { display: contents; }
+.custom-extra-chip { cursor: default; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+/* ➕ 추가옵션 창 */
+.xo-modal { max-width: 860px; }
+.xo-body { display: flex; flex-direction: column; gap: 8px; }
+.xo-settings-host { max-width: 900px; overflow-y: auto; }
+.xo-notice { margin: 0; color: var(--accent); }
+.xo-notice:empty { display: none; }
+.xo-table, .xo-custom-table { width: 100%; border-collapse: collapse; }
+.xo-table th { width: 96px; text-align: left; white-space: nowrap; padding: 5px 6px; vertical-align: middle; }
+.xo-table td { padding: 5px 6px; vertical-align: middle; border-top: 1px solid var(--border); }
+.xo-table tr:first-child td { border-top: none; }
+.xo-table th { border-top: 1px solid var(--border); }
+.xo-table tr:first-child th { border-top: none; }
+.xo-cur { line-height: 1.45; word-break: keep-all; }
+.xo-cur a { color: var(--text); font-weight: 600; }
+.xo-cur input[type="number"] { width: 130px; margin-right: 6px; }
+.xo-act { width: 168px; text-align: right; white-space: nowrap; }
+.xo-act .btn + .btn { margin-left: 4px; }
+.xo-on { color: #10b981; font-weight: 700; }
+.xo-off { color: var(--muted); }
+.xo-warn { color: var(--red); font-weight: 700; }
+.xo-hint { color: var(--muted); font-size: 0.9rem; }
+.xo-custom { border-top: 1px solid var(--border); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.xo-custom-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.xo-custom-table th { text-align: left; font-weight: 600; color: var(--muted); padding: 2px 4px; }
+.xo-custom-table td { padding: 2px 4px; }
+.xo-custom-table input { width: 100%; box-sizing: border-box; }
+.xo-custom-table td:nth-child(2) { width: 130px; }
+.xo-custom-table td:nth-child(3) { width: 64px; }
+.xo-custom-table td:nth-child(4) { width: 34px; }
+.xo-custom-actions { display: flex; gap: 8px; align-items: center; }
+.xo-status { flex: 1; color: var(--muted); }
+.extra-margin-cycle { min-width: 58px; gap: 3px; white-space: nowrap; }
 .cx-margin-tag { color: var(--muted); }
+.cx-cost { color: var(--muted); font-size: 0.8rem; font-weight: 400; }
 /* 📂 폴더째 가져오기 */
 #qfImportModal { z-index: 260; }
 .qf-modal { max-width: 720px; width: 94%; }
@@ -3036,3 +3068,43 @@ html[data-theme="light"] .setup-fee-body input { background: #fff; color-scheme:
 html[data-theme="light"] .cx-search input,
 html[data-theme="light"] .cx-search select { background: #fff; color-scheme: light; }
 html[data-theme="light"] .cx-img img { border: 1px solid var(--border); }
+.cx-wb { display: flex; justify-content: center; gap: 3px; margin-top: 3px; }
+/* ⭐ 찜 · 📦 견적 바구니 */
+.btn-wish { font-family: "Segoe UI Symbol", "Segoe UI", sans-serif; font-weight: 400; }
+.btn-wish.is-wished, .cx-wish.is-wished { color: #f5b301; border-color: #f5b301; }
+.wish-pop { animation: wishPop 0.35s ease; }
+@keyframes wishPop { 50% { transform: scale(1.35); } }
+.wb-modal { max-width: 1180px; width: 96%; height: 86vh; display: flex; flex-direction: column; }
+.wb-head { display: flex; align-items: center; gap: 12px; }
+.wb-tabs { display: flex; gap: 4px; }
+.wb-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wb-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.wb-toolbar, .wb-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wb-field { display: flex; align-items: center; gap: 4px; }
+.wb-field input { width: 260px; }
+.wb-field input, .wb-field select, .wb-table input { padding: 3px 6px; border-radius: 5px; border: 1px solid var(--border); background: var(--card2); color: var(--text); box-sizing: border-box; }
+.wb-cust { color: var(--muted); }
+.wb-table-wrap { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.wb-table { width: 100%; border-collapse: collapse; }
+.wb-table th { position: sticky; top: 0; background: var(--card2); text-align: left; padding: 5px 6px; font-weight: 600; z-index: 1; }
+.wb-table td { border-top: 1px solid var(--border); padding: 4px 6px; vertical-align: middle; }
+.wb-table input[type="text"], .wb-table input[type="number"] { width: 100%; }
+.wb-name a { color: var(--text); font-weight: 600; text-decoration: none; }
+.wb-name a:hover { color: var(--primary); text-decoration: underline; }
+.wb-num { text-align: right; white-space: nowrap; font-weight: 600; }
+.wb-act { white-space: nowrap; text-align: right; }
+.wb-act .btn + .btn { margin-left: 3px; }
+.wb-muted { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+.wb-warn { color: var(--red); }
+.wb-down { color: #10b981; }
+.wb-up { color: var(--red); }
+.wb-same { color: var(--muted); }
+.wb-spec { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.wb-status { color: var(--muted); }
+.wb-foot .wb-status { flex: 1; }
+.wb-total { font-size: 1.05rem; }
+.wb-total b { color: var(--accent); }
+.wb-empty { text-align: center; color: var(--muted); padding: 24px; }
+.wb-hint { margin: 0; color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
+html[data-theme="light"] .wb-field input, html[data-theme="light"] .wb-field select,
+html[data-theme="light"] .wb-table input { background: #fff; color-scheme: light; }

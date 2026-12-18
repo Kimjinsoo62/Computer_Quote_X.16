@@ -28,6 +28,7 @@ MIN_ITEM_ROWS = MAX_ITEMS
 FORM_NUMBERS = range(1, 9)
 # 견적마다 따로 두는 견적처(거래처) 정보. 비어 있으면(예전 저장본) 견적정보(quote_info.json)의 견적처를 쓴다.
 CUSTOMER_FIELDS = ("name", "manager", "phone", "email", "address")
+PRICE_LIMIT = 1_000_000_000
 
 
 def _int(value: Any, default: int = 0) -> int:
@@ -38,7 +39,7 @@ def _int(value: Any, default: int = 0) -> int:
 
 
 def clean_items(items: Any) -> list[dict[str, Any]]:
-    """화면에서 온 품목 행을 정리한다. 품명이 빈 행은 버리고, 수량은 1 이상, 단가는 0 이상."""
+    """화면에서 온 품목 행을 정리한다. 품명이 빈 행은 버리고, 수량은 1 이상. 단가는 할인 줄용으로 음수도 받는다."""
     rows: list[dict[str, Any]] = []
     for it in items if isinstance(items, list) else []:
         if not isinstance(it, dict):
@@ -50,7 +51,7 @@ def clean_items(items: Any) -> list[dict[str, Any]]:
             "category": str(it.get("category") or "").strip(),
             "name": name,
             "qty": max(1, _int(it.get("qty"), 1)),
-            "unit_price": max(0, _int(it.get("unit_price"), 0)),
+            "unit_price": max(-PRICE_LIMIT, min(PRICE_LIMIT, _int(it.get("unit_price"), 0))),
         })
     return rows[:MAX_ITEMS]
 

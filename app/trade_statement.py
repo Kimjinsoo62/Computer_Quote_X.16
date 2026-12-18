@@ -152,10 +152,84 @@ def save_statement(data: dict[str, Any]) -> dict[str, Any]:
                 _save_all(records)
                 return records[idx]
         rec["doc_no"] = rec["doc_no"] or _next_doc_no(records, rec["issue_date"])
+        if data.get("quote_ref"):  # 🗂️ 견적서에서 만든 명세서: 어느 견적서인지(kind:id). 수정해도 그대로 둔다
+            rec["quote_ref"] = str(data["quote_ref"])[:80]
         rec = {"id": uuid.uuid4().hex[:12], "created_at": now, "signed_file": "", **rec}
         records.insert(0, rec)
         _save_all(records)
         return rec
+
+
+def fields_from_quote(kind: str, quote_id: str) -> tuple[dict[str, Any], list[str]]:
+    """🗂️ 견적서 목록의 한 줄(📝 작성본 · 📥 보관 파일) → 새 거래명세서 칸과 확인할 점.
+
+    작성본 · 작성본에서 만든 보관 파일은 작성본 품목을, 카드 보관 파일은 보관할 때 남긴 품목(마진 적용가)을 그대로 쓴다.
+    품목을 남기기 전의 보관 파일 · 올린 파일은 Excel 에서 품목 줄을 읽는다(quote_import, best-effort).
+    못 찾으면 LookupError, 파일을 못 읽으면 ValueError.
+    """
+    from app import manual_quote, quote_archive, quote_import
+
+    warnings: list[str] = []
+    show_prices = True
+    if kind == "manual":
+        mq = manual_quote.get_manual_quote(quote_id)
+        if not mq:
+            raise LookupError("작성본을 찾을 수 없습니다.")
+        title = str(mq.get("title") or "컴퓨터 견적")
+        items, cust, expect = mq.get("items") or [], mq.get("customer_info"), int(mq.get("total") or 0)
+        source = f"📝 작성본 {title}"
+    elif kind == "archive":
+        e = quote_archive.get_entry(quote_id)
+        if not e:
+            raise LookupError("보관 파일을 찾을 수 없습니다.")
+        title = " · ".join(x for x in ((e.get("tab_label") if e.get("kind") != "manual" else ""), e.get("model")) if x) \
+            or "컴퓨터 견적"
+        expect = int(e.get("total") or 0)
+        source = f"📥 보관 {e.get('filename') or title}"
+        mq = manual_quote.get_manual_quote(str(e.get("manual_id") or "")) if e.get("manual_id") else None
+        if e.get("items"):
+            items, cust = e["items"], e.get("customer_info")
+            show_prices = e.get("show_prices") is not False
+        elif mq:
+            items, cust = mq.get("items") or [], mq.get("customer_info")
+        else:
+            path = quote_archive.entry_path(e)
+            if not path.is_file():
+                raise ValueError("보관 파일이 없어 품목을 읽을 수 없습니다.")
+            try:
+                parsed = quote_import.parse_rows(quote_import._xlsx_rows(path.read_bytes()))
+            except quote_import.ImportError_ as err:
+                raise ValueError(str(err)) from err
+            items, cust = parsed["items"], parsed["customer_info"]
+            if not items:
+                items = [{"category": "", "name": title, "qty": 1, "unit_price": expect}] if expect else []
+                warnings.append("Excel 에서 품목 줄을 찾지 못해 견적서 합계를 한 줄로 넣었습니다. 열어서 품목을 확인해 주세요.")
+            else:
+                warnings.append("Excel 에서 품목을 읽어 만들었습니다. 열어서 품목 · 금액을 확인해 주세요.")
+        cust = clean_customer(cust)
+        if not cust["name"] and e.get("customer"):
+            cust["name"] = str(e["customer"])
+    else:
+        raise LookupError("알 수 없는 견적서 종류입니다.")
+    named = [it for it in items if isinstance(it, dict) and str(it.get("name") or "").strip()]
+    items = clean_items(named)
+    if not items:
+        raise ValueError("견적서에 품목이 없어 거래명세서를 만들 수 없습니다.")
+    if len(named) > MAX_ITEMS:
+        warnings.append(f"품목이 {len(named)}줄이라 앞 {MAX_ITEMS}줄만 넣었습니다.")
+    got = total_of(items)
+    if expect and got != expect:
+        warnings.append(f"품목 합계 {got:,}원이 견적서 합계 {expect:,}원과 다릅니다. 열어서 확인해 주세요.")
+    fields = {
+        "title": title[:200],
+        "issue_date": date.today().isoformat(),
+        "customer_info": clean_customer(cust),
+        "items": items,
+        "source": source[:200],
+        "show_prices": show_prices,
+        "quote_ref": f"{kind}:{quote_id}",
+    }
+    return fields, warnings
 
 
 def _items_from_task_report(report: dict[str, Any]) -> list[dict[str, Any]]:

@@ -135,6 +135,13 @@ def _header_has_category(rows: list[list[str]]) -> bool | None:
     return None
 
 
+def _is_skip_label(label: list[str]) -> bool:
+    """계좌 · 연락처 같은 줄인지. 영문 단어는 단어 앞부분으로만 본다('tel' 이 'INTEL' 품명에 걸리지 않게)."""
+    joined = _norm(" ".join(label))
+    raw = " ".join(label).lower()
+    return any(re.search(rf"(?<![a-z]){re.escape(w)}", raw) if w.isascii() else w in joined for w in _SKIP_WORDS)
+
+
 def _item_from_row(cells: list[str], has_category: bool | None = None) -> dict[str, Any] | None:
     """한 줄이 품목이면 {category, name, qty, unit_price, amount} 를, 아니면 None.
     has_category: 표 머리글에 구분 칸이 있는지(None = 모름 → 첫 칸이 짧으면 구분으로 본다)."""
@@ -157,7 +164,7 @@ def _item_from_row(cells: list[str], has_category: bool | None = None) -> dict[s
     run = [n for n in nums[i:j] if n is not None]
     if not label or not run:
         return None
-    if _is_total_row(label) or any(w in _norm(" ".join(label)) for w in _SKIP_WORDS):
+    if _is_total_row(label) or _is_skip_label(label):
         return None
     qty = unit = amount = None
     vat_from_supply = False
