@@ -30,6 +30,7 @@ ITEMS: list[tuple[str, str, str, bool, str]] = [
     ("task_reports", "📋 작업내역서", "task_reports", True, "작업내역서(서명 포함)"),
     ("trade_statements", "🧾 거래명세서", "trade_statements", True, "거래명세서와 서명받은 명세서 파일"),
     ("memos", "🗒️ 메모장", "memos", True, "메모와 붙인 그림"),
+    ("basket", "⭐ 찜 · 📦 견적 바구니", "basket", True, "찜한 상품과 견적 바구니에 담아 둔 품목"),
     ("cache", "🗃️ 수집 캐시", "cache", False, "Apple · 컴퓨존 수집 스냅샷(지워도 다시 받음 — 보통은 뺌)"),
 ]
 EXCLUDED = ("AI-PC-Quote-Compuzone",)  # 넣지 않는 폴더(설명용)

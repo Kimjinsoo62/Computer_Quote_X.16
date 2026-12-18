@@ -40,6 +40,8 @@ from app.quote_info import (
     load_quote_extras,
     load_quote_info,
     reset_quote_info,
+    save_custom_extras,
+    save_extra_margin,
     save_quote_extra,
     save_quote_info,
 )
@@ -61,7 +63,7 @@ from app.quote_engine import (
     today_quotes_to_dict,
 )
 from app.calc_window import close_calc_window, open_calc_window, open_memo_window
-from app import customer_book, mail_send, manual_quote, memo_book, pdf_export, quote_archive, trade_statement
+from app import customer_book, mail_send, manual_quote, memo_book, pdf_export, quote_archive, trade_statement, wish_basket
 from app import compuzone_extras
 from app.shutdown_service import schedule_full_shutdown
 from app.update_service import apply_update, check_update, schedule_restart
@@ -457,6 +459,24 @@ def _ram_pick(result, ram32=None):
 @app.get("/api/quote-extras")
 def api_quote_extras_get():
     return {"extras": load_quote_extras()}
+
+
+@app.post("/api/quote-extras-margin")
+def api_quote_extras_margin(body: dict = Body(...)):
+    """메인창 ③ 줄의 모니터 · 키.마 공용 마진율(%). 마진은 다운로드 때 붙으므로 수집 결과 캐시는 그대로 쓴다"""
+    return {"extras": save_extra_margin(body.get("margin"))}
+
+
+@app.post("/api/quote-extras-custom")
+def api_quote_extras_custom(body: dict = Body(...)):
+    """➕ 추가옵션 창의 사용자 추가 품목(품명 · 단가 · 수량) 전체. 모든 카드 견적에 품목 줄로 들어간다"""
+    try:
+        extras = save_custom_extras(body.get("items"))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    with _shared_lock:
+        _shared_results.clear()
+    return {"extras": extras}
 
 
 @app.post("/api/quote-extras/{kind}")
@@ -959,10 +979,12 @@ def download_excel(
     pdf: int = 0,
     thumb: int = 0,
     save: int = 0,
+    stash: int = 0,
 ):
     """카드 한 건(index)의 견적서를 내려준다. 목록 전체 비교 파일(전체 비교 Excel)은 없앴다(index 필수).
     archive=1 이면 만든 파일을 견적서 보관함(quote_archive/)에도 저장한다.
     save=1 이면 파일을 내려주지 않고 보관함에만 저장한 뒤 보관 항목을 JSON 으로 돌려준다(서식 창의 💾 저장).
+    stash=1 이면 같은 견적서를 ⭐ 찜 · 📦 견적바구니용 파일(data/basket/files)로 두고 파일 번호 · 품목 줄을 돌려준다.
     email=1 이면 파일 대신, 같은 Excel 을 메일 초안으로 보관하고 발송 창에 채울 받는 사람(견적처 이메일) ·
     참조 · 제목 · 본문을 JSON 으로 돌려준다(발송은 /api/mail/send).
     pdf=1 이면 같은 견적서를 Excel(COM)로 PDF 로 바꿔 화면에 바로 보여 준다(서식 미리보기용, 보관하지 않음).
@@ -1172,6 +1194,7 @@ def download_excel(
         pdf=pdf,
         thumb=thumb,
         save_only=save,
+        stash=stash,
     )
 
 
@@ -1195,6 +1218,7 @@ def _deliver_quote_excel(
     info_override: dict | None = None,
     min_item_rows: int = 0,
     save_only: int = 0,
+    stash: int = 0,
 ):
     """견적 한 건(result.quotes == [picked])을 Excel 로 만들어 파일 · PDF · 썸네일 · 보관 · 메일 초안 중 하나로 돌려준다.
 
@@ -1257,6 +1281,26 @@ def _deliver_quote_excel(
                 ),
             },
         )
+    if stash:
+        data = buf.getvalue() if selected_forms else build_excel(
+            result,
+            hide_unit_prices=hide_prices,
+            quote_kind_label=kind_label,
+            gallery=False,
+            quote_date=quote_date,
+            info_override=info_override,
+            min_item_rows=min_item_rows,
+        ).getvalue()
+        return {
+            "ok": True,
+            **wish_basket.store_file(data, display_name),
+            "form": selected_forms[0] if len(selected_forms) == 1 else 0,
+            "total": picked.total,
+            "items": [
+                {"category": p.category, "name": p.name, "qty": p.qty, "unit_price": p.unit_price}
+                for p in picked.parts
+            ],
+        }
     if archive:
         # 보관본은 서식 목록(썸네일) 시트 없이 저장하고, 맞춤자동견적 부품은 품목 이름마다 컴퓨존 상품 링크를 건다
         # (발주 뒤 컴퓨존 구매용. 고객에게 가는 다운로드 · 메일 파일 buf 에는 넣지 않는다).
@@ -1312,6 +1356,13 @@ def _deliver_quote_excel(
                     and archive_meta.get("category") not in _PARTS_CATEGORIES
                     else None
                 ),
+                # 🧾 거래명세서로 만들기용: 견적서에 찍힌 품목(마진 · 올림 적용가) · 견적처 · 단가 표시
+                "items": [
+                    {"category": p.category, "name": p.name, "qty": p.qty, "unit_price": p.unit_price}
+                    for p in picked.parts
+                ],
+                "customer_info": {k: (info.get(f"customer_{k}") or "").strip() for k in manual_quote.CUSTOMER_FIELDS},
+                "show_prices": not hide_prices,
                 # None 값(예: 저장 전 직접 견적의 manual_id)은 add_entry 가 빼고 저장한다
                 **archive_meta,
             },
@@ -1987,6 +2038,91 @@ def api_manual_quote_excel(payload: dict = Body(...)):
 # ---------------------------------------------------------------------------
 # 🧾 거래명세서 (app/trade_statement.py) — 폼5 모양 거래명세표 위아래 두 벌, 서명본 보관
 # ---------------------------------------------------------------------------
+# ⭐ 찜 · 📦 견적 바구니 (app/wish_basket.py) — data/basket/wish_basket.json. 모든 API 가 전체 상태를 돌려준다
+# ---------------------------------------------------------------------------
+def _wb(fn, *args):
+    try:
+        return fn(*args)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.get("/api/wish-basket")
+def api_wish_basket():
+    return wish_basket.state()
+
+
+@app.post("/api/wish")
+def api_wish_add(data: dict = Body(...)):
+    return _wb(wish_basket.wish_add, data)
+
+
+@app.post("/api/wish/check")
+def api_wish_check():
+    """찜한 컴퓨존 상품의 지금 판매가를 다시 읽는다(상품 수만큼 컴퓨존에 접속, 수 초 걸림)."""
+    return wish_basket.wish_check_prices()
+
+
+@app.put("/api/wish/{wish_id}")
+def api_wish_note(wish_id: str, data: dict = Body(...)):
+    return wish_basket.wish_note(wish_id, data.get("note"))
+
+
+@app.delete("/api/wish/{wish_id}")
+def api_wish_remove(wish_id: str):
+    return wish_basket.wish_remove(wish_id)
+
+
+@app.post("/api/basket/add")
+def api_basket_add(data: dict = Body(...)):
+    return _wb(wish_basket.basket_add, data.get("rows"))
+
+
+@app.put("/api/basket")
+def api_basket_save(data: dict = Body(...)):
+    return _wb(wish_basket.basket_save, data)
+
+
+@app.delete("/api/basket")
+def api_basket_clear():
+    return wish_basket.basket_clear()
+
+
+def _wb_file(fid: str):
+    path = wish_basket.file_path(fid)
+    if not path:
+        raise HTTPException(status_code=404, detail="견적서 파일이 없습니다(지워졌거나 예전 방식으로 담은 항목).")
+    return path
+
+
+@app.get("/api/wish-basket/file/{fid}")
+def api_wb_file(fid: str, name: str = ""):
+    """찜 · 바구니에 남긴 카드 견적서 Excel 을 내려준다(name = 저장할 때의 파일 이름)."""
+    path = _wb_file(fid)
+    fname = name if name.lower().endswith(".xlsx") else f"견적서_{fid}.xlsx"
+    return FileResponse(
+        path,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=\"quote_{fid}.xlsx\"; filename*=UTF-8''{quote(fname)}"},
+    )
+
+
+@app.post("/api/wish-basket/file/{fid}/open")
+def api_wb_file_open(fid: str):
+    """찜 · 바구니의 카드 견적서를 서버 PC 의 Excel 로 연다(보관함 📊 열기와 같이 /x 로 따로 띄움)."""
+    path = _wb_file(fid)
+    try:
+        exe = _excel_exe()
+        if exe:
+            subprocess.Popen([exe, "/x", str(path)], close_fds=True)
+        else:
+            os.startfile(str(path))  # noqa: S606 - Windows 전용
+    except OSError as e:
+        raise HTTPException(status_code=500, detail=f"파일을 열지 못했습니다: {e}") from e
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
 # 🗒️ 메모장 (app/memo_book.py) — 글 + 그림, data/memos/
 # ---------------------------------------------------------------------------
 @app.get("/api/memos")
@@ -2062,6 +2198,19 @@ def api_save_trade_statement(data: dict = Body(...)):
     # 칸에 직접 쓴 공급받는자만 본다(빈 칸이면 견적처를 쓰는데, 그건 이미 거래처 화면에서 고른 값이다).
     added = _register_customer(stmt.get("customer_info"), "거래명세서 저장 때 자동 등록")
     return {"status": "ok", "statement": stmt, "customer_added": added}
+
+
+@app.post("/api/trade-statements/from-quote")
+def api_trade_statement_from_quote(data: dict = Body(...)):
+    """🗂️ 견적서 목록의 한 줄(kind: manual | archive, id)로 새 거래명세서를 만든다(발행일 = 오늘)."""
+    try:
+        fields, warnings = trade_statement.fields_from_quote(str(data.get("kind") or ""), str(data.get("id") or ""))
+        stmt = trade_statement.save_statement(fields)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"status": "ok", "statement": stmt, "warnings": warnings}
 
 
 @app.delete("/api/trade-statements/{stmt_id}")

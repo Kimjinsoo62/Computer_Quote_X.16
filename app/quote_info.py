@@ -50,7 +50,8 @@ def parse_won(value, default: int = 0) -> int:
 
 # ---------------------------------------------------------------------------
 # 추가 품목(메인창 상단 🖥️ 모니터 · ⌨️ 키.마 · 🧠 RAM · 🛠️ 세팅비) — app_settings.json 의 quote_extras
-#   {"monitor": {"name", "pno", "price", "spec"}, "keyboard": {...}, "setup": {"price"},
+#   {"margin": 모니터 · 키.마 공용 마진율, "monitor": {"name", "pno", "price", "spec", "margin"}, "keyboard": {...}, "setup": {"price"},
+#    "custom": [{"name", "price", "qty"}],
 #    "ram": {"<카드 완제품 상품 번호>": {"mode": "add", "name", "pno", "price", "qty", "spec"}
 #                                     | {"mode": "change", "pno", "ea", "name", "price"}}}
 # 모니터 · 키.마는 컴퓨존 목록(app/compuzone_extras.py)에서 고른 상품, 세팅비는 사용자가 넣은 금액이며 목록의 모든 카드에 들어간다.
@@ -64,6 +65,36 @@ EXTRA_KIND_CATEGORY = {"monitor": "모니터", "keyboard": "키보드마우스",
 RAM_MAX_QTY = 4
 RAM_MAX_CARDS = 200  # 카드별 RAM 선택을 이만큼만 기억한다(오래된 것부터 버림)
 EXTRA_MARGIN_MAX = 200  # 모니터 · 키.마 별도 마진율(%) 상한. 전체 마진(C·25·20…) 버튼과 상관없이 이 값만 쓴다
+EXTRA_MARGIN_KEY = "margin"  # quote_extras 안의 모니터 · 키.마 공용 마진율(➕ 추가옵션 창). 품목의 margin 은 이 값을 따른다
+CUSTOM_EXTRA_KEY = "custom"  # ➕ 추가옵션 창에서 사용자가 적은 품목 [{"name", "price", "qty"}] — 모든 카드에 들어감
+CUSTOM_EXTRA_CAT = "추가품목"
+CUSTOM_EXTRA_MAX = 10
+CUSTOM_PRICE_LIMIT = 100_000_000
+
+
+def _clean_custom_item(it) -> dict | None:
+    """사용자 추가 품목 한 줄. 단가는 할인용으로 음수도 받는다. 품명이 없거나 단가가 0 이면 버린다."""
+    if not isinstance(it, dict):
+        return None
+    name = str(it.get("name") or "").strip()[:200]
+    try:
+        price = int(str(it.get("price") or "0").replace(",", "").strip() or 0)
+    except ValueError:
+        return None
+    price = max(-CUSTOM_PRICE_LIMIT, min(CUSTOM_PRICE_LIMIT, price))
+    qty = min(99, max(1, _to_int(it.get("qty")) or 1))
+    return {"name": name, "price": price, "qty": qty} if name and price else None
+
+
+def _shared_margin(raw: dict) -> int:
+    """공용 마진율. 16.22 까지는 품목마다 따로 저장했으므로 공용 값이 없으면 고른 품목의 마진을 이어받는다."""
+    if EXTRA_MARGIN_KEY in raw:
+        return min(EXTRA_MARGIN_MAX, _to_int(raw.get(EXTRA_MARGIN_KEY)))
+    for kind in EXTRA_PICK_KINDS:
+        it = raw.get(kind)
+        if isinstance(it, dict) and _to_int(it.get("margin")):
+            return min(EXTRA_MARGIN_MAX, _to_int(it.get("margin")))
+    return 0
 
 
 def _to_int(value) -> int:
@@ -120,9 +151,10 @@ def load_quote_extras() -> dict:
     raw = get_setting(EXTRAS_SETTING_KEY, None)
     if raw is None:
         raw = _migrate_old_extras()
-    out: dict[str, dict] = {}
+    out: dict = {EXTRA_MARGIN_KEY: 0}
     if not isinstance(raw, dict):
         return out
+    margin = out[EXTRA_MARGIN_KEY] = _shared_margin(raw)
     for kind in EXTRA_PICK_KINDS:
         it = raw.get(kind)
         if not isinstance(it, dict):
@@ -130,10 +162,15 @@ def load_quote_extras() -> dict:
         pno, price, name = _to_int(it.get("pno")), _to_int(it.get("price")), str(it.get("name") or "").strip()
         if pno and price and name:
             out[kind] = {"name": name, "pno": pno, "price": price, "spec": str(it.get("spec") or "")[:200],
-                         "margin": min(EXTRA_MARGIN_MAX, _to_int(it.get("margin")))}
+                         "margin": margin}
     setup = raw.get("setup")
     if isinstance(setup, dict) and _to_int(setup.get("price")) > 0:
         out["setup"] = {"price": _to_int(setup.get("price"))}
+    custom = raw.get(CUSTOM_EXTRA_KEY)
+    if isinstance(custom, list):
+        rows = [r for r in (_clean_custom_item(it) for it in custom) if r][:CUSTOM_EXTRA_MAX]
+        if rows:
+            out[CUSTOM_EXTRA_KEY] = rows
     ram = raw.get("ram")
     if isinstance(ram, dict) and "name" not in ram:  # 예전(16.01 직후) 모든 카드 공용 형식은 버린다
         picks = {str(k): v for k, v in ((k, _clean_ram_pick(v)) for k, v in ram.items()) if str(k).isdigit() and v}
@@ -179,9 +216,44 @@ def save_quote_extra(kind: str, item: dict | None, product_no: int | str | None 
         if not (pno and price and name):
             raise ValueError("상품 번호 · 이름 · 가격이 있어야 합니다.")
         extras[kind] = {"name": name[:200], "pno": pno, "price": price, "spec": str(item.get("spec") or "")[:200],
-                        "margin": min(EXTRA_MARGIN_MAX, _to_int(item.get("margin")))}
+                        "margin": extras.get(EXTRA_MARGIN_KEY, 0)}
     set_setting(EXTRAS_SETTING_KEY, extras)  # 비어도 {} 로 남긴다(키가 없으면 16.01 설정을 다시 옮겨 오므로)
     return extras
+
+
+def save_extra_margin(margin) -> dict:
+    """모니터 · 키.마 공용 마진율(%)을 바꾼다. 바뀐 전체 목록을 돌려준다."""
+    from app.app_settings import set_setting
+
+    extras = load_quote_extras()
+    m = min(EXTRA_MARGIN_MAX, _to_int(margin))
+    extras[EXTRA_MARGIN_KEY] = m
+    for kind in EXTRA_PICK_KINDS:
+        if kind in extras:
+            extras[kind]["margin"] = m
+    set_setting(EXTRAS_SETTING_KEY, extras)
+    return extras
+
+
+def save_custom_extras(items) -> dict:
+    """➕ 추가옵션 창의 사용자 추가 품목 전체를 바꾼다(빈 줄 · 단가 0 은 버림). 바뀐 전체 목록을 돌려준다."""
+    from app.app_settings import set_setting
+
+    extras = load_quote_extras()
+    rows = [r for r in (_clean_custom_item(it) for it in (items or [])) if r]
+    if len(rows) > CUSTOM_EXTRA_MAX:
+        raise ValueError(f"추가 품목은 {CUSTOM_EXTRA_MAX}줄까지 넣을 수 있습니다.")
+    if rows:
+        extras[CUSTOM_EXTRA_KEY] = rows
+    else:
+        extras.pop(CUSTOM_EXTRA_KEY, None)
+    set_setting(EXTRAS_SETTING_KEY, extras)
+    return extras
+
+
+def extra_custom_rows() -> list[tuple]:
+    """사용자 추가 품목을 견적 품목 줄 (구분, 품명, 단가, 수량) 로."""
+    return [(CUSTOM_EXTRA_CAT, r["name"], r["price"], r["qty"]) for r in load_quote_extras().get(CUSTOM_EXTRA_KEY, [])]
 
 
 def extra_item_prices() -> dict[str, int]:
