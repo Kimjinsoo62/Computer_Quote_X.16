@@ -2999,6 +2999,9 @@ html[data-theme="light"] .calc-panel { box-shadow: 0 12px 32px rgba(15, 23, 42, 
 .xo-table tr:first-child td { border-top: none; }
 .xo-table th { border-top: 1px solid var(--border); }
 .xo-table tr:first-child th { border-top: none; }
+/* 마진율 줄(M,K 마진 · 전체 마진)은 배경을 진하게 해 품목 줄과 구분 */
+.xo-table tr[data-xo="mk"] > *, .xo-table tr[data-xo="margin"] > * { background: rgba(59, 130, 246, 0.16); }
+.xo-table tr[data-xo="mk"] th, .xo-table tr[data-xo="margin"] th { box-shadow: inset 4px 0 0 var(--primary, #3b82f6); }
 .xo-cur { line-height: 1.45; word-break: keep-all; }
 .xo-cur a { color: var(--text); font-weight: 600; }
 .xo-cur input[type="number"] { width: 170px; margin-right: 6px; }
