@@ -171,10 +171,38 @@ async function showLock() {
   draw(!st.has_pin);
 }
 async function loadSetup() { SL.setup = await api("/setup"); }
+// ── 메인 창의 [판매처리] ── 서버 PC 는 서버가 들고 있는 것을, 다른 PC 는 주소(?confirm=) · postMessage 로 받는다
+let handing = false;
+async function takeHandoff(id = "") {
+  if (handing || !SL.setup || $(".sl-lock") || (!id && document.hidden)) return;
+  handing = true;
+  try {
+    if (!id && ["127.0.0.1", "localhost"].includes(location.hostname)) {
+      const res = await fetch("/api/sales/handoff", { cache: "no-store" }).catch(() => null);
+      if (res?.ok) id = (await res.json()).statement_id;
+    }
+    if (!id) return;
+    await loadSetup(); // 방금 등록된 거래처까지
+    if (!SL.setup.start_date) {
+      await go("setup");
+      alert("거래명세서는 저장되어 있습니다.\n매출로 확정하려면 먼저 도입일을 정해 주세요. 정한 뒤 매출 탭의 확정 대기에서 이어서 할 수 있습니다.");
+      return;
+    }
+    if (!$(".sl-modal")) await go("sales"); // 적던 창이 있으면 그 위에 띄운다
+    await openConfirm(id);
+  } catch (e) { if (!e.locked) alert(e.message); } finally { handing = false; }
+}
+addEventListener("focus", () => takeHandoff());
+document.addEventListener("visibilitychange", () => takeHandoff());
+setInterval(() => takeHandoff(), 2000);
+addEventListener("message", (e) => { if (e.origin !== location.origin || !e.data?.saleStatement) return; if (!SL.setup || $(".sl-lock")) SL.confirmLater = e.data.saleStatement; else takeHandoff(e.data.saleStatement); });
+
 async function start() {
   await loadSetup();
   $("#slTabs").classList.remove("hidden"); $("#slLock").classList.remove("hidden");
-  go(SL.tab);
+  await go(SL.tab);
+  const later = SL.confirmLater; SL.confirmLater = "";
+  takeHandoff(later);
 }
 let drawNo = 0;
 /** 탭을 그린다. 늦게 온 응답이 다른 탭을 덮지 않게 번호로 확인한다. */
@@ -188,6 +216,8 @@ async function go(tab = SL.tab) {
 }
 const needStart = () => (SL.setup.start_date > today() ? `<div class="sl-note">도입일이 ${h(SL.setup.start_date)}이라 그날부터 매출 · 입출금 · 매입을 넣을 수 있습니다. 시작 잔액과 보증 대장 · AS 는 지금 쓸 수 있습니다.</div>` : SL.setup.start_date ? "" : `<div class="sl-note">도입일이 아직 없습니다. 매출 · 입출금 · 매입을 쓰려면 <button type="button" class="sl-link" onclick="go('setup')">설정</button>에서 도입일과 시작 잔액을 넣어 주세요. 보증 대장과 AS 는 바로 쓸 수 있습니다.</div>`);
 SL.boot = () => {
+  SL.confirmLater = new URLSearchParams(location.search).get("confirm") || "";
+  if (SL.confirmLater) history.replaceState(null, "", "/sales"); // 새로 고칠 때 다시 열리지 않게
   $("#slTabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); };
   $("#slLock").onclick = async () => { await api("/logout", "POST").catch(() => {}); showLock(); };
   $("#slTheme").onclick = () => { const light = document.documentElement.dataset.theme === "light"; if (light) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = "light"; try { localStorage.setItem("appTheme", light ? "dark" : "light"); } catch (_) {} };

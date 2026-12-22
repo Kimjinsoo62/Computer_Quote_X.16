@@ -51,17 +51,20 @@ SL.tabs.sales = async (el) => {
   bindRange(el, () => go());
   $("[data-find]", el).oninput = (e) => { const q = e.target.value.trim().toLowerCase(); $$("[data-text]", el).forEach((r) => r.classList.toggle("hidden", !r.dataset.text.includes(q))); };
   onAct(el, {
-    confirm: (id) => openConfirm(id, p.items.find((x) => x.id === id)), view: (id) => openSale(id),
+    confirm: (id) => openConfirm(id), view: (id) => openSale(id),
     pay: (id) => { const s = d.items.find((x) => x.id === Number(id)); openCash("receipt", { customer_id: s.customer_id, amount: s.open, only: `sale:${s.id}` }); },
     refresh: async (id) => { const s = d.items.find((x) => x.id === Number(id)); if (!confirm(`${s.doc_no} 매출을 지금 거래명세서 내용으로 바꿉니다. 받은 돈은 그대로 두고, 금액이 줄면 넘친 만큼 선수금이 됩니다.`)) return; await api(`/sales/${id}/refresh`, "POST"); toast("명세서 내용을 반영했습니다."); go(); },
   });
 };
 
-async function openConfirm(id, row) {
-  const d = await api(`/pending/${id}`), st = d.statement;
+async function openConfirm(id) {
+  if ($$(".sl-modal").some((m) => m.dataset.stmt === id)) return; // 같은 명세서의 확정 창이 이미 떠 있다
+  const d = await api(`/pending/${encodeURIComponent(id)}`), st = d.statement;
+  if (d.sale_id) { toast(`${st.doc_no} 은(는) 이미 매출로 확정했습니다.`); await openSale(d.sale_id); return; }
+  if (d.before_start) throw new Error(`${st.doc_no} 은(는) 도입일(${SL.setup.start_date}) 전에 발행한 명세서라 매출로 확정할 수 없습니다. 그 전 거래는 시작 잔액에 넣습니다.`);
   modal({
     title: `매출 확정 · ${st.doc_no}`, size: "wide", saveText: "매출 확정",
-    body: `<div class="sl-grid"><label class="w2">거래처 (명세서: ${h(st.customer || "없음")})${custField(row.customer_id, row.customer_id ? "" : st.customer)}</label>
+    body: `<div class="sl-grid"><label class="w2">거래처 (명세서: ${h(st.customer || "없음")})${custField(d.customer_id, d.customer_id ? "" : st.customer)}</label>
         <label>매출일<input type="date" name="sale_date" value="${h(st.issue_date)}" /></label><label>입금 예정일<input type="date" name="due_date" /></label>
         <label>원가 (부가세 포함, 모르면 비움)<input class="won num" name="cost" inputmode="numeric" /></label><label class="sl-check"><input type="checkbox" name="cost_no_vat" /> 부가세 없는 매입</label><label class="w2">메모<input name="memo" maxlength="500" /></label></div>
       <div class="sl-scroll" style="max-height:190px">${table(["구분", "품명", ">수량", ">단가", ">금액"], st.items.map((i) => `<tr><td class="n">${h(i.category)}</td><td class="t">${h(i.name)}</td><td class="r">${i.qty}</td><td class="r">${won(i.unit_price)}</td><td class="r">${won(i.qty * i.unit_price)}</td></tr>`), "")}</div>
@@ -70,7 +73,7 @@ async function openConfirm(id, row) {
       <div data-assets>${d.assets.map((a, i) => `<div class="sl-asset ${a.on ? "" : "off"}" data-i="${i}"><input type="checkbox" class="on" aria-label="등록" ${a.on ? "checked" : ""} /><label class="sl-f">장비 이름<input data-k="name" value="${h(a.name)}" /></label>
         <label class="sl-f">대수<input data-k="count" type="number" min="1" max="100" value="${a.count}" /></label><label class="sl-f">보증(개월)<input data-k="months" type="number" min="0" max="120" value="12" /></label><label class="sl-f">시리얼 (여러 대는 쉼표로)<input data-k="serials" data-scan /></label>
         ${a.components.length ? `<div class="parts">구성: ${a.components.map((p) => h(`${p.category} ${p.name}${p.qty > 1 ? ` x${p.qty}` : ""}`)).join(" / ")}</div>` : ""}</div>`).join("") || `<div class="sl-mut">등록할 만한 장비가 없습니다. 필요하면 보증 대장에서 직접 등록하세요.</div>`}</div>`,
-    onOpen: (m) => $("[data-assets]", m).addEventListener("change", (e) => { if (e.target.matches(".on")) e.target.closest(".sl-asset").classList.toggle("off", !e.target.checked); }),
+    onOpen: (m) => { m.dataset.stmt = id; $("[data-assets]", m).addEventListener("change", (e) => { if (e.target.matches(".on")) e.target.closest(".sl-asset").classList.toggle("off", !e.target.checked); }); },
     save: async (m) => {
       if (!custId(m)) throw new Error("거래처를 목록에서 골라 주세요. 목록에 없으면 이름을 적고 [새 거래처로 등록]을 누르세요.");
       const assets = $$(".sl-asset", m).filter((x) => $(".on", x).checked).map((x) => { const g = (k) => $(`[data-k=${k}]`, x).value.trim(); return { name: g("name"), count: num(g("count")), warranty_months: num(g("months")), serials: g("serials").split(",").map((s) => s.trim()).filter(Boolean), components: d.assets[x.dataset.i].components }; });

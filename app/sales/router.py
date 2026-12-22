@@ -16,7 +16,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 
 from app import customer_book, mail_send, trade_statement
 from app.quote_info import load_quote_info
-from app.sales import auth, db, exports, money, service
+from app.sales import auth, db, exports, handoff, money, service
 
 open_api = APIRouter(prefix="/api/sales", dependencies=[Depends(auth.check_origin)])
 api = APIRouter(prefix="/api/sales", dependencies=[Depends(auth.require)])
@@ -147,8 +147,21 @@ def api_pending_one(stmt_id: str):
     st = trade_statement.get_statement(stmt_id)
     if not st:
         raise LookupError("거래명세서를 찾을 수 없습니다.")
+    with db.read() as c:
+        done = db.one(c, "SELECT id FROM sales WHERE statement_id=? AND status='confirmed' AND kind='sale'", (stmt_id,))
+        start = money.start_date(c)
+    name = str(st.get("customer") or "").strip()
     return {"statement": {k: st.get(k) for k in ("id", "doc_no", "issue_date", "customer", "title", "items", "total", "task_report_id")},
+            "customer_id": next((x["id"] for x in customer_book.list_customers() if x["name"] == name), "") if name else "",
+            "sale_id": done["id"] if done else None, "before_start": bool(start) and str(st.get("issue_date") or "") < start,
             "assets": service.suggest_assets(st)}
+
+
+@api.get("/handoff")
+@guard
+def api_handoff(request: Request):
+    """메인 창 [판매처리]가 이 서버 PC 창으로 넘긴 명세서(한 번 읽으면 지워진다)."""
+    return {"statement_id": handoff.take() if auth.is_local(request) else ""}
 
 
 @api.post("/sales")

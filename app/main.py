@@ -67,7 +67,7 @@ from app.quote_engine import (
 from app.calc_window import close_calc_window, open_calc_window, open_memo_window, open_sales_window
 from app import customer_book, mail_send, manual_quote, memo_book, pdf_export, quote_archive, trade_statement, wish_basket
 from app import compuzone_extras, doc_csv
-from app.sales import auth as sales_auth, money as sales_money
+from app.sales import auth as sales_auth, handoff as sales_handoff, money as sales_money
 from app.sales.router import api as sales_api, open_api as sales_open_api
 from app.shutdown_service import schedule_full_shutdown
 from app.update_service import apply_update, check_update, schedule_restart
@@ -326,6 +326,7 @@ def api_sales_window_open(request: Request, payload: dict = Body(default={})):
     sales_auth.check_origin(request)
     if not sales_auth.is_local(request):
         raise HTTPException(status_code=409, detail="다른 PC")
+    sales_handoff.put(str(payload.get("statement_id") or ""))  # [판매처리]: 창이 앞으로 나오면 이 명세서의 확정 창을 연다
     # 주소를 127.0.0.1 로 고정해야 종료 정리(--app=http://127.0.0.1:8090)가 이 창을 찾는다
     theme = "dark" if payload.get("theme") == "dark" else "light"  # 창마다 브라우저 프로필이 달라 테마를 주소로 넘긴다
     if not open_sales_window(f"http://127.0.0.1:{request.url.port or 8090}/sales?theme={theme}").get("ok"):
@@ -2449,6 +2450,68 @@ def api_trade_statement_from_quote(data: dict = Body(...)):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return {"status": "ok", "statement": stmt, "warnings": warnings}
+
+
+_for_sale_lock = threading.Lock()
+
+
+@app.post("/api/trade-statements/for-sale")
+def api_trade_statement_for_sale(data: dict = Body(...)):
+    """[판매처리]: 서류(kind: statement | report | manual | archive, id)의 거래명세서를 찾거나 만들어 id 를 돌려준다.
+
+    매출은 여기서 만들지 않는다. 판매관리 창(PIN)의 매출 확정 창이 만든다.
+    견적서로 만든 명세서가 이미 있으면 다시 만들지 않는다. 그 뒤 견적서가 바뀌었으면 differs 로 알리고,
+    화면이 물어본 답(update: true | false)과 함께 다시 부르면 그대로 따른다.
+    """
+    kind, ref_id = str(data.get("kind") or ""), str(data.get("id") or "")
+    out: dict = {"created": False, "already": False, "warnings": []}
+    try:
+        with _for_sale_lock:
+            if kind == "statement":
+                stmt = trade_statement.get_statement(ref_id)
+            elif kind == "report":
+                stmt = next((s for s in trade_statement.load_statements() if s.get("task_report_id") == ref_id), None)
+                if not stmt:
+                    report = get_task_report(ref_id)
+                    if not report:
+                        raise LookupError("작업내역서를 찾을 수 없습니다.")
+                    stmt = trade_statement.sync_from_task_report(report)
+                    if not stmt:
+                        raise ValueError("작업 내역이 비어 있어 판매로 넘길 수 없습니다.")
+                    out["created"] = True
+            else:
+                fields, warnings = trade_statement.fields_from_quote(kind, ref_id)
+
+                def same(s: dict) -> bool:
+                    return s.get("items") == fields["items"] and trade_statement.clean_customer(s.get("customer_info")) == fields["customer_info"]
+
+                # 카드 견적은 [판매처리]마다 새로 보관되므로, 오늘 같은 거래처 · 같은 품목으로 만든 것도 같은 견적으로 본다
+                found = [s for s in trade_statement.load_statements() if s.get("quote_ref") == fields["quote_ref"]
+                         or (kind == "archive" and str(s.get("quote_ref") or "").startswith("archive:")
+                             and s.get("issue_date") == fields["issue_date"] and same(s))]
+                open_ = [s for s in found if not sales_money.statement_in_use(s["id"])]
+                stmt = (open_ or found or [None])[0]
+                if not stmt:
+                    if trade_statement.total_of(fields["items"]) <= 0:
+                        raise ValueError("합계가 0원이라 판매로 넘길 수 없습니다.")
+                    stmt = trade_statement.save_statement(fields)
+                    _register_customer(stmt.get("customer_info"), "판매처리 때 자동 등록")
+                    out.update(created=True, warnings=warnings)
+                elif open_ and not same(stmt):
+                    if data.get("update") is None:
+                        return {**out, "differs": True, "doc_no": stmt.get("doc_no", ""), "signed": bool(stmt.get("signed"))}
+                    if data.get("update"):
+                        stmt = trade_statement.save_statement({**stmt, **{k: fields[k] for k in ("title", "customer_info", "items", "show_prices")}})
+                        _register_customer(stmt.get("customer_info"), "판매처리 때 자동 등록")
+            if not stmt:
+                raise LookupError("거래명세서를 찾을 수 없습니다.")
+            if int(stmt.get("total") or 0) <= 0:
+                raise ValueError("합계가 0원이라 판매로 넘길 수 없습니다. 무상 작업은 매출에 넣지 않습니다.")
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {**out, "statement_id": stmt["id"], "doc_no": stmt.get("doc_no", ""), "already": sales_money.statement_in_use(stmt["id"])}
 
 
 @app.delete("/api/trade-statements/{stmt_id}")

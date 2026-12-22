@@ -2003,6 +2003,7 @@ function showFormDetail(n) {
       <span class="fg-tabs">${tabs}</span>
       <div class="fg-detail-actions">
         <button type="button" class="btn btn-sm btn-primary fg-save" title="내려받지 않고 앱의 견적서 보관함(⚙️ 설정 → 🗂️ 견적서)에만 저장합니다. 나중에 목록의 📊 열기로 엽니다">💾 저장</button>
+        <button type="button" class="btn btn-sm btn-primary btn-sale fg-sale" title="견적서를 보관함에 저장하고 거래명세서를 만들어 판매관리의 매출 확정 창으로 넘깁니다 (PIN 필요)">판매처리</button>
         <button type="button" class="btn btn-sm btn-outline fg-download" title="이 견적서를 PDF · Excel · CSV 중 골라 내려받습니다">📥 내려받기</button>
         <button type="button" class="btn btn-sm btn-outline fg-email" title="견적서(기본 PDF, Excel · CSV 선택 가능)를 첨부한 메일 작성 창을 엽니다 — 받는 사람: ${escapeHtml(customerEmail || "견적처 이메일 미입력(직접 입력)")}">✉️ 이메일</button>
       </div>
@@ -2011,6 +2012,11 @@ function showFormDetail(n) {
   detail.querySelector(".fg-back").addEventListener("click", showFormGrid);
   detail.querySelectorAll(".fg-tab").forEach((b) => b.addEventListener("click", () => showFormDetail(Number(b.dataset.form))));
   detail.querySelector(".fg-save").addEventListener("click", () => saveFormFromGallery(n));
+  let saleEntry = null; // 같은 화면에서 다시 눌러도 보관본을 또 만들지 않는다
+  detail.querySelector(".fg-sale").addEventListener("click", (e) => sendToSales(e.currentTarget, async () => {
+    const entry = saleEntry || (saleEntry = await archiveFormFromGallery(n));
+    return entry && { kind: "archive", id: entry.id };
+  }));
   detail.querySelector(".fg-download").addEventListener("click", (e) => openFormatMenu(e.currentTarget, (fmt) => {
     rememberDefaultForm(n);
     const base = `/api/download/excel?${excelQueryParams(formGalleryIndex)}&forms=${n}`;
@@ -2065,8 +2071,8 @@ function galleryFileUrl(n, { pdf = false } = {}) {
 }
 
 /** 💾 저장: 내려받지 않고 견적서 보관함에만 넣는다(맞춤자동견적은 부품마다 컴퓨존 링크가 걸린 보관본). */
-async function saveFormFromGallery(n) {
-  if (!EXCEL_FORM_LABELS[n]) return;
+async function archiveFormFromGallery(n) {
+  if (!EXCEL_FORM_LABELS[n]) return null;
   rememberDefaultForm(n);
   showBusy(`폼${n} ${EXCEL_FORM_LABELS[n]} 견적서를 보관함에 저장하는 중…`);
   let data;
@@ -2076,13 +2082,19 @@ async function saveFormFromGallery(n) {
     if (!res.ok) throw new Error(data.detail || `저장 실패 (${res.status})`);
   } catch (e) {
     alert("저장 오류: " + e.message);
-    return;
+    return null;
   } finally {
     hideBusy();
   }
   loadQuoteArchive();
-  const links = (data.entry?.cz_parts || []).length;
-  alert(`✔ 견적서 보관함에 저장했습니다.\n\n${data.entry?.filename || ""}${links ? `\n\n부품 ${links}개에 컴퓨존 상품 링크가 걸려 있습니다.` : ""}\n\n⚙️ 설정 → 🗂️ 견적서 목록의 📊 열기로 엽니다.`);
+  return data.entry || null;
+}
+
+async function saveFormFromGallery(n) {
+  const entry = await archiveFormFromGallery(n);
+  if (!entry) return;
+  const links = (entry.cz_parts || []).length;
+  alert(`✔ 견적서 보관함에 저장했습니다.\n\n${entry.filename || ""}${links ? `\n\n부품 ${links}개에 컴퓨존 상품 링크가 걸려 있습니다.` : ""}\n\n⚙️ 설정 → 🗂️ 견적서 목록의 📊 열기로 엽니다.`);
 }
 
 // ---------- ✉️ 견적서 메일 발송 창 (Gmail SMTP, app/mail_send.py) ----------
@@ -2338,7 +2350,8 @@ function hubAllRows() {
   return [...manual, ...archive].sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
-const HUB_STMT_BTN = (kind, id, dis) => `<button type="button" class="btn btn-xs btn-outline" data-act="stmt" data-kind="${kind}" data-id="${id}" ${dis} title="이 견적서의 품목 · 거래처로 거래명세서를 새로 만들어 🧾 거래명세서 목록에 넣습니다(발행일 = 오늘)">🧾 명세서</button>`;
+const HUB_STMT_BTN = (kind, id, dis) => `<button type="button" class="btn btn-xs btn-outline" data-act="stmt" data-kind="${kind}" data-id="${id}" ${dis} title="이 견적서의 품목 · 거래처로 거래명세서를 새로 만들어 🧾 거래명세서 목록에 넣습니다(발행일 = 오늘)">🧾 명세서</button>
+          <button type="button" class="btn btn-xs btn-outline" data-act="sale" data-kind="${kind}" data-id="${id}" ${dis} title="이 견적서로 거래명세서를 만들어 판매관리의 매출 확정 창으로 넘깁니다 (PIN 필요)">판매처리</button>`;
 
 function hubRowHtml(r) {
   const id = escapeHtml(r.id);
@@ -2606,6 +2619,10 @@ $("#qaTbody")?.addEventListener("click", (e) => {
   const { act, kind, id } = btn.dataset;
   if (act === "stmt") {
     hubMakeStatement(kind, id, btn);
+    return;
+  }
+  if (act === "sale") {
+    sendToSales(btn, async () => ({ kind, id }));
     return;
   }
   if (kind === "manual") {
@@ -6736,6 +6753,7 @@ window.loadTrReportItem = async function(id) {
     if (!res.ok) throw new Error("내역 조회 실패");
     const data = await res.json();
     fillTrForm(data.report);
+    trSavedSnap = JSON.stringify(getTrFormData());
     openTrModal(); // 설정 위에 작업내역서 창이 뜬다. 닫으면 목록으로 돌아온다.
   } catch (e) {
     alert(e.message);
@@ -6754,13 +6772,16 @@ window.deleteTrReportItem = async function(id) {
   }
 };
 
-// 저장
-async function saveTrForm() {
+// 마지막으로 저장하거나 연 내용. 고친 것이 없으면 [판매처리]가 다시 저장하지 않는다(저장하면 명세서에서 따로 고친 품목이 덮인다)
+let trSavedSnap = "";
+
+// 저장. quiet = 성공 알림 없이([판매처리])
+async function saveTrForm({ quiet = false } = {}) {
   const data = getTrFormData();
   if (!data.customer_name) {
     alert("고객명을 입력해 주세요.");
     $("#trCustName")?.focus();
-    return;
+    return false;
   }
 
   const isUpdate = Boolean(currentTrId);
@@ -6782,6 +6803,7 @@ async function saveTrForm() {
     currentTrId = result.report.id;
     isTaskReportSaved = true;
     fillTrForm(result.report);
+    trSavedSnap = JSON.stringify(getTrFormData());
     loadTrReportsList();
     updateBlinkWarnings();
     // 작업내역서를 저장하면 서버가 연결된 거래명세서도 만들거나 고친다(명세서 → 작업내역서 방향은 없음).
@@ -6795,9 +6817,11 @@ async function saveTrForm() {
       stmtMsg += `\n📒 새 거래처 '${result.customer_added.name}'을(를) 거래처 목록에 등록했습니다.`;
       loadCustomers();
     }
-    alert(`✔ 작업내역서가 성공적으로 저장되었습니다.${stmtMsg}`);
+    if (!quiet) alert(`✔ 작업내역서가 성공적으로 저장되었습니다.${stmtMsg}`);
+    return true;
   } catch (e) {
     alert(e.message);
+    return false;
   } finally {
     const btn = $("#trBtnSave");
     if (btn) { btn.disabled = false; btn.textContent = "💾 저장하기"; }
@@ -6974,7 +6998,11 @@ $("#trBtnNew")?.addEventListener("click", () => {
   }
 });
 $("#trBtnAddTaskRow")?.addEventListener("click", addTrTaskRow);
-$("#trBtnSave")?.addEventListener("click", saveTrForm);
+$("#trBtnSave")?.addEventListener("click", () => saveTrForm());
+$("#trBtnSale")?.addEventListener("click", (e) => sendToSales(e.currentTarget, async () => {
+  const same = currentTrId && trSavedSnap === JSON.stringify(getTrFormData());
+  return (same || await saveTrForm({ quiet: true })) && { kind: "report", id: currentTrId };
+}));
 $("#trBtnBackup")?.addEventListener("click", backupTrReport);
 $("#trBtnBackupOpen")?.addEventListener("click", () => openTrBackupDir());
 $("#trBtnBackupDir")?.addEventListener("click", async () => {
@@ -7911,11 +7939,11 @@ function closeMqEditor() {
   hide(mqModal);
 }
 
-async function saveMq() {
+async function saveMq({ quiet = false } = {}) {
   const quote = getMqPayloadQuote();
   if (!quote.items.length) {
     alert("품목을 한 줄 이상 입력하세요(품명이 빈 줄은 저장되지 않습니다).");
-    return;
+    return false;
   }
   showBusy("견적 저장 중…");
   try {
@@ -7926,11 +7954,12 @@ async function saveMq() {
     loadMqList();
   } catch (e) {
     alert("저장 오류: " + e.message);
-    return;
+    return false;
   } finally {
     hideBusy();
   }
-  alert("✔ 견적을 저장했습니다. ⚙️ 설정 → 🗂️ 견적서 목록(📝 작성본)에서 다시 열 수 있습니다.");
+  if (!quiet) alert("✔ 견적을 저장했습니다. ⚙️ 설정 → 🗂️ 견적서 목록(📝 작성본)에서 다시 열 수 있습니다.");
+  return true;
 }
 
 function mqExcelBody(quote, extra = {}) {
@@ -8031,7 +8060,8 @@ $("#mqForm")?.addEventListener("change", () => {
 $("#mqBtnNew")?.addEventListener("click", () => {
   if (confirm("지금 서식으로 빈 견적을 새로 쓸까요? (저장하지 않은 내용은 지워집니다)")) openMqEditor(null, Number($("#mqForm").value));
 });
-$("#mqBtnSave")?.addEventListener("click", saveMq);
+$("#mqBtnSave")?.addEventListener("click", () => saveMq());
+$("#mqBtnSale")?.addEventListener("click", (e) => sendToSales(e.currentTarget, async () => (await saveMq({ quiet: true })) && { kind: "manual", id: mqCurrentId }));
 $("#mqBtnPreview")?.addEventListener("click", previewMq);
 $("#mqPreviewBack")?.addEventListener("click", showMqEdit);
 $("#mqBtnDownload")?.addEventListener("click", (e) => openFormatMenu(e.currentTarget, (fmt) => downloadMq(fmt)));
@@ -8186,17 +8216,63 @@ function closeMemoPopup() {
 $("#btnOpenMemo")?.addEventListener("click", openMemoWindow);
 
 // 판매관리(/sales): 서버 PC 에서는 서버가 전용 창을 띄우고, 다른 PC 에서는 그 PC 의 새 창으로 연다
-$("#btnNavSales")?.addEventListener("click", async () => {
-  if (["127.0.0.1", "localhost"].includes(location.hostname)) {
+const onServerPc = () => ["127.0.0.1", "localhost"].includes(location.hostname);
+async function openSalesWindow(statementId = "", win = null) {
+  if (onServerPc()) {
     try {
       const res = await fetch("/api/sales-window/open", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ theme: currentTheme() }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ theme: currentTheme(), statement_id: statementId }),
       });
       if (res.ok) return;
     } catch (_) {}
   }
-  if (!window.open("/sales", "aiPcQuoteSales")) alert("판매관리 창이 차단되었습니다. 브라우저에서 이 사이트의 팝업을 허용해 주세요.");
-});
+  if (win && !win.closed && win.location.pathname === "/sales") { // 이미 열린 창: 적던 것을 지키려고 새로 부르지 않고 알린다
+    win.postMessage({ saleStatement: statementId }, location.origin);
+    win.focus();
+    return;
+  }
+  const url = statementId ? `/sales?confirm=${encodeURIComponent(statementId)}` : "/sales";
+  if (win && !win.closed) win.location.href = url;
+  else if (!window.open(url, "aiPcQuoteSales")) alert("판매관리 창이 차단되었습니다. 브라우저에서 이 사이트의 팝업을 허용해 주세요.");
+}
+$("#btnNavSales")?.addEventListener("click", () => openSalesWindow());
+
+/** [판매처리]: 서류를 저장(prepare → {kind, id})하고 그 거래명세서를 찾거나 만들어 판매관리의 매출 확정 창으로 넘긴다. */
+async function sendToSales(btn, prepare) {
+  if (btn.disabled) return;
+  btn.disabled = true;
+  // 다른 PC: 저장을 기다린 뒤 열면 팝업으로 막히므로 누른 순간에 창을 잡아 둔다(열려 있으면 그 창이 그대로 온다)
+  const win = onServerPc() ? null : window.open("", "aiPcQuoteSales");
+  let sent = false;
+  try {
+    const doc = await prepare();
+    if (!doc) return;
+    const ask = async (extra = {}) => {
+      showBusy("판매관리로 넘기는 중…");
+      try {
+        const res = await postJsonRaw("/api/trade-statements/for-sale", { ...doc, ...extra });
+        if (!res.ok) throw new Error(res.data?.detail || "판매로 넘기지 못했습니다.");
+        return res.data;
+      } finally {
+        hideBusy();
+      }
+    };
+    let r = await ask();
+    if (r.differs) {
+      r = await ask({ update: confirm(`이 견적서로 만든 거래명세서 ${r.doc_no}가 있는데 내용이 다릅니다.${r.signed ? "\n(서명 완료로 표시된 명세서입니다)" : ""}\n\n[확인] 명세서를 지금 견적서 내용으로 바꾼 뒤 넘기기\n[취소] 명세서를 그대로 두고 넘기기`) });
+    }
+    loadTsList();
+    if (r.created) loadCustomers();
+    if (r.warnings.length) alert(`거래명세서 ${r.doc_no}를 만들었습니다. 매출을 확정하기 전에 확인해 주세요.\n\n- ${r.warnings.join("\n- ")}`);
+    await openSalesWindow(r.statement_id, win);
+    sent = true;
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    btn.disabled = false;
+    if (!sent && win && !win.closed && win.location.href === "about:blank") win.close();
+  }
+}
 
 
 // ===================================================================
@@ -8630,6 +8706,7 @@ $("#tsSigned")?.addEventListener("change", (e) => {
 });
 $("#tsBtnBlank")?.addEventListener("click", () => openTsEditor(null));
 $("#tsBtnSave")?.addEventListener("click", () => saveTs());
+$("#tsBtnSale")?.addEventListener("click", (e) => sendToSales(e.currentTarget, async () => (await saveTs({ quiet: true })) && { kind: "statement", id: tsCurrent.id }));
 $("#tsBtnPreview")?.addEventListener("click", showTsPreview);
 $("#tsPreviewBack")?.addEventListener("click", showTsEdit);
 $("#tsBtnDownload")?.addEventListener("click", (e) => {
