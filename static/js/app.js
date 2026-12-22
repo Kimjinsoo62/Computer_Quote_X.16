@@ -5194,8 +5194,11 @@ function setCustomDetailOpen(open) {
   customState.detailOpen = Boolean(open);
   const box = $("#cqDetailBox");
   const btn = $("#cqBtnToggleDetail");
-  if (box) box.classList.toggle("hidden", !customState.detailOpen);
+  // 고를 세부 항목이 없는 용도(최저가사무용)는 빈 상자와 펼치기 버튼을 숨긴다
+  const empty = ["#cqGameCol", "#cqAppCol"].every((sel) => $(sel)?.classList.contains("hidden"));
+  if (box) box.classList.toggle("hidden", empty || !customState.detailOpen);
   if (btn) {
+    btn.classList.toggle("hidden", empty);
     btn.setAttribute("aria-expanded", customState.detailOpen ? "true" : "false");
     btn.textContent = customState.detailOpen ? "🎯 세부 게임 · 작업 접기 ▴" : "🎯 세부 게임 · 작업 선택 ▾";
   }

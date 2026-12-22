@@ -31,6 +31,7 @@ from app.config import (
     ONLINE_MAIN_URL,
 )
 from app.quote_engine import (
+    CONSUMER_MARGIN_PERCENT,
     Quote,
     QuotePart,
     TodayQuotesResult,
@@ -53,6 +54,30 @@ _catalog_mem: dict[str, Any] = {"at": 0.0, "parts": {}, "synced_at": ""}
 # ---------------------------------------------------------------------------
 
 USAGE_PRESETS: list[dict[str, Any]] = [
+    {
+        # 가장 싼 사무용: 외장 그래픽카드를 절대 넣지 않고 메모리 8GB, 본체 견적가 50~100만원 안에서 3종.
+        # 다른 용도와 달리 _build_budget_tier_cfgs 가 CPU + 보드 + 메모리 합계가 가장 싼 조합을 찾는다.
+        "id": "office_min",
+        "label": "💰 최저가사무용",
+        "short": "최저가사무용",
+        "desc": "문서 · 인터넷 · 전표 입력 등 가벼운 사무 (그래픽카드 없음 · 램 8GB · 본체 50~100만원)",
+        "need_gpu": False,
+        "no_gpu": True,
+        "budget_range": (500_000, 1_000_000),
+        "default_res": "FHD",
+        "default_fps": 60,
+        "floors": {
+            "min": {"cores": 4, "gi": 0, "vram": 0, "ram": 8, "ssd": 240, "cpu_floor": 0},
+            "rec": {"cores": 4, "gi": 0, "vram": 0, "ram": 8, "ssd": 480, "cpu_floor": 0},
+            "max": {"cores": 6, "gi": 0, "vram": 0, "ram": 8, "ssd": 480, "cpu_floor": 0},
+        },
+        "method_title": "최저가사무용 구성 공식",
+        "method_rules": [
+            "외장 그래픽카드 없이 내장그래픽 CPU만 쓰고 메모리는 8GB로 맞춰 가격을 가장 낮춥니다.",
+            "CPU · 메인보드 · 메모리(· 쿨러)의 합계가 가장 싼 조합을 찾고, 추천가는 SSD 500GB급, 최고가는 6코어 CPU + 1군 메모리로 올립니다.",
+            "본체 금액은 소비자견적(마진 30%)까지 붙여도 50~100만원 안에 들게 합니다(모니터 등 추가 품목 제외).",
+        ],
+    },
     {
         "id": "office",
         "label": "📄 사무 · 인강 · 매장용",
@@ -176,6 +201,7 @@ def normalize_usage(usage: str, resolution: str = "") -> tuple[str, str]:
 # 용도별로 하단 세부 선택에 보일 것: 게임(+ 해상도 · 주사율) 칸을 보일지, 어떤 작업 프로그램을 보일지.
 # 화면은 이 목록만 보여 주고, 견적 계산도 여기 없는 게임 · 프로그램은 뺀다(숨겨진 선택이 결과에 섞이지 않게).
 USAGE_DETAIL: dict[str, dict[str, Any]] = {
+    "office_min": {"games": False, "apps": []},
     "office": {"games": False, "apps": ["office_doc", "web_multi"]},
     "game": {"games": True, "apps": ["streaming"]},
     "creator": {"games": False, "apps": ["photoshop", "premiere_fhd", "premiere_4k", "aftereffects", "blender", "cad_3d", "streaming"]},
@@ -300,7 +326,7 @@ def _parse_cpu_meta(name: str, spec: str, price: int) -> dict[str, Any] | None:
     else:
         igpu = False
 
-    has_cooler = ("쿨러미포함" not in full) and not x3d and tdp_w <= 65
+    has_cooler = not re.search(r"쿨러\s*미포함", full) and not x3d and tdp_w <= 65
 
     # 405.kr 스타일 게임 성능 지수(cpg) 매핑
     if re.search(r"9800X3D|9950X3D", name, re.I):
@@ -944,7 +970,12 @@ def calculate_floors(
     # 모든 용도: 모니터 해상도 × 주사율(초당 픽셀 수)이 높으면 화면 출력 · 스크롤 · 영상 재생이 끊기지 않게
     # 외장 그래픽카드 하한을 둔다(빛떨림 · 잔상에 예민한 사용자 — 고주사율 모니터를 제대로 구동)
     gpu_display_only = not need_gpu  # 용도 · 작업으로는 그래픽카드가 필요 없고 모니터 구동 때문에만 넣는 경우
-    need_gpu, disp_note = _apply_display_floor(res_key, res, fps, need_gpu, base_min, base_rec, base_max)
+    if preset.get("no_gpu"):
+        # 그래픽카드를 넣지 않는 용도: 고해상도 · 고주사율을 골라도 하한을 올리지 않고 알리기만 한다
+        over = res["mp"] * max(30, fps) / 1_000_000 > DISPLAY_TIERS[0][0]
+        disp_note = f"{res['ko']} {fps}Hz 모니터는 내장그래픽으로 부족할 수 있어 '사무 · 인강 · 매장용'을 권합니다" if over else ""
+    else:
+        need_gpu, disp_note = _apply_display_floor(res_key, res, fps, need_gpu, base_min, base_rec, base_max)
     gpu_display_only = gpu_display_only and need_gpu
     if disp_note:
         why_notes.append(disp_note)
@@ -962,6 +993,7 @@ def calculate_floors(
         "need_gpu": need_gpu,
         "gpu_display_only": gpu_display_only,
         "prefer_nvidia": prefer_nvidia,
+        "budget_range": preset.get("budget_range"),
         # 사용자가 고른 것만(미리 골라 두는 기본값 없음). 고르지 않으면 용도 · 해상도 기본 사양으로 뽑고 예상 프레임 표는 비운다
         "games": game_ids,
         "apps": app_ids,
@@ -1210,6 +1242,11 @@ def _pick_ram_for_mb(
         if cands_32kit:
             picked = min(cands_32kit, key=lambda r: r["price"])
             return picked, 1
+
+    if target_gb <= 8:
+        cands_8 = [r for r in pool if r["meta"]["gb"] == 8 and r["meta"]["kit"] == 1]
+        if cands_8:
+            return min(cands_8, key=lambda r: (r["price"], r["rec_rank"])), 1
 
     cands_16 = [r for r in pool if r["meta"]["gb"] == 16]
     if cands_16:
@@ -1948,6 +1985,156 @@ def _cfg_to_quote(
     return q, meta
 
 
+def _budget_base_cfg(
+    parts_pool: dict[str, list[dict[str, Any]]],
+    req: dict[str, Any],
+    wishes: tuple[str, ...],
+    cpu_vendor: str,
+    ram_gb: int,
+    ssd_gb: int,
+    color: str,
+) -> dict[str, Any]:
+    """그래픽카드 없는 최저가 구성 하나. CPU + 쿨러 + 메인보드 + 메모리 합계가 가장 싼 조합을 고르고,
+    wishes 에 있는 것만 한 단계 좋은 부품으로 한다(cores: 요구 코어 수, ram: 1군 메모리, ssd: TLC, psu: 벌크 아닌 80PLUS)."""
+    cpus = [c for c in parts_pool["cpu"] if c["meta"]["igpu"] and cpu_vendor in ("auto", "", c["meta"]["vendor"])]
+    if "cores" in wishes:
+        cpus = [c for c in cpus if c["meta"]["cores"] >= req["cores"]] or cpus
+    best: tuple[int, dict[str, Any]] | None = None
+    for cpu in cpus:
+        cooler = None if cpu["meta"]["has_cooler"] else _pick_cooler(parts_pool["cooler"], cpu, "low", color)
+        boards = [m for m in parts_pool["motherboard"] if m["meta"]["socket"] == cpu["meta"]["socket"]]
+        if color == "white":
+            boards = [m for m in boards if m["meta"]["color"] == "white"] or boards
+        for mem_type in {m["meta"]["mem_type"] for m in boards}:
+            rams = [r for r in parts_pool["ram"] if r["meta"]["mem_type"] == mem_type]
+            if not rams:
+                continue
+            mb = min((m for m in boards if m["meta"]["mem_type"] == mem_type), key=lambda m: (m["price"], m["rec_rank"]))
+            ram, qty = _pick_ram_for_mb(rams, mb, cpu, ram_gb or req["ram"], "mid" if "ram" in wishes else "low", color)
+            cost = cpu["price"] + mb["price"] + ram["price"] * qty + (cooler["price"] if cooler else 0)
+            if best is None or cost < best[0]:
+                best = (cost, {"cpu": cpu, "cooler": cooler, "motherboard": mb, "ram": ram, "ram_qty": qty})
+    if best is None:
+        raise RuntimeError("고른 CPU 제조사 · 메모리 타입에는 내장그래픽 CPU 구성이 없습니다. "
+                           "최저가사무용은 그래픽카드를 넣지 않으므로 '자동'으로 바꿔 주세요.")
+    cfg = dict(best[1], gpu=None)
+
+    ssd_need = ssd_gb or req["ssd"]
+    ssds = [s for s in parts_pool["ssd"] if s["meta"]["gb"] >= ssd_need] or list(parts_pool["ssd"])
+    if "ssd" in wishes:
+        ssds = [s for s in ssds if s["meta"]["nand"] == "TLC"] or ssds
+    cfg["ssd"] = min(ssds, key=lambda s: (s["price"], s["rec_rank"]))
+    psus = parts_pool["psu"]
+    if "psu" in wishes:
+        psus = [p for p in psus if not p["meta"]["bulk"] and p["meta"]["eff_rank"] >= 2] or psus
+    cfg["psu"], _info = _pick_psu(psus, cfg["cpu"], None, "low", color)
+    cfg["case"] = _pick_case(parts_pool["case"], cfg["motherboard"], None, cfg["cooler"], "low", color)
+    return cfg
+
+
+def _budget_step_up(cfg: dict[str, Any], parts_pool: dict[str, list[dict[str, Any]]], prev_total: int) -> dict[str, Any]:
+    """고른 조건(SSD 용량 · 색상 등) 때문에 앞 등급과 같아진 구성을, 부품 하나만 올려 앞 등급보다 비싼 것 중 가장 싸게 만든다."""
+    ups: list[dict[str, Any]] = []
+    for key, same in (
+        ("ssd", lambda a, c: a["gb"] >= c["gb"]),
+        ("psu", lambda a, c: a["eff_rank"] > c["eff_rank"] and a["watts"] >= c["watts"]),
+        ("ram", lambda a, c: a["mem_type"] == c["mem_type"] and a["gb"] == c["gb"] and a["kit"] == c["kit"]),
+    ):
+        ups += [dict(cfg, **{key: p}) for p in parts_pool[key] if p["price"] > cfg[key]["price"] and same(p["meta"], cfg[key]["meta"])]
+    ups = [c for c in ups if _cfg_body_total(c) > prev_total]
+    return min(ups, key=_cfg_body_total) if ups else cfg
+
+
+def _apply_budget_overrides(
+    cfg: dict[str, Any], parts_pool: dict[str, list[dict[str, Any]]], overrides: dict[str, int], color: str
+) -> dict[str, Any]:
+    """최저가사무용 구성에 [부품 교체]로 고른 부품을 넣고, 그 때문에 안 맞게 된 부품만 다시 고른다."""
+    cfg = dict(cfg)
+    picked = {
+        key: next((p for p in parts_pool.get(key, []) if p["pno"] == int(overrides.get(cat_ko) or 0)), None)
+        for cat_ko, key in SWAP_CATS
+    }
+    total_gb = cfg["ram"]["meta"]["gb"] * cfg["ram_qty"]
+    for key in ("gpu", "ssd", "case"):
+        cfg[key] = picked[key] or cfg[key]
+    if picked["cpu"]:
+        cfg["cpu"] = picked["cpu"]
+        cfg["cooler"] = _pick_cooler(parts_pool["cooler"], cfg["cpu"], "low", color)
+    cfg["cooler"] = picked["cooler"] or cfg["cooler"]
+    socket = cfg["cpu"]["meta"]["socket"]
+    if picked["motherboard"] and picked["motherboard"]["meta"]["socket"] == socket:
+        cfg["motherboard"] = picked["motherboard"]
+    elif cfg["motherboard"]["meta"]["socket"] != socket:
+        cfg["motherboard"] = _pick_mb_for_cpu(parts_pool["motherboard"], cfg["cpu"], "low", color)
+    mem_type = cfg["motherboard"]["meta"]["mem_type"]
+    if picked["ram"] and picked["ram"]["meta"]["mem_type"] == mem_type:
+        cfg["ram"], cfg["ram_qty"] = picked["ram"], max(1, total_gb // max(8, picked["ram"]["meta"]["gb"]))
+    elif cfg["ram"]["meta"]["mem_type"] != mem_type:
+        cfg["ram"], cfg["ram_qty"] = _pick_ram_for_mb(
+            parts_pool["ram"], cfg["motherboard"], cfg["cpu"], total_gb, "low", color)
+    if cfg["motherboard"]["meta"]["form_factor"] == "ATX" and not cfg["case"]["meta"]["supports_atx"] and not picked["case"]:
+        cfg["case"] = _pick_case(parts_pool["case"], cfg["motherboard"], cfg["gpu"], cfg["cooler"], "low", color)
+    auto_psu, info = _pick_psu(parts_pool["psu"], cfg["cpu"], cfg["gpu"], "low", color)
+    for psu in (picked["psu"], cfg["psu"], auto_psu):
+        if psu and (psu["meta"]["watts"] >= info["need_w"] or psu is auto_psu):
+            cfg["psu"] = psu
+            break
+    return cfg
+
+
+def _build_budget_tier_cfgs(
+    parts_pool: dict[str, list[dict[str, Any]]],
+    floors_info: dict[str, Any],
+    tier_overrides: dict[str, dict[str, int]],
+    cpu_vendor: str,
+    ram_gb: int,
+    ssd_gb: int,
+    color: str,
+    budget_won: int,
+) -> dict[str, tuple[dict[str, Any], dict[str, int]]]:
+    """최저가사무용 3종. 소비자견적 마진 · 만원 올림을 붙인 본체 금액이 budget_range 안에 들도록,
+    넘으면 좋은 부품(wishes)을 뒤에서부터 하나씩 포기한다. 고른 조건 때문에 그래도 넘으면 그대로 두고 화면에 알린다."""
+    low_won, high_won = floors_info["budget_range"]
+    limit = high_won * 100 // (100 + CONSUMER_MARGIN_PERCENT)
+    if budget_won:
+        limit = min(limit, budget_won)
+    out: dict[str, tuple[dict[str, Any], dict[str, int]]] = {}
+    prev_total = 0
+    over = False
+    for tier_key, grade, all_wishes in (
+        ("custom-low", "low", ()),
+        ("custom-mid", "mid", ("cores", "psu")),
+        ("custom-high", "high", ("cores", "ssd", "psu", "ram")),
+    ):
+        req = dict(floors_info["tiers"][grade])
+
+        def base(wishes: tuple[str, ...]) -> dict[str, Any]:
+            return _budget_base_cfg(parts_pool, req, wishes, cpu_vendor, ram_gb, ssd_gb, color)
+
+        cfg = full = base(all_wishes)
+        if grade == "low" and _cfg_body_total(cfg) * (100 + CONSUMER_MARGIN_PERCENT) < low_won * 100 and not ssd_gb:
+            req["ssd"] = floors_info["tiers"]["mid"]["ssd"]  # 소비자견적 금액이 하한보다 싸면 SSD 부터 올린다
+            cfg = full = base(all_wishes)
+        wishes = all_wishes
+        while _cfg_body_total(cfg) > limit and wishes:
+            wishes = wishes[:-1]
+            cfg = base(wishes)
+        if _cfg_body_total(cfg) <= prev_total:
+            cfg = full  # 포기하다 앞 등급과 같아지면 등급 차이를 남긴다(금액은 넘을 수 있음)
+        if _cfg_body_total(cfg) <= prev_total:
+            cfg = _budget_step_up(cfg, parts_pool, prev_total)
+        over = over or _cfg_body_total(cfg) > limit
+        prev_total = _cfg_body_total(cfg)
+        cfg = _apply_budget_overrides(cfg, parts_pool, tier_overrides.get(tier_key) or {}, color)
+        _psu, info = _pick_psu(parts_pool["psu"], cfg["cpu"], cfg["gpu"], "low", color)
+        out[tier_key] = (cfg, info)
+    if over:
+        note = "⚠️ 고른 조건 · 지금 부품 시세로는 예산 범위를 넘는 견적이 있습니다"
+        if note not in floors_info["why_notes"]:
+            floors_info["why_notes"].append(note)
+    return out
+
+
 def _build_three_tier_cfgs(
     parts_pool: dict[str, list[dict[str, Any]]],
     floors_info: dict[str, Any],
@@ -1960,6 +2147,9 @@ def _build_three_tier_cfgs(
     budget_won: int,
 ) -> dict[str, tuple[dict[str, Any], dict[str, int]]]:
     """최저가 → 추천가 → 최고가 순서로 구성한다. 교체 부품이 없는 등급은 앞 등급보다 비싸지도록 승급한다."""
+    if floors_info.get("budget_range"):
+        return _build_budget_tier_cfgs(
+            parts_pool, floors_info, tier_overrides, cpu_vendor, ram_gb, ssd_gb, color, budget_won)
     out: dict[str, tuple[dict[str, Any], dict[str, int]]] = {}
     prev_total = 0
     for tier_key, grade in (("custom-low", "low"), ("custom-mid", "mid"), ("custom-high", "high")):
@@ -2171,11 +2361,23 @@ def build_custom_quotes(
     mid_cfg, mid_psu = built["custom-mid"]
     high_cfg, high_psu = built["custom-high"]
 
+    badges = {
+        "low": "목표 용도 최소 요구사양 충족 · 컴퓨존 추천 부품 가성비 조합",
+        "mid": f"병목 없는 권장 사양 · {'DDR4' if mem_type == 'DDR4' else '최신 DDR5'} 플랫폼 + 1군 SSD/파워 표준 조합",
+        "high": "상위 체급 GPU·CPU(X3D/다코어) · 골드 풀모듈러 파워 · 고성능 쿨링 하이엔드 조합",
+    }
+    if floors_info.get("budget_range"):
+        badges = {
+            "low": "그래픽카드 없이 가장 싼 조합 · 문서 · 인터넷용",
+            "mid": "그래픽카드 없음 · SSD 용량과 파워를 올린 실속 조합",
+            "high": "그래픽카드 없음 · 코어 수와 메모리 · SSD 등급을 올린 조합",
+        }
+
     q_low, meta_low = _cfg_to_quote(
         tier_title="최저가 견적 (알뜰·가성비형)",
         tier_key="custom-low",
         tab_label="🟢 최저가 견적",
-        badge_desc="목표 용도 최소 요구사양 충족 · 컴퓨존 추천 부품 가성비 조합",
+        badge_desc=badges["low"],
         cfg=low_cfg,
         psu_info=low_psu,
         floors_info=floors_info,
@@ -2191,7 +2393,7 @@ def build_custom_quotes(
         tier_title="추천가 견적 (표준 밸런스형)",
         tier_key="custom-mid",
         tab_label="🔵 추천가 견적",
-        badge_desc=f"병목 없는 권장 사양 · {'DDR4' if mem_type == 'DDR4' else '최신 DDR5'} 플랫폼 + 1군 SSD/파워 표준 조합",
+        badge_desc=badges["mid"],
         cfg=mid_cfg,
         psu_info=mid_psu,
         floors_info=floors_info,
@@ -2207,7 +2409,7 @@ def build_custom_quotes(
         tier_title="최고가 견적 (고급·하이엔드형)",
         tier_key="custom-high",
         tab_label="🟣 최고가 견적",
-        badge_desc="상위 체급 GPU·CPU(X3D/다코어) · 골드 풀모듈러 파워 · 고성능 쿨링 하이엔드 조합",
+        badge_desc=badges["high"],
         cfg=high_cfg,
         psu_info=high_psu,
         floors_info=floors_info,
