@@ -1803,19 +1803,22 @@ html.calc-html body {
 .settings-panel .tr-list-table th { position: sticky; top: 0; z-index: 1; }
 .settings-panel .tr-list-toolbar { margin-bottom: 4px; }
 .settings-panel .qa-hint { margin: 4px 0; }
-/* 견적정보 탭: 왼쪽 거래처 목록 + 오른쪽 견적처/공급자 입력 */
-.settings-info-grid { display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: 12px; flex: 1 1 auto; min-height: 0; }
-.cust-book { display: flex; flex-direction: column; min-height: 0; gap: 4px; }
+/* 거래처 탭: 위 상세정보 + 아래 거래처 목록 */
+.cust-book { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; gap: 4px; margin-top: 8px; }
+.cust-detail { flex-shrink: 0; }
+.cust-detail .settings-info-foot { align-items: center; border-top: 0; }
+.cust-detail .settings-info-foot .qi-status { flex: 1; margin: 0; }
+.cust-form-mode { font-weight: 400; color: var(--muted); margin-left: 6px; }
 .cust-book-head { display: flex; align-items: center; gap: 6px; }
 .cust-book-head-right { margin-left: auto; display: flex; gap: 3px; }
-.cust-book-tools { display: flex; gap: 4px; }
-.cust-book-tools .qa-search { flex: 1; max-width: none; }
 .set-search { display: flex; gap: 3px; align-items: center; flex: 1; max-width: 420px; }
 .set-search .qa-search { flex: 1; max-width: none; }
 .settings-panel .tr-list-search { display: flex; gap: 3px; align-items: center; max-width: 420px; }
 .settings-panel .tr-list-search .tr-inp { flex: 1; min-width: 0; }
 .set-search-go, .set-search-clear { white-space: nowrap; padding: 2px 8px; }
 .cust-table-wrap { flex: 1 1 auto; min-height: 120px; overflow-y: auto; }
+.cust-table { table-layout: fixed; width: 100%; }
+.cust-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cust-table tr.cust-row { cursor: pointer; }
 .cust-table tr.is-selected td { background: rgba(59, 130, 246, 0.18); }
 .settings-info-form { min-width: 0; overflow-y: auto; }
@@ -1827,9 +1830,9 @@ html.calc-html body {
 .settings-info-foot { display: flex; justify-content: flex-end; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
 .settings-info-foot #quoteInfoReset { margin-right: auto; }
 .settings-info-form .qi-warning-banner { margin-bottom: 6px; }
-/* 거래처관리 탭: 견적처 칸을 2열로 */
-.settings-cust-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
-.settings-cust-wide { grid-column: 1 / -1; }
+/* 거래처 탭 위쪽 상세정보: 한 줄에 4칸, 주소 · 메모는 2칸씩 */
+.settings-cust-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 10px; }
+.settings-cust-wide { grid-column: span 2; }
 /* 🧩 견적요소관리 탭: 왼쪽 공급자, 오른쪽 견적일 · 추가 품목 금액 · 입금 계좌 */
 .settings-elem-form { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .settings-panel > .qi-warning-banner { margin-bottom: 6px; }
@@ -1873,9 +1876,6 @@ html.calc-html body {
 .settings-panel .tr-list-actions .btn { white-space: nowrap; }
 .hub-foot { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .hub-foot .qa-hint { flex: 1; margin: 0; }
-.hub-pager { display: flex; gap: 2px; align-items: center; flex-shrink: 0; }
-.hub-pager .btn { min-width: 26px; }
-.hub-pager-gap { color: var(--muted); padding: 0 2px; }
 /* 작성 창 */
 .mq-modal { max-width: 1280px; }
 .mq-body { display: flex; flex-direction: column; gap: 8px; }
@@ -2046,7 +2046,7 @@ td > .mqp-in.w-email { width: 52%; }
 .ts-sign-file { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
 .ts-note { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; color: var(--muted); }
 .ts-note .tr-inp { flex: 1; }
-.ts-badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 0.85rem; font-weight: 700; }
+.ts-badge { display: inline-block; white-space: nowrap; padding: 1px 6px; border-radius: 10px; font-size: 0.85rem; font-weight: 700; }
 .ts-badge-ok { background: rgba(52, 211, 153, 0.15); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.5); }
 .ts-badge-wait { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.5); }
 #tsPreviewPane { display: flex; flex-direction: column; gap: 4px; }

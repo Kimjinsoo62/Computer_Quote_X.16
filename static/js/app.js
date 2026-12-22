@@ -2152,15 +2152,13 @@ $("#appPwHelpClose")?.addEventListener("click", () => hide(appPwHelpModal));
 $("#formGalleryClose")?.addEventListener("click", closeFormGallery);
 
 // ---------- 🗂️ 견적서 (설정 탭) ----------
-// 두 저장소를 한 목록으로 보여 준다(최신순 · 15개씩 페이지).
+// 두 저장소를 한 목록으로 보여 준다(최신순 · 한 목록에 모두).
 //   📝 작성본  : 새 견적 만들기로 직접 작성해 저장한 견적(manual_quotes.json) — 다시 열어 고칠 수 있다
 //   📥 보관 파일: 카드 · 작성 창에서 Excel 다운로드 · 이메일로 만든 xlsx 사본(quote_archive/)
 // 작성본에서 만든 보관 파일은 manual_id 로 원본 작성본과 이어진다(📝 원본 버튼).
 let qaEntries = [];
 let qaArchiveStats = { count: 0, size: 0, dir: "" };
 let mqList = []; // 작성본 목록 (아래 📝 새 견적 만들기 코드와 함께 쓴다)
-const HUB_PAGE_SIZE = 15;
-let hubPage = 1;
 let hubKind = "all"; // all | manual | archive
 
 function qaFormsLabel(e) {
@@ -2298,28 +2296,6 @@ function hubRowHtml(r) {
     </tr>`;
 }
 
-/** ◀ 1 2 … N ▶ (페이지가 많으면 현재 앞뒤 2쪽 + 처음/끝만) */
-function renderHubPager(pages) {
-  const box = $("#qaPager");
-  if (!box) return;
-  if (pages <= 1) {
-    box.innerHTML = "";
-    return;
-  }
-  const nums = [];
-  for (let p = 1; p <= pages; p += 1) {
-    if (p === 1 || p === pages || Math.abs(p - hubPage) <= 2) nums.push(p);
-    else if (nums[nums.length - 1] !== "…") nums.push("…");
-  }
-  box.innerHTML = [
-    `<button type="button" class="btn btn-xs btn-outline" data-page="${hubPage - 1}" ${hubPage <= 1 ? "disabled" : ""}>◀</button>`,
-    ...nums.map((p) => (p === "…"
-      ? `<span class="hub-pager-gap">…</span>`
-      : `<button type="button" class="btn btn-xs ${p === hubPage ? "btn-primary" : "btn-outline"}" data-page="${p}">${p}</button>`)),
-    `<button type="button" class="btn btn-xs btn-outline" data-page="${hubPage + 1}" ${hubPage >= pages ? "disabled" : ""}>▶</button>`,
-  ].join("");
-}
-
 function renderQuoteHub() {
   const all = hubAllRows();
   const nManual = mqList.length;
@@ -2342,15 +2318,12 @@ function renderQuoteHub() {
   const q = ($("#qaSearch")?.value || "").trim().toLowerCase();
   const rows = all.filter((r) => (hubKind === "all" || r.kind === hubKind)
     && (!q || r.search.some((v) => String(v || "").toLowerCase().includes(q))));
-  const pages = Math.max(1, Math.ceil(rows.length / HUB_PAGE_SIZE));
-  hubPage = Math.min(Math.max(1, hubPage), pages);
   const stats = $("#qaStats");
   if (stats) {
     const shown = rows.length !== counts[hubKind] ? `${rows.length} / ${counts[hubKind]}건` : `${rows.length}건`;
-    stats.textContent = `${shown} · ${hubPage}/${pages}쪽 · 보관 파일 ${qaFmtSize(qaArchiveStats.size)}`;
+    stats.textContent = `${shown} · 보관 파일 ${qaFmtSize(qaArchiveStats.size)}`;
     stats.title = `보관 폴더: ${qaArchiveStats.dir || ""}`;
   }
-  renderHubPager(pages);
   if (!rows.length) {
     const empty = counts[hubKind]
       ? "검색 결과가 없습니다."
@@ -2358,14 +2331,13 @@ function renderQuoteHub() {
     tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:14px;">${empty}</td></tr>`;
     return;
   }
-  tbody.innerHTML = rows.slice((hubPage - 1) * HUB_PAGE_SIZE, hubPage * HUB_PAGE_SIZE).map(hubRowHtml).join("");
+  tbody.innerHTML = rows.map(hubRowHtml).join("");
 }
 
 // 예전 이름으로 부르는 곳(작성 창 · 다운로드 후 갱신)이 그대로 동작하도록 남겨 둔다
 const renderQuoteArchive = renderQuoteHub;
 
 async function loadQuoteArchive() {
-  const before = qaEntries.length;
   try {
     const res = await fetch("/api/quotes/archive", { cache: "no-store" });
     const data = await res.json();
@@ -2374,7 +2346,6 @@ async function loadQuoteArchive() {
   } catch (_) {
     qaEntries = [];
   }
-  if (qaEntries.length > before && before) hubPage = 1; // 새 보관 파일은 맨 앞(1쪽)에 들어간다
   renderQuoteHub();
 }
 
@@ -2496,25 +2467,14 @@ function refreshQuoteHub() {
   return Promise.all([loadMqList(), loadQuoteArchive()]);
 }
 
-$("#qaSearch")?.addEventListener("input", () => {
-  hubPage = 1;
-  renderQuoteHub();
-});
+$("#qaSearch")?.addEventListener("input", renderQuoteHub);
 $("#qaBtnRefresh")?.addEventListener("click", refreshQuoteHub);
 $("#qaBtnOpenDir")?.addEventListener("click", () => qaOpenDir());
 $("#qaBtnBackup")?.addEventListener("click", qaBackup);
 document.querySelectorAll(".hub-filter-btn").forEach((b) => b.addEventListener("click", () => {
   hubKind = b.dataset.kind || "all";
-  hubPage = 1;
   renderQuoteHub();
 }));
-$("#qaPager")?.addEventListener("click", (e) => {
-  const btn = e.target.closest("button[data-page]");
-  if (!btn || btn.disabled) return;
-  hubPage = Number(btn.dataset.page) || 1;
-  renderQuoteHub();
-  $("#qaTbody")?.closest(".tr-list-table-wrap")?.scrollTo({ top: 0 });
-});
 $("#mqBtnToggleForms")?.addEventListener("click", (e) => {
   const strip = $("#mqFormStrip");
   if (!strip) return;
@@ -3642,6 +3602,7 @@ async function applyNavCustomer({ force = false } = {}) {
     quoteInfo = await res.json();
     isQuoteInfoSaved = true;
     qiFillForm(quoteInfo); // 설정 창 칸도 같은 값으로
+    custResetEdit();
     syncQuoteInfoToTaskReport(true);
     updateBlinkWarnings();
     qiRerender();
@@ -3871,7 +3832,7 @@ document.querySelectorAll(".qi-save-btn").forEach((btn) => btn.addEventListener(
     syncQuoteInfoToTaskReport(true);
     updateBlinkWarnings();
     const registered = await custUpsertFromForm({ quiet: true });
-    qiSetStatus(`✔ 저장되었습니다. 모든 견적서 및 작업내역서에 적용됩니다.${registered ? " (거래처 목록에도 등록)" : ""}`);
+    qiSetStatus(`✔ 저장되었습니다. 모든 견적서 및 작업내역서에 적용됩니다.${registered ? " (거래처 목록에도 저장)" : custSaveNote ? ` ⚠️ ${custSaveNote}` : ""}`);
     qiRerender();
     qiReloadQuotesIfNeeded();
   } catch (e) {
@@ -3887,6 +3848,7 @@ $("#quoteInfoReset")?.addEventListener("click", async () => {
     quoteInfo = await res.json();
     isQuoteInfoSaved = false;
     qiFillForm(quoteInfo);
+    custResetEdit();
     syncQuoteInfoToTaskReport(true);
     updateBlinkWarnings();
     qiSetStatus("✔ 초기화되었습니다.");
@@ -3904,14 +3866,39 @@ $("#quoteInfoReset")?.addEventListener("click", async () => {
 // 상호명이 같으면 같은 거래처로 보고 갱신한다(이름을 바꿔 저장하면 새 거래처로 등록, 옛 항목은 그대로).
 let custList = [];
 let custListLoaded = false; // /api/customers 를 한 번이라도 읽었는지 (① 견적처 칸이 새 거래처인지 가릴 때)
-let custSelectedName = "";
+let custEditId = ""; // 상세정보 칸에 불러와 고치고 있는 거래처(비면 새 거래처)
+let custNewMode = false; // ➕ 신규를 눌러 새 거래처를 적는 중
 const CUST_FORM = {
   name: "#qiCustomerName",
   manager: "#qiCustomerManager",
   address: "#qiCustomerAddress",
   phone: "#qiCustomerPhone",
   email: "#qiCustomerEmail",
+  memo: "#custMemo",
 };
+
+/** 상세정보 칸이 어느 거래처 것인지 맞춘다. 고른 거래처가 없으면 칸의 상호로 목록에서 찾는다(설정 창을 연 직후 등). */
+function custSyncEdit() {
+  if (custEditId && !custList.some((c) => c.id === custEditId)) custEditId = "";
+  if (!custEditId && !custNewMode) {
+    const c = findCustomerByName($("#qiCustomerName")?.value);
+    if (c) {
+      custEditId = c.id;
+      if ($("#custMemo") && !$("#custMemo").value) $("#custMemo").value = c.memo || "";
+    }
+  }
+  const mode = $("#custFormMode");
+  const cur = custList.find((c) => c.id === custEditId);
+  if (mode) mode.textContent = cur ? `✏️ '${cur.name}' 수정` : "➕ 새 거래처";
+}
+
+/** 설정 창을 열거나 견적처를 다시 채웠을 때: 고르던 거래처를 잊고 칸의 상호로 다시 맞춘다 */
+function custResetEdit() {
+  custEditId = "";
+  custNewMode = false;
+  if ($("#custMemo")) $("#custMemo").value = "";
+  custSyncEdit();
+}
 
 async function loadCustomers() {
   try {
@@ -3988,20 +3975,22 @@ function bindCustomerAutofill(input, fill) {
 function renderCustomers() {
   const tbody = $("#custTbody");
   if (!tbody) return;
+  custSyncEdit();
   const q = ($("#custSearch")?.value || "").trim().toLowerCase();
-  const rows = custList.filter((c) => !q || ["name", "manager", "phone", "address", "email"].some((k) => String(c[k] || "").toLowerCase().includes(q)));
+  const rows = custList.filter((c) => !q || ["name", "manager", "phone", "address", "email", "memo"].some((k) => String(c[k] || "").toLowerCase().includes(q)));
   const count = $("#custCount");
   if (count) count.textContent = q ? `${rows.length} / ${custList.length}건` : `${custList.length}건`;
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:12px;">${custList.length ? "검색 결과가 없습니다." : "등록된 거래처가 없습니다. 견적처를 입력하고 💾 저장하면 등록됩니다."}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:12px;">${custList.length ? "검색 결과가 없습니다." : "등록된 거래처가 없습니다. 견적처를 입력하고 💾 저장하면 등록됩니다."}</td></tr>`;
     return;
   }
-  const current = (custSelectedName || quoteInfo?.customer_name || "").trim();
   tbody.innerHTML = rows.map((c) => `
-    <tr class="cust-row${c.name === current ? " is-selected" : ""}" data-id="${escapeHtml(c.id)}" title="${escapeHtml([c.address, c.email].filter(Boolean).join(" · "))}">
+    <tr class="cust-row${c.id === custEditId ? " is-selected" : ""}" data-id="${escapeHtml(c.id)}" title="${escapeHtml([c.name, c.manager, c.phone, c.email, c.address, c.memo].filter(Boolean).join(" · "))}">
       <td><strong>${escapeHtml(c.name || "")}</strong></td>
       <td>${escapeHtml(c.manager || "")}</td>
       <td>${escapeHtml(c.phone || "")}</td>
+      <td>${escapeHtml(c.email || "")}</td>
+      <td>${escapeHtml(c.address || "")}</td>
       <td>
         <div class="qa-actions">
           <button type="button" class="btn btn-sm btn-primary cust-apply" data-id="${escapeHtml(c.id)}" title="불러온 뒤 바로 저장해 견적서에 적용합니다">✔ 적용</button>
@@ -4017,19 +4006,40 @@ function custFillForm(c) {
     const input = $(sel);
     if (input) input.value = c[key] || "";
   }
-  custSelectedName = c.name || "";
+  custEditId = c.id || "";
+  custNewMode = !c.id;
   $("#qiCustomerName")?.dispatchEvent(new Event("input"));
   renderCustomers();
 }
 
-/** 견적처 칸의 내용을 거래처 목록에 저장(상호명 기준 생성/갱신). 저장했으면 true. */
+/** 상세정보 칸을 거래처 목록에 저장. 불러온 거래처는 그 거래처를 고치고(상호 변경 포함), 아니면 새로 등록한다. 저장했으면 true.
+ * 실패 까닭은 custSaveNote 에 남긴다(💾 저장의 안내 줄에 덧붙임). */
+let custSaveNote = "";
 async function custUpsertFromForm({ quiet = false } = {}) {
+  custSaveNote = "";
+  const fail = (msg) => {
+    custSaveNote = msg;
+    if (!quiet) qiSetStatus(msg, false);
+    return false;
+  };
   const data = {};
   for (const [key, sel] of Object.entries(CUST_FORM)) data[key] = $(sel)?.value.trim() || "";
   if (isDummyValue(data.name, DUMMY_VALUES.names)) {
     if (!quiet) qiSetStatus("거래처 상호명을 실제 이름으로 입력해 주세요.", false);
     return false;
   }
+  if (!custListLoaded) await loadCustomers();
+  custSyncEdit();
+  const cur = custList.find((c) => c.id === custEditId);
+  const same = findCustomerByName(data.name);
+  if (same && same.id !== custEditId) {
+    return fail(`'${data.name}'은(는) 이미 다른 거래처 이름이라 거래처 목록은 바꾸지 않았습니다. 목록에서 그 거래처를 눌러 고치세요.`);
+  }
+  if (cur) {
+    const renamed = (cur.name || "").trim() !== data.name;
+    // 다른 상호를 적었으면 이름을 바꾸려는 것인지, 새 거래처를 적은 것인지 알 수 없으므로 묻는다
+    if (!renamed || confirm(`거래처 '${cur.name}'의 상호를 '${data.name}'(으)로 바꿀까요?\n\n[확인] 이름을 바꿉니다\n[취소] '${cur.name}'은(는) 그대로 두고 새 거래처로 등록합니다`)) data.id = cur.id;
+  } else if (!data.memo) delete data.memo;
   try {
     const res = await fetch("/api/customers", {
       method: "POST",
@@ -4037,13 +4047,13 @@ async function custUpsertFromForm({ quiet = false } = {}) {
       body: JSON.stringify(data),
     });
     if (!res.ok) throw new Error("거래처 저장에 실패했습니다.");
-    custSelectedName = data.name;
+    custEditId = (await res.json()).customer?.id || "";
+    custNewMode = false;
     await loadCustomers();
     if (!quiet) qiSetStatus(`📒 '${data.name}' 거래처 목록에 저장했습니다. (견적서에는 💾 저장을 눌러야 적용됩니다)`);
     return true;
   } catch (e) {
-    if (!quiet) qiSetStatus(e.message, false);
-    return false;
+    return fail(e.message);
   }
 }
 
@@ -4147,7 +4157,7 @@ $("#custTbody")?.addEventListener("click", (e) => {
   if (!row) return;
   const c = custList.find((x) => x.id === row.dataset.id);
   custFillForm(c);
-  qiSetStatus(`'${c?.name || ""}' 불러옴 — 💾 저장을 누르면 견적서에 적용됩니다.`);
+  qiSetStatus(`'${c?.name || ""}' 불러옴 — 고친 뒤 📒 거래처 목록에만 저장, 견적서에 쓰려면 💾 저장을 누르세요.`);
 });
 
 // ---------- ⚙️ 설정 (🧩 견적요소 | 📒 거래처 · 🗂️ 견적서 · 📋 작업내역서) ----------
@@ -4156,10 +4166,10 @@ let settingsTab = "elements";
 // 설정 창 위쪽에 크게 보이는 현재 탭 이름 · 한 줄 설명
 const SETTINGS_TAB_TITLES = {
   elements: ["🧩 견적요소", "모든 견적서에 들어가는 공급자 · 견적일 · 추가 품목 금액 · 입금 계좌"],
-  customer: ["📒 거래처 목록", "거래처 등록 · 검색 · 엑셀 가져오기, 이번 견적서의 견적처"],
+  customer: ["📒 거래처 목록", "거래처 상세정보 보기 · 수정, 등록 · 검색 · 엑셀 가져오기, 이번 견적서의 견적처"],
   archive: ["🗂️ 견적서 목록", "직접 작성한 견적(작성본) · 내려받은 Excel 견적서(보관 파일) · 새 견적 만들기"],
-  taskreport: ["📋 작업내역서 목록", "출장 · 수리 작업내역서 작성 · 검색 · 열기 · 백업"],
-  statement: ["🧾 거래명세서 목록", "거래명세표 작성 · 열기 · 인쇄 · 서명본 보관"],
+  taskreport: ["📋 작업내역서 목록", "출장 · 수리 작업내역서 작성 · 검색 · 보기 · 백업"],
+  statement: ["🧾 거래명세서 목록", "거래명세표 작성 · 보기 · 인쇄 · 서명본 보관"],
   extraopt: ["➕ 추가옵션", "모니터 · 키.마 · RAM · 세팅비 · 단가표시 · 마진 · 사용자 추가 품목 (메인창 ③ 줄에는 고른 것만 표시)"],
 };
 
@@ -4199,8 +4209,8 @@ function switchSettingsTab(tab) {
 /** 설정 창을 연다. 견적정보 칸은 열 때마다 저장된 값으로 다시 채운다(저장하지 않은 수정은 버림). */
 function openSettings(tab = settingsTab) {
   if (!settingsModal) return;
-  custSelectedName = "";
   qiFillForm(quoteInfo);
+  custResetEdit();
   loadCzAccount();
   show(settingsModal);
   switchSettingsTab(tab);
@@ -6481,6 +6491,13 @@ async function loadTrReportsList() {
   }
 }
 
+/** 목록의 처리상태 배지: 거래명세서 서명 상태와 같은 모양(끝난 일 ✅ 초록, 진행 중 ⏳ 주황) */
+function trStatusBadge(status) {
+  const s = status || "접수";
+  const done = s === "완료" || s === "인도완료";
+  return `<span class="ts-badge ${done ? "ts-badge-ok" : "ts-badge-wait"}">${done ? "✅" : "⏳"} ${escapeHtml(s)}</span>`;
+}
+
 function renderTrListTable(reports) {
   const tbody = $("#trListTbody");
   if (!tbody) return;
@@ -6499,11 +6516,11 @@ function renderTrListTable(reports) {
       <td>${escapeHtml(rep.customer_name || "-")}</td>
       <td>${escapeHtml(rep.customer_phone || "-")}</td>
       <td>${escapeHtml(rep.device_type || "")} ${escapeHtml(rep.device_model || "")}</td>
-      <td><span class="badge-status">${escapeHtml(rep.status || "접수")}</span></td>
+      <td>${trStatusBadge(rep.status)}</td>
       <td style="font-weight:700; color:var(--warn-text);">${(rep.total_cost || 0).toLocaleString("ko-KR")} 원</td>
       <td>
         <div class="tr-list-actions">
-          <button type="button" class="btn btn-xs btn-primary" onclick="loadTrReportItem('${rep.id}')">📂 열기</button>
+          <button type="button" class="btn btn-xs btn-primary" onclick="loadTrReportItem('${rep.id}')" title="작업내역서를 열어 보고 수정 · 인쇄합니다">👁️ 보기</button>
           <button type="button" class="btn btn-xs btn-outline" onclick="downloadTrExcelById('${rep.id}')">📥 Excel</button>
           <button type="button" class="btn btn-xs btn-shutdown" onclick="deleteTrReportItem('${rep.id}')">✕ 삭제</button>
         </div>
@@ -7140,7 +7157,6 @@ function renderMqFormGrid() {
 
 /** 작성본 목록을 읽어 🗂️ 견적서 목록에 합쳐 그린다. */
 async function loadMqList() {
-  const before = mqList.length;
   try {
     const res = await fetch("/api/manual-quotes", { cache: "no-store" });
     const data = await res.json();
@@ -7148,7 +7164,6 @@ async function loadMqList() {
   } catch (_) {
     mqList = [];
   }
-  if (mqList.length > before && before) hubPage = 1; // 새로 저장한 작성본은 맨 앞(1쪽)에 들어간다
   renderQuoteHub();
 }
 
@@ -8020,7 +8035,7 @@ function renderTsList() {
       <td>${sign}</td>
       <td class="tr-list-actions">
         <button type="button" class="btn btn-xs btn-primary" data-ts-act="edit" data-id="${id}" title="작성 창에서 고치거나 서명 상태 · 서명본을 정합니다">✏️ 수정</button>
-        <button type="button" class="btn btn-xs btn-outline" data-ts-act="print" data-id="${id}" title="거래명세서를 열어 보고 🖨️ 인쇄합니다">열기</button>
+        <button type="button" class="btn btn-xs btn-outline" data-ts-act="print" data-id="${id}" title="거래명세서를 열어 보고 🖨️ 인쇄합니다">👁️ 보기</button>
         <button type="button" class="btn btn-xs btn-outline" data-ts-act="excel" data-id="${id}" title="Excel 파일로 받습니다">📥 Excel</button>
         ${file}
         <button type="button" class="btn btn-xs btn-shutdown" data-ts-act="del" data-id="${id}" title="거래명세서 삭제 (보관된 서명본 파일도 함께 지웁니다)">✕ 삭제</button>

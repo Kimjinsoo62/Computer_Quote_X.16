@@ -65,7 +65,10 @@ def save_customer(data: dict[str, Any]) -> dict[str, Any]:
         if found is None:
             found = {"id": datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3], "created_at": now}
             items.append(found)
+        if "memo" not in data:
+            clean.pop("memo")  # 메모 칸이 없는 화면(메인창 견적처 등)에서 저장해도 적어 둔 메모를 지우지 않는다
         found.update(clean, updated_at=now)
+        found.setdefault("memo", "")
         _save(items)
     return found
 
