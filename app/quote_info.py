@@ -2,8 +2,10 @@
 """견적처/공급자 정보 저장·관리 (quote_info.json)"""
 from __future__ import annotations
 
+import functools
 import json
 import re
+import threading
 from pathlib import Path
 
 from app.config import SUPPLIER
@@ -50,18 +52,21 @@ def parse_won(value, default: int = 0) -> int:
 
 # ---------------------------------------------------------------------------
 # 추가 품목(메인창 상단 🖥️ 모니터 · ⌨️ 키.마 · 🧠 RAM · 🛠️ 세팅비) — app_settings.json 의 quote_extras
-#   {"margin": 모니터 · 키.마 공용 마진율, "monitor": {"name", "pno", "price", "spec", "margin"}, "keyboard": {...}, "setup": {"price"},
+#   {"margin": 모니터 · 키.마 공용 마진율, "monitor": [{"name", "pno", "price", "spec", "qty"}, …], "keyboard": {"name", "pno", "price", "spec", "margin"}, "setup": {"price"},
 #    "custom": [{"name", "price", "qty"}],
 #    "ram": {"<카드 완제품 상품 번호>": {"mode": "add", "name", "pno", "price", "qty", "spec"}
 #                                     | {"mode": "change", "pno", "ea", "name", "price"}}}
 # 모니터 · 키.마는 컴퓨존 목록(app/compuzone_extras.py)에서 고른 상품, 세팅비는 사용자가 넣은 금액이며 목록의 모든 카드에 들어간다.
 # RAM 은 카드(완제품 상품 번호)마다 따로: 빈 슬롯이 있으면 그 사양에 맞는 메모리를 더하고(add),
 # 풀뱅크면 그 완제품의 컴퓨존 '사양 변경' 메모리 선택지로 바꾼다(change) — 적용은 quote_engine.apply_ram_pick.
+# 모니터는 여러 모델을 수량과 함께 고른다(목록). 예전에 저장한 모델 하나({...})는 읽을 때 한 줄짜리 목록으로 바꾼다.
 # 항목이 있으면 그 품목이 '포함(O)'이다. quote_info.save_quote_info() 는 모달이 안 보낸 키를 지우므로 여기 두지 않는다.
 # ---------------------------------------------------------------------------
 EXTRAS_SETTING_KEY = "quote_extras"
 EXTRA_PICK_KINDS = ("monitor", "keyboard")  # 모든 카드에 넣는 컴퓨존 상품
 EXTRA_KIND_CATEGORY = {"monitor": "모니터", "keyboard": "키보드마우스", "ram": "메모리", "setup": "초기 세팅비"}
+MONITOR_MAX = 5  # 모니터 모델 수. app.js 의 XP_MONITOR_MAX 와 같게
+MONITOR_MAX_QTY = 20  # 모델마다 수량. app.js 의 XP_MONITOR_MAX_QTY 와 같게
 RAM_MAX_QTY = 4
 RAM_MAX_CARDS = 200  # 카드별 RAM 선택을 이만큼만 기억한다(오래된 것부터 버림)
 EXTRA_MARGIN_MAX = 200  # 모니터 · 키.마 별도 마진율(%) 상한. 전체 마진(C·25·20…) 버튼과 상관없이 이 값만 쓴다
@@ -70,6 +75,31 @@ CUSTOM_EXTRA_KEY = "custom"  # ➕ 추가옵션 창에서 사용자가 적은 �
 CUSTOM_EXTRA_CAT = "추가품목"
 CUSTOM_EXTRA_MAX = 10
 CUSTOM_PRICE_LIMIT = 100_000_000
+
+
+_extras_lock = threading.RLock()
+
+
+def _extras_locked(fn):
+    """추가 품목은 읽고 → 고쳐 → 저장하므로, 연달아 눌러 요청이 겹쳐도 앞의 선택이 사라지지 않게 한 번에 하나씩 한다."""
+    @functools.wraps(fn)
+    def wrap(*args, **kwargs):
+        with _extras_lock:
+            return fn(*args, **kwargs)
+    return wrap
+
+
+def _clean_monitors(raw) -> list[dict]:
+    """고른 모니터 목록. 예전 형식(모델 하나 = dict)도 받고, 상품 번호가 겹치면 앞의 것만 남긴다."""
+    out: list[dict] = []
+    for it in [raw] if isinstance(raw, dict) else raw if isinstance(raw, list) else []:
+        if not isinstance(it, dict):
+            continue
+        pno, price, name = _to_int(it.get("pno")), _to_int(it.get("price")), str(it.get("name") or "").strip()[:200]
+        if pno and price and name and all(m["pno"] != pno for m in out):
+            out.append({"name": name, "pno": pno, "price": price, "spec": str(it.get("spec") or "")[:200],
+                        "qty": min(MONITOR_MAX_QTY, max(1, _to_int(it.get("qty")) or 1))})
+    return out[:MONITOR_MAX]
 
 
 def _clean_custom_item(it) -> dict | None:
@@ -155,7 +185,10 @@ def load_quote_extras() -> dict:
     if not isinstance(raw, dict):
         return out
     margin = out[EXTRA_MARGIN_KEY] = _shared_margin(raw)
-    for kind in EXTRA_PICK_KINDS:
+    monitors = _clean_monitors(raw.get("monitor"))
+    if monitors:
+        out["monitor"] = monitors
+    for kind in ("keyboard",):
         it = raw.get(kind)
         if not isinstance(it, dict):
             continue
@@ -179,8 +212,11 @@ def load_quote_extras() -> dict:
     return out
 
 
+@_extras_locked
 def save_quote_extra(kind: str, item: dict | None, product_no: int | str | None = None) -> dict:
-    """추가 품목 하나를 고르거나(item) 뺀다(None). RAM 은 product_no(카드 완제품 상품 번호)마다. 바뀐 전체 목록을 돌려준다."""
+    """추가 품목 하나를 고르거나(item) 뺀다(None). RAM 은 product_no(카드 완제품 상품 번호)마다.
+    모니터는 고를 때마다 더해지고(같은 상품이면 수량만 바꿈), 뺄 때 product_no 가 있으면 그 모델만 · 없으면 모두 뺀다.
+    바뀐 전체 목록을 돌려준다."""
     from app.app_settings import set_setting
 
     if kind not in EXTRA_KIND_CATEGORY:
@@ -203,6 +239,28 @@ def save_quote_extra(kind: str, item: dict | None, product_no: int | str | None 
             extras["ram"] = picks
         else:
             extras.pop("ram", None)
+    elif kind == "monitor":
+        monitors = list(extras.get("monitor") or [])
+        if item is None:
+            pno = _to_int(product_no)
+            monitors = [m for m in monitors if m["pno"] != pno] if pno else []
+        else:
+            new = _clean_monitors(item)
+            if not new:
+                raise ValueError("상품 번호 · 이름 · 가격이 있어야 합니다.")
+            at = next((i for i, m in enumerate(monitors) if m["pno"] == new[0]["pno"]), None)
+            if at is not None:
+                if not _to_int(item.get("qty")):
+                    new[0]["qty"] = monitors[at]["qty"]
+                monitors[at] = new[0]
+            elif len(monitors) >= MONITOR_MAX:
+                raise ValueError(f"모니터는 {MONITOR_MAX}개 모델까지 고를 수 있습니다.")
+            else:
+                monitors.append(new[0])
+        if monitors:
+            extras["monitor"] = monitors
+        else:
+            extras.pop("monitor", None)
     elif item is None:
         extras.pop(kind, None)
     elif kind == "setup":
@@ -221,6 +279,7 @@ def save_quote_extra(kind: str, item: dict | None, product_no: int | str | None 
     return extras
 
 
+@_extras_locked
 def save_extra_margin(margin) -> dict:
     """모니터 · 키.마 공용 마진율(%)을 바꾼다. 바뀐 전체 목록을 돌려준다."""
     from app.app_settings import set_setting
@@ -228,13 +287,13 @@ def save_extra_margin(margin) -> dict:
     extras = load_quote_extras()
     m = min(EXTRA_MARGIN_MAX, _to_int(margin))
     extras[EXTRA_MARGIN_KEY] = m
-    for kind in EXTRA_PICK_KINDS:
-        if kind in extras:
-            extras[kind]["margin"] = m
+    if "keyboard" in extras:
+        extras["keyboard"]["margin"] = m
     set_setting(EXTRAS_SETTING_KEY, extras)
     return extras
 
 
+@_extras_locked
 def save_custom_extras(items) -> dict:
     """➕ 추가옵션 창의 사용자 추가 품목 전체를 바꾼다(빈 줄 · 단가 0 은 버림). 바뀐 전체 목록을 돌려준다."""
     from app.app_settings import set_setting
@@ -256,11 +315,16 @@ def extra_custom_rows() -> list[tuple]:
     return [(CUSTOM_EXTRA_CAT, r["name"], r["price"], r["qty"]) for r in load_quote_extras().get(CUSTOM_EXTRA_KEY, [])]
 
 
+def extra_monitor_rows() -> list[tuple]:
+    """고른 모니터들을 견적 품목 줄 (구분, 품명, 단가, 수량, 컴퓨존 상품 번호) 로."""
+    return [(EXTRA_KIND_CATEGORY["monitor"], m["name"], m["price"], m["qty"], m["pno"])
+            for m in load_quote_extras().get("monitor", [])]
+
+
 def extra_item_prices() -> dict[str, int]:
-    """추가 품목 구분별 단가. 고르지 않은 품목은 0(견적에 넣으라고 해도 별도청구로 빠진다)."""
+    """추가 품목 구분별 단가(모니터는 extra_monitor_rows). 고르지 않은 품목은 0(견적에 넣으라고 해도 별도청구로 빠진다)."""
     extras = load_quote_extras()
     return {
-        "모니터": extras.get("monitor", {}).get("price", 0),
         "키보드마우스": extras.get("keyboard", {}).get("price", 0),
         "초기 세팅비": extras.get("setup", {}).get("price", 0),
     }
@@ -269,14 +333,14 @@ def extra_item_prices() -> dict[str, int]:
 def extra_item_margins() -> dict[str, int]:
     """고른 모니터 · 키보드마우스의 별도 마진율(%) {구분: 마진}. 고르지 않은 품목은 빠진다."""
     extras = load_quote_extras()
-    return {EXTRA_KIND_CATEGORY[k]: extras[k].get("margin", 0) for k in EXTRA_PICK_KINDS if k in extras}
+    return {EXTRA_KIND_CATEGORY[k]: extras.get(EXTRA_MARGIN_KEY, 0) for k in EXTRA_PICK_KINDS if k in extras}
 
 
 def extra_item_products() -> dict[str, dict]:
-    """컴퓨존에서 고른 모니터 · 키보드마우스 {구분: {"name", "pno", "price"}}. 고르지 않았으면 빈 이름 · 0."""
+    """컴퓨존에서 고른 키보드마우스 {구분: {"name", "pno", "price"}}. 고르지 않았으면 빈 이름 · 0."""
     extras = load_quote_extras()
     out: dict[str, dict] = {}
-    for kind in EXTRA_PICK_KINDS:
+    for kind in ("keyboard",):
         it = extras.get(kind) or {}
         out[EXTRA_KIND_CATEGORY[kind]] = {"name": it.get("name", ""), "pno": it.get("pno", 0), "price": it.get("price", 0)}
     return out

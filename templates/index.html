@@ -289,6 +289,14 @@
               <option value="64">64GB 고정</option>
             </select>
           </label>
+          <label class="cq-opt-field" title="고른 규격으로 조립되는 CPU · 메인보드 · 메모리만 써서 견적을 냅니다. DDR4: 라이젠 5000(AM4) · 인텔 12~14세대, DDR5: 라이젠 7000 이상(AM5) · 인텔 코어 울트라 등">
+            <span>메모리 타입</span>
+            <select id="cqMemType">
+              <option value="auto">자동 (DDR4 · DDR5)</option>
+              <option value="DDR5">DDR5</option>
+              <option value="DDR4">DDR4</option>
+            </select>
+          </label>
           <label class="cq-opt-field">
             <span>저장장치(SSD)</span>
             <select id="cqSsdGb">
@@ -1197,7 +1205,7 @@
         <div class="xo-custom">
           <div class="xo-custom-head">
             <strong>📌 사용자 추가 품목</strong>
-            <span class="xo-hint">품명 · 단가(부가세 포함, 할인은 음수) · 수량을 적고 💾 적용하면 모든 카드 견적서에 품목 줄로 들어갑니다(💳 마진 적용). 품명이 빈 줄은 빠집니다</span>
+            <span class="xo-hint">품명 · 단가(부가세 포함, 할인은 음수) · 수량을 적고 💾 적용하면 모든 카드 견적서에 품목 줄로 들어갑니다(💳 마진 · 만원 올림 없이 <b>적은 금액 그대로</b>). 품명이 빈 줄은 빠집니다</span>
           </div>
           <table class="xo-custom-table">
             <thead><tr><th>품명</th><th>단가(원)</th><th>수량</th><th></th></tr></thead>
@@ -1239,7 +1247,7 @@
               <tbody id="wbWishRows"></tbody>
             </table>
           </div>
-          <p class="wb-hint">견적 카드 · 🖥️ 모니터 · ⌨️ 키.마 · 🧠 RAM 고르기 목록의 <b>☆</b> 를 누르면 여기에 남습니다(다시 누르면 빠짐). 견적 카드는 📄 견적서 만들기와 같은 <b>견적서 Excel</b>(마지막에 쓴 서식)과 그 품목 · 단가를 그대로 남기며, 📊 로 Excel 에서 열고 📥 로 받습니다(상품 이름에 마우스를 올리면 품목 · 금액). 찜할 때 가격은 그때 화면 가격(마진 포함)이고, 🔄 확인은 마진 없는 <b>컴퓨존 판매가</b>끼리 비교합니다(맞춤자동견적 · Apple 은 상품 번호가 하나가 아니라 확인하지 않음).</p>
+          <p class="wb-hint">견적 카드 · 🖥️ 모니터 · ⌨️ 키.마 · 🧠 RAM 고르기 목록의 <b>☆</b> 를 누르면 여기에 남습니다(다시 누르면 빠짐). 견적 카드는 📄 견적서 만들기와 같은 <b>견적서 Excel</b>(마지막에 쓴 서식)과 그 품목 · 단가를 그대로 남기며, <b>👁️ 보기</b>를 누르면 여기서 바로 열리고, 📥 엑셀 다운로드는 열린 화면에 있습니다(상품 이름에 마우스를 올리면 품목 · 금액). 찜할 때 가격은 그때 화면 가격(마진 포함)이고, 🔄 확인은 마진 없는 <b>컴퓨존 판매가</b>끼리 비교합니다(맞춤자동견적 · Apple 은 상품 번호가 하나가 아니라 확인하지 않음).</p>
         </section>
         <!-- 📦 견적 바구니 -->
         <section class="wb-panel hidden" data-wb-panel="basket">
@@ -1261,9 +1269,24 @@
             <span class="wb-total">합계 <b id="wbTotal">0원</b></span>
             <button type="button" id="wbToManual" class="btn btn-primary btn-sm" title="바구니 품목으로 📝 작성본을 만들어 작성 창을 엽니다. 거기서 📥 Excel · ✉️ 이메일 · 🧾 명세서로 이어집니다">📝 작성본으로 만들기</button>
           </div>
-          <p class="wb-hint">견적 카드는 📄 견적서 만들기와 같은 <b>견적서 그대로</b>(품목마다 마진 · 올림 적용 단가, 할인 줄 포함 — 📊 Excel 로 열기 · 📥 받기) 한 줄로 담깁니다. <b>펼치기</b> ☑ 면 작성본에 그 품목들이 그대로, 끄면 본체 1줄(견적 합계)로 들어갑니다. 수량을 2 로 하면 품목 수량이 모두 2배가 됩니다. 작성본은 최대 20줄이라 넘으면 몇 개 견적의 펼치기를 끄세요. 빈 줄은 구분 · 품명 · 수량 · 단가(할인은 음수)를 적고, 고친 내용은 바로 저장됩니다.</p>
+          <p class="wb-hint">견적 카드는 📄 견적서 만들기와 같은 <b>견적서 그대로</b>(품목마다 마진 · 올림 적용 단가, 할인 줄 포함 — 👁️ 보기로 확인 · 엑셀 다운로드) 한 줄로 담깁니다. <b>펼치기</b> ☑ 면 작성본에 그 품목들이 그대로, 끄면 본체 1줄(견적 합계)로 들어갑니다. 수량을 2 로 하면 품목 수량이 모두 2배가 됩니다. 작성본은 최대 20줄이라 넘으면 몇 개 견적의 펼치기를 끄세요. 빈 줄은 구분 · 품명 · 수량 · 단가(할인은 음수)를 적고, 고친 내용은 바로 저장됩니다.</p>
         </section>
       </div>
+    </div>
+  </div>
+
+  <!-- 👁️ 찜 · 바구니 견적서 보기(앱 안에서 PDF 로). 다운로드는 여기서 -->
+  <div id="wbViewModal" class="modal-overlay hidden" aria-hidden="true">
+    <div class="modal wb-view-modal" role="dialog" aria-labelledby="wbViewTitle">
+      <div class="modal-header">
+        <h3 id="wbViewTitle">👁️ 견적서 보기</h3>
+        <div class="wb-view-actions">
+          <button type="button" id="wbViewDownload" class="btn btn-primary btn-sm" data-ib-skip title="이 견적서를 Excel 파일로 내려받습니다">📥 엑셀 다운로드</button>
+          <button type="button" id="wbViewExcel" class="btn btn-outline btn-sm" data-ib-skip title="프로그램이 켜져 있는 PC 의 Excel 로 바로 엽니다">📊 Excel 로 열기</button>
+          <button type="button" class="modal-close btn-modal-close" id="wbViewClose" aria-label="닫기">✕ 닫기</button>
+        </div>
+      </div>
+      <div class="modal-body wb-view-body" id="wbViewBody"></div>
     </div>
   </div>
 

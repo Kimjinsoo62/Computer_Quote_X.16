@@ -36,7 +36,6 @@ from app.quote_engine import (
     TodayQuotesResult,
     USER_AGENT,
     _active_extras,
-    extra_pno,
     _clean_part_name,
     _sort_key,
 )
@@ -254,14 +253,14 @@ def _parse_cpu_meta(name: str, spec: str, price: int) -> dict[str, Any] | None:
     if re.search(r"스레드리퍼|threadripper|제온|xeon|epyc|서버", full, re.I):
         return None
     vendor = "amd" if re.search(r"\[AMD\]|라이젠|ryzen", full, re.I) else "intel"
-    # 소켓 판별
-    if re.search(r"AM5|라파엘|그래니트|피닉스|7\d00|8\d00|9\d00", full, re.I):
-        socket = "AM5"
-        mem_type = "DDR5"
-    elif re.search(r"AM4|버미어|세잔|5\d00", full, re.I):
-        socket = "AM4"
-        mem_type = "DDR4"
-    elif re.search(r"1851|애로우레이크|Ultra\s*[579]", full, re.I):
+    # 소켓 판별: 제조사부터 나눈다. 인텔 사양의 'DDR5 / 5600MHz' 를 라이젠 5600(AM4)으로 읽지 않도록
+    # 라이젠 모델 번호는 AMD 이고 소켓 표기가 없을 때 상품 이름에서만 본다
+    if vendor == "amd":
+        am4 = bool(re.search(r"AM4", full, re.I)) or (
+            not re.search(r"AM5", full, re.I) and bool(re.search(r"버미어|세잔|\b5\d00", name, re.I))
+        )
+        socket, mem_type = ("AM4", "DDR4") if am4 else ("AM5", "DDR5")
+    elif re.search(r"1851|애로우\s*레이크|Ultra\s*[579]", full, re.I):
         socket = "LGA1851"
         mem_type = "DDR5"
     else:
@@ -1616,6 +1615,22 @@ def _diff_from_base(base_cfg: dict[str, Any], target_cfg: dict[str, Any]) -> str
 # 5. 최저가 · 추천가 · 최고가 3종 견적 동시 빌더
 # ---------------------------------------------------------------------------
 
+def _pool_for_mem_type(parts_pool: dict[str, list[dict[str, Any]]], mem_type: str) -> dict[str, list[dict[str, Any]]]:
+    """메모리 타입(DDR4 / DDR5)을 고르면 그 규격으로 조립할 수 있는 CPU · 메인보드 · 메모리만 남긴다.
+    고른 규격의 보드가 있는 소켓의 CPU 만 남기므로 뒤의 선정 · 승급 · 부품 교체 후보가 모두 그 규격 안에서 정해진다."""
+    if mem_type not in ("DDR4", "DDR5"):
+        return parts_pool
+    rams = [r for r in parts_pool["ram"] if r["meta"]["mem_type"] == mem_type]
+    cpu_sockets = {c["meta"]["socket"] for c in parts_pool["cpu"]}
+    boards = [m for m in parts_pool["motherboard"]
+              if m["meta"]["mem_type"] == mem_type and m["meta"]["socket"] in cpu_sockets]
+    sockets = {m["meta"]["socket"] for m in boards}
+    cpus = [c for c in parts_pool["cpu"] if c["meta"]["socket"] in sockets]
+    if not (rams and boards and cpus):
+        raise RuntimeError(f"지금 컴퓨존 추천 부품에 {mem_type} 구성이 없습니다. 메모리 타입을 '자동'으로 바꿔 주세요.")
+    return {**parts_pool, "cpu": cpus, "motherboard": boards, "ram": rams}
+
+
 def _build_single_tier_cfg(
     parts_pool: dict[str, list[dict[str, Any]]],
     floors_info: dict[str, Any],
@@ -1665,6 +1680,9 @@ def _build_single_tier_cfg(
             cpu_vendor,
             gpu_item,
         )
+        # 고른 제조사 · 메모리 타입에 내장그래픽 CPU 가 없으면(AMD + DDR4 등) 화면이 나오도록 가장 싼 그래픽카드를 넣는다
+        if gpu_item is None and not cpu_item["meta"]["igpu"]:
+            gpu_item = min(parts_pool["gpu"], key=lambda g: g["price"])
 
     # 3) 메인보드 선정 (CPU 소켓에 자동 맞춤; 오버라이드가 있어도 소켓이 다르면 자동 재적합)
     mb_item = _find_by_pno("motherboard", overrides.get("메인보드", 0))
@@ -1881,12 +1899,11 @@ def _cfg_to_quote(
         )
 
     start_no = len(parts) + 1
-    for j, (cat, name, price, qty) in enumerate(extras, start_no):
+    for j, (cat, name, price, qty, pno) in enumerate(extras, start_no):
         amount = price * qty
         subtotal += amount
-        # 모니터 · 키보드마우스: 설정에서 컴퓨존 상품을 골랐으면 그 번호(장바구니에 같이 담김)
-        parts.append(QuotePart(no=j, category=cat, name=name, qty=qty, unit_price=price, amount=amount,
-                               pno=extra_pno(cat) if qty > 0 else 0))
+        # 모니터 · 키보드마우스는 고른 컴퓨존 상품 번호가 줄에 실려 온다(장바구니에 같이 담김)
+        parts.append(QuotePart(no=j, category=cat, name=name, qty=qty, unit_price=price, amount=amount, pno=pno))
 
     cpu_short = _short_cpu_label(cfg["cpu"]["name"])
     gpu_short = cfg["gpu"]["meta"]["chipset"] if cfg.get("gpu") else "내장그래픽"
@@ -1958,8 +1975,10 @@ def _build_three_tier_cfgs(
             part_overrides=tier_overrides.get(tier_key),
         )
         if grade != "low" and not tier_overrides.get(tier_key) and _cfg_body_total(cfg) <= prev_total:
+            # 승급도 고른 CPU 제조사 안에서만 한다
+            same_vendor = [c for c in parts_pool["cpu"] if c["meta"]["vendor"] == cpu_vendor]
             cfg, psu = _upgrade_cfg_to_differentiate(
-                cfg, parts_pool, floors_info, grade, prev_total, budget_won, color
+                cfg, {**parts_pool, "cpu": same_vendor or parts_pool["cpu"]}, floors_info, grade, prev_total, budget_won, color
             )
         out[tier_key] = (cfg, psu)
         prev_total = _cfg_body_total(cfg)
@@ -2112,6 +2131,7 @@ def build_custom_quotes(
     ram_gb: int = 0,
     ssd_gb: int = 0,
     color: str = "auto",
+    mem_type: str = "auto",
     overrides: dict[str, dict[str, int]] | None = None,
     include_monitor: bool = False,
     include_keyboard: bool = False,
@@ -2120,7 +2140,7 @@ def build_custom_quotes(
 ) -> tuple[TodayQuotesResult, dict[str, Any]]:
     """컴퓨존 추천 부품으로 [최저가 견적 · 추천가 견적 · 최고가 견적] 3종을 한 번에 산출한다."""
     catalog = fetch_compuzone_part_catalog(force_refresh=force_refresh)
-    parts_pool = catalog["parts"]
+    parts_pool = _pool_for_mem_type(catalog["parts"], mem_type)
     synced_at = catalog.get("synced_at") or datetime.now().isoformat(timespec="seconds")
     source_kind = catalog.get("source", "live")
 
@@ -2171,7 +2191,7 @@ def build_custom_quotes(
         tier_title="추천가 견적 (표준 밸런스형)",
         tier_key="custom-mid",
         tab_label="🔵 추천가 견적",
-        badge_desc="병목 없는 권장 사양 · 최신 DDR5 플랫폼 + 1군 SSD/파워 표준 조합",
+        badge_desc=f"병목 없는 권장 사양 · {'DDR4' if mem_type == 'DDR4' else '최신 DDR5'} 플랫폼 + 1군 SSD/파워 표준 조합",
         cfg=mid_cfg,
         psu_info=mid_psu,
         floors_info=floors_info,

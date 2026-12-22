@@ -702,6 +702,7 @@ def _normalize_custom_kwargs(
     ram_gb: int = 0,
     ssd_gb: int = 0,
     color: str = "auto",
+    mem_type: str = "auto",
     overrides: dict | str | None = None,
     include_monitor: bool = False,
     include_keyboard: bool = False,
@@ -737,6 +738,7 @@ def _normalize_custom_kwargs(
                 if clean_mp:
                     parsed_overrides[str(tk)] = clean_mp
 
+    mem = str(mem_type or "").strip().upper()
     return {
         "usage": str(usage or "game").strip(),
         "games": game_list,
@@ -750,6 +752,7 @@ def _normalize_custom_kwargs(
         "ram_gb": max(0, int(ram_gb or 0)),
         "ssd_gb": max(0, int(ssd_gb or 0)),
         "color": str(color or "auto").strip().lower(),
+        "mem_type": mem if mem in ("DDR4", "DDR5") else "auto",
         "overrides": parsed_overrides,
         "include_monitor": bool(include_monitor),
         "include_keyboard": bool(include_keyboard),
@@ -779,6 +782,7 @@ def api_custom_quote_build(payload: dict = Body(default={})):
         ram_gb=payload.get("ram_gb", 0),
         ssd_gb=payload.get("ssd_gb", 0),
         color=payload.get("color", "auto"),
+        mem_type=payload.get("mem_type", "auto"),
         overrides=payload.get("overrides"),
         include_monitor=bool(payload.get("monitor", 0)),
         include_keyboard=bool(payload.get("keyboard", 0)),
@@ -970,6 +974,7 @@ def download_excel(
     ram_gb: int = 0,
     ssd_gb: int = 0,
     color: str = "auto",
+    mem_type: str = "auto",
     overrides: str = "",
     index: int = -1,
     cto: str = "",
@@ -1081,6 +1086,7 @@ def download_excel(
             ram_gb=ram_gb,
             ssd_gb=ssd_gb,
             color=color,
+            mem_type=mem_type,
             overrides=overrides,
             include_monitor=include_monitor,
             include_keyboard=include_keyboard,
@@ -2105,6 +2111,17 @@ def api_wb_file(fid: str, name: str = ""):
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f"attachment; filename=\"quote_{fid}.xlsx\"; filename*=UTF-8''{quote(fname)}"},
     )
+
+
+@app.get("/api/wish-basket/file/{fid}/pdf")
+def api_wb_file_pdf(fid: str):
+    """찜 · 바구니에 남긴 견적서를 앱 안에서 바로 보게 PDF 로 돌려준다(파일은 바뀌지 않으므로 번호로 캐시). Excel 이 없으면 503."""
+    path = _wb_file(fid)
+    try:
+        pdf_bytes = pdf_export.cached_pdf(f"wish-basket|{fid}", path.read_bytes)
+    except (RuntimeError, OSError) as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
+    return Response(content=pdf_bytes, media_type="application/pdf", headers={"Content-Disposition": "inline"})
 
 
 @app.post("/api/wish-basket/file/{fid}/open")

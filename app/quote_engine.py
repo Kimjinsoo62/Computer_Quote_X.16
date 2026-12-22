@@ -24,7 +24,14 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime
 from typing import Any
 
-from app.quote_info import extra_custom_rows, extra_item_margins, extra_item_prices, extra_item_products
+from app.quote_info import (
+    CUSTOM_EXTRA_CAT,
+    extra_custom_rows,
+    extra_item_margins,
+    extra_item_prices,
+    extra_item_products,
+    extra_monitor_rows,
+)
 from app.config import (
     AI_STORE_TITLE,
     AI_STORE_URL,
@@ -56,10 +63,11 @@ EXTRA_ITEMS_TOTAL = sum(price * qty for _, _, price, qty in EXTRA_ITEMS)
 KEYBOARD_EXTRA_CAT = "키보드마우스"
 TECH_SUPPORT_CAT = "기술지원"
 DISCOUNT_CAT = "할인"
+ROUNDING_DISCOUNT_NAME = "단수 조정 할인"  # 만원 올림 차이를 맞추는 줄. app.js 의 ROUNDING_DISCOUNT_NAME 과 같게
 
 
 def _priced_extra(item: tuple, prices: dict[str, int] | None = None) -> tuple:
-    """메인창 상단에서 고른 모니터·키보드(컴퓨존 상품) · 입력한 초기 세팅비 단가를 반영한다. 0원이면 별도청구."""
+    """메인창 상단에서 고른 키보드(컴퓨존 상품) · 입력한 초기 세팅비 단가를 반영한다. 0원이면 별도청구."""
     cat, name, price, qty = item[0], item[1], item[2], item[3]
     if prices is None:
         prices = extra_item_prices()
@@ -73,7 +81,7 @@ def _priced_extra(item: tuple, prices: dict[str, int] | None = None) -> tuple:
 
 
 def extra_pno(cat: str) -> int:
-    """추가 품목(모니터 · 키보드마우스 · 메모리)에 고른 컴퓨존 상품 번호. 없으면 0 — 장바구니에 담지 않는다."""
+    """추가 품목(키보드마우스)에 고른 컴퓨존 상품 번호. 없으면 0 — 장바구니에 담지 않는다."""
     picked = extra_item_products().get(cat)
     return int(picked["pno"]) if picked else 0
 
@@ -83,20 +91,24 @@ def _active_extras(
     include_keyboard: bool = False,
     include_setup: bool = False,
 ) -> list[tuple]:
-    """모니터·무선키보드·초기 세팅비 포함 옵션이 적용된 공통 추가 항목"""
+    """모니터·무선키보드·초기 세팅비 포함 옵션이 적용된 공통 추가 항목 [(구분, 품명, 단가, 수량, 컴퓨존 상품 번호)].
+    모니터는 고른 모델마다 한 줄씩이라 상품 번호를 구분이 아니라 줄마다 갖는다."""
     prices = extra_item_prices()
     rows: list[tuple] = []
     for item in EXTRA_ITEMS:
         cat = item[0]
-        if cat == "모니터" and not include_monitor:
+        if cat == "모니터":
+            if include_monitor:
+                rows.extend(extra_monitor_rows())
             continue
         if cat == KEYBOARD_EXTRA_CAT and not include_keyboard:
             continue
         if cat == SETUP_EXTRA_CAT and not include_setup:
             continue
         if cat == TECH_SUPPORT_CAT:
-            rows.extend(extra_custom_rows())  # ➕ 추가옵션의 사용자 품목은 별도청구 안내 줄 바로 앞에
-        rows.append(_priced_extra(item, prices))
+            rows.extend((*r, 0) for r in extra_custom_rows())  # ➕ 추가옵션의 사용자 품목은 별도청구 안내 줄 바로 앞에
+        row = _priced_extra(item, prices)
+        rows.append((*row, extra_pno(cat) if row[3] > 0 else 0))
     return rows
 
 
@@ -107,7 +119,7 @@ def _extras_total(
 ) -> int:
     return sum(
         price * qty
-        for _, _, price, qty in _active_extras(
+        for _, _, price, qty, _pno in _active_extras(
             include_monitor, include_keyboard, include_setup
         )
     )
@@ -184,7 +196,8 @@ def marked_up_part(part: QuotePart, margin_percent: int) -> QuotePart:
 
 
 def reconcile_parts_to_total(parts: list[QuotePart], total: int) -> list[QuotePart]:
-    """단가를 만원 단위로 올리며 생긴 잔액을 번들할인 행에 흡수시켜 품목합=합계로 맞춘다."""
+    """단가를 만원 단위로 올리며 생긴 잔액을 번들할인 행에 흡수시켜 품목합=합계로 맞춘다.
+    번들할인 행이 없는 견적(맞춤자동견적 등)은 품목합이 넘치는 만큼 할인 행을 새로 넣는다. app.js displayParts 와 같은 규칙이다."""
     diff = total - sum(p.amount for p in parts)
     if diff == 0:
         return parts
@@ -193,7 +206,10 @@ def reconcile_parts_to_total(parts: list[QuotePart], total: int) -> list[QuotePa
             continue
         amount = parts[i].amount + diff
         parts[i] = replace(parts[i], unit_price=amount, amount=amount)
-        break
+        return parts
+    if diff < 0:
+        parts.append(QuotePart(no=len(parts) + 1, category=DISCOUNT_CAT, name=ROUNDING_DISCOUNT_NAME,
+                               qty=1, unit_price=diff, amount=diff))
     return parts
 
 
@@ -204,8 +220,10 @@ def separate_margin_unit(unit_price: int, margin_percent: int) -> int:
 
 
 def separate_margin_of(part: QuotePart, extra_margins: dict[str, int]) -> int | None:
-    """메인창에서 고른 모니터 · 키보드마우스 줄이면 그 품목의 별도 마진율, 아니면 None(전체 마진 대상).
-    app.js separateMarginOf 와 같은 규칙이다."""
+    """메인창에서 고른 모니터 · 키보드마우스 줄이면 그 품목의 별도 마진율, 📌 사용자 추가 품목이면 0(적은 금액 그대로),
+    아니면 None(전체 마진 대상). app.js separateMarginOf 와 같은 규칙이다."""
+    if part.category == CUSTOM_EXTRA_CAT and part.qty > 0:
+        return 0
     if part.pno and part.qty > 0 and part.category in extra_margins:
         return int(extra_margins[part.category] or 0)
     return None
@@ -217,7 +235,8 @@ def apply_quote_margin(
     extra_margins: dict[str, int] | None = None,
 ) -> TodayQuotesResult:
     """마진을 합계와 품목 단가에 함께 적용한 사본을 반환한다. 0%는 컴퓨존 단가 그대로.
-    모니터 · 키보드마우스 줄은 전체 마진 대신 각자 별도 마진율(extra_margins, 기본은 저장된 값)을 쓰며 만원 올림을 하지 않는다."""
+    모니터 · 키보드마우스 줄은 전체 마진 대신 각자 별도 마진율(extra_margins, 기본은 저장된 값)을 쓰며 만원 올림을 하지 않는다.
+    사용자 추가 품목 줄은 마진 · 올림 없이 적은 단가 그대로다."""
     if not result:
         return result
     pct = int(margin_percent or 0)
@@ -534,9 +553,8 @@ def _parse_live_bom(
     parts: list[QuotePart] = []
     subtotal = 0
     extras = _active_extras(include_monitor, include_keyboard, include_setup)
-    for i, (cat, name, price, qty) in enumerate(rows + extras, 1):
+    for i, (cat, name, price, qty, pno) in enumerate([(*r, 0) for r in rows] + extras, 1):
         amount = price * qty
-        pno = extra_pno(cat) if i > len(rows) and qty > 0 else 0
         parts.append(
             QuotePart(no=i, category=cat, name=name, qty=qty, unit_price=price, amount=amount, pno=pno)
         )

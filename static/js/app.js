@@ -60,6 +60,7 @@ let customState = {
   ram_gb: 0,
   ssd_gb: 0,
   color: "auto",
+  mem_type: "auto", // 메모리 타입 "auto" | "DDR4" | "DDR5"
   detailOpen: true, // 용도를 고르면 게임 · 작업 세부 선택을 펼쳐 둔다
   overrides: {}, // { "custom-low": {"CPU": pno, ...}, ... }
   swapTier: "", // 부품 교체 패널을 연 견적의 tier_key ("" = 닫힘)
@@ -116,14 +117,17 @@ function markedUpAmount(n, percent) {
   return percent > 0 ? Math.round(v * (100 + percent) / 100) : v;
 }
 
-// 메인창에서 고른 모니터 · 키.마는 전체 마진(C·25·20…) 대신 ③ 줄 공용 마진율(quoteExtras[kind].margin = quoteExtras.margin)을 쓴다.
+// 메인창에서 고른 모니터 · 키.마는 전체 마진(C·25·20…) 대신 ③ 줄 공용 마진율(quoteExtras.margin)을 쓴다.
 // 서버 quote_engine.separate_margin_of · apply_quote_margin 과 같은 규칙이다.
+const ROUNDING_DISCOUNT_NAME = "단수 조정 할인"; // 서버 quote_engine.ROUNDING_DISCOUNT_NAME 과 같게
+const CUSTOM_EXTRA_CATEGORY = "추가품목"; // 서버 quote_info.CUSTOM_EXTRA_CAT 와 같게
 const SEPARATE_MARGIN_KINDS = { "모니터": "monitor", "키보드마우스": "keyboard" };
 
 function separateMarginOf(p) {
+  if (p.category === CUSTOM_EXTRA_CATEGORY && p.qty > 0) return 0; // 📌 사용자 추가 품목: 적은 금액 그대로(마진 · 올림 없음)
   const kind = SEPARATE_MARGIN_KINDS[p.category];
   if (!kind || !quoteExtras[kind] || !p.pno || !(p.qty > 0)) return null;
-  return Number(quoteExtras[kind].margin) || 0;
+  return Number(quoteExtras.margin) || 0;
 }
 
 /** 별도 마진 단가: 만원 올림 없이 실제 금액(원 미만만 사사오입). 서버 separate_margin_unit 과 같다 */
@@ -148,7 +152,8 @@ function displayTotal(q) {
 
 /**
  * 표시용 품목 목록. 마진을 합계뿐 아니라 품목 단가에도 배분하고,
- * 만원 단위 올림으로 생긴 잔액은 번들할인 행이 흡수해 품목합 = 합계를 맞춘다.
+ * 만원 단위 올림으로 생긴 잔액은 번들할인 행이 흡수하고, 그 행이 없으면 할인 행을 새로 넣어 품목합 = 합계를 맞춘다
+ * (서버 quote_engine.reconcile_parts_to_total 과 같은 규칙).
  * Apple 정품 견적은 올림/반올림 없이 공홈 단가 그대로 표시한다.
  */
 function displayParts(q) {
@@ -167,11 +172,13 @@ function displayParts(q) {
 
   const diff = displayTotal(q) - rows.reduce((sum, r) => sum + r.amount, 0);
   if (diff !== 0) {
-    for (let i = rows.length - 1; i >= 0; i--) {
-      if (rows[i].category !== "할인") continue;
-      rows[i].amount += diff;
-      rows[i].unit_price = rows[i].amount;
-      break;
+    const disc = rows.filter((r) => r.category === "할인").pop();
+    if (disc) {
+      disc.amount += diff;
+      disc.unit_price = disc.amount;
+    } else if (pct > 0 && diff < 0) {
+      // 번들할인 행이 없는 견적(맞춤자동견적 등): 만원 올림으로 품목합이 넘치는 만큼 할인 행을 넣는다
+      rows.push({ no: rows.length + 1, category: "할인", name: ROUNDING_DISCOUNT_NAME, qty: 1, unit_price: diff, amount: diff, pno: 0 });
     }
   }
   return rows;
@@ -531,9 +538,6 @@ async function openCoupangSpecSearch(index, event) {
 window.openSimilarCompare = openSimilarCompare;
 window.openCoupangSpecSearch = openCoupangSpecSearch;
 $("#danawaClose")?.addEventListener("click", () => hide(danawaModal));
-danawaModal?.addEventListener("click", (e) => {
-  if (e.target === danawaModal) hide(danawaModal);
-});
 
 function renderSummaryCards(quotes) {
   const container = $("#summaryCards");
@@ -713,14 +717,85 @@ function wbItemsText(items) {
   return (items || []).map((s) => `${s.category ? `[${s.category}] ` : ""}${s.name}${s.qty > 1 ? ` ×${s.qty}` : ""}  ${fmt(s.qty * s.unit_price)}`).join("\n");
 }
 
-/** 견적서 파일 버튼(📊 Excel 로 열기 · 📥 받기). 예전 방식으로 담은 항목은 파일이 없다 */
-function wbFileButtons(row) {
-  if (!row?.file) return "";
-  const f = escapeHtml(row.file);
-  const n = escapeHtml(row.filename || "");
-  return `<button type="button" class="btn btn-outline btn-xs" data-wb="open" data-file="${f}" title="담을 때 만든 견적서(폼${row.form || ""})를 이 PC 의 Excel 로 엽니다">📊</button>`
-    + `<button type="button" class="btn btn-outline btn-xs" data-wb="dl" data-file="${f}" data-name="${n}" title="견적서 Excel 파일을 내려받습니다 — ${n}">📥</button>`;
+/** [👁️ 보기]: 담을 때 만든 견적서를 앱 안에서 연다. 다운로드 · Excel 열기는 그 화면에 있다. ref = 찜 id 또는 바구니 줄 번호 */
+function wbViewButton(row, ref) {
+  if (!row?.file && !row?.items?.length) return "";
+  return `<button type="button" class="btn btn-outline btn-xs" data-wb="view" ${ref} title="담을 때 만든 견적서를 여기서 바로 봅니다. 엑셀 다운로드는 열린 화면에 있습니다">👁️ 보기</button>`;
 }
+
+// ── 찜 · 바구니 견적서 보기 창 ──
+let wbViewRow = null;
+let wbViewUrl = "";
+let wbViewSeq = 0;
+
+function wbViewOpen() {
+  const m = document.getElementById("wbViewModal");
+  return !!m && !m.classList.contains("hidden");
+}
+
+function closeWbView() {
+  wbViewSeq += 1;
+  hide($("#wbViewModal"));
+  $("#wbViewBody").innerHTML = "";
+  if (wbViewUrl) URL.revokeObjectURL(wbViewUrl);
+  wbViewUrl = "";
+  wbViewRow = null;
+}
+
+/** 견적서 파일이 없거나(예전 방식) PDF 를 만들 수 없을 때(Excel 없음) 보여 주는 품목 표 */
+function wbItemsTable(row) {
+  const items = row.items || [];
+  if (!items.length) return "";
+  const total = items.reduce((t, s) => t + (s.qty || 1) * (Number(s.unit_price) || 0), 0);
+  return `<table class="wb-table wb-view-table">
+    <thead><tr><th>구분</th><th>품명</th><th>수량</th><th>단가</th><th>금액</th></tr></thead>
+    <tbody>${items.map((s) => `<tr><td>${escapeHtml(s.category || "")}</td><td>${escapeHtml(s.name)}</td><td class="wb-num">${s.qty || 1}</td><td class="wb-num">${fmt(s.unit_price || 0)}</td><td class="wb-num">${fmt((s.qty || 1) * (s.unit_price || 0))}</td></tr>`).join("")}
+    <tr><td></td><td><b>합계</b></td><td></td><td></td><td class="wb-num"><b>${fmt(total)}</b></td></tr></tbody></table>`;
+}
+
+async function openWbView(row) {
+  if (!row) return;
+  closeWbView();
+  const seq = ++wbViewSeq;
+  wbViewRow = row;
+  $("#wbViewTitle").textContent = `👁️ 견적서 보기 — ${row.name || ""}`;
+  $("#wbViewDownload").disabled = !row.file;
+  $("#wbViewExcel").disabled = !row.file;
+  const body = $("#wbViewBody");
+  show($("#wbViewModal"));
+  if (!row.file) {
+    body.innerHTML = `<div class="fg-detail-msg">예전 방식으로 담아 견적서 파일이 없습니다. 담을 때 품목만 보여 줍니다.</div>${wbItemsTable(row)}`;
+    return;
+  }
+  body.innerHTML = `<div class="fg-detail-msg">⏳ 견적서를 여는 중… (Excel → PDF)</div>`;
+  try {
+    const res = await fetch(`/api/wish-basket/file/${encodeURIComponent(row.file)}/pdf`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `미리보기 실패 (${res.status})`);
+    }
+    const blob = await res.blob();
+    if (seq !== wbViewSeq) return; // 그 사이 창을 닫았거나 다른 견적서를 열었다
+    wbViewUrl = URL.createObjectURL(blob);
+    body.innerHTML = `<iframe class="fg-pdf" src="${wbViewUrl}#view=FitH" title="견적서"></iframe>`;
+  } catch (e) {
+    if (seq !== wbViewSeq) return;
+    body.innerHTML = `<div class="fg-detail-msg fg-detail-err">⚠️ 견적서 화면을 만들지 못해 품목만 보여 줍니다: ${escapeHtml(e.message)}</div>${wbItemsTable(row)}`;
+  }
+}
+
+$("#wbViewClose")?.addEventListener("click", closeWbView);
+$("#wbViewDownload")?.addEventListener("click", () => {
+  if (wbViewRow?.file) window.location.href = `/api/wish-basket/file/${encodeURIComponent(wbViewRow.file)}?name=${encodeURIComponent(wbViewRow.filename || "")}`;
+});
+$("#wbViewExcel")?.addEventListener("click", async () => {
+  if (!wbViewRow?.file) return;
+  try {
+    await wbCall(`/api/wish-basket/file/${encodeURIComponent(wbViewRow.file)}/open`, "POST");
+  } catch (e) {
+    alert("⚠️ " + e.message);
+  }
+});
 
 /** 모니터 · 키.마 · RAM 고르기 목록의 한 상품 → 찜 항목. 가격은 목록에 보이는 단가(모니터 · 키.마는 M,K 마진 포함) */
 function wbFromExtra(kind, it) {
@@ -901,7 +976,7 @@ function renderWbWish() {
         <td class="wb-num">${fmt(w.price)}<div class="wb-muted">${escapeHtml(w.margin || "")}</div></td>
         <td>${wbChangeCell(w)}</td>
         <td><input type="text" class="wb-note" data-id="${id}" value="${escapeHtml(w.note || "")}" maxlength="300" placeholder="메모 (예: ○○사 관심)" /></td>
-        <td class="wb-act">${wbFileButtons(w.row)}
+        <td class="wb-act">${wbViewButton(w.row, `data-id="${id}"`)}
           <button type="button" class="btn btn-primary btn-xs" data-wb="put" data-id="${id}" title="이 상품을 📦 견적 바구니에 담습니다(찜할 때 가격)">📦 담기</button>
           <button type="button" class="btn btn-shutdown btn-xs" data-wb="unwish" data-id="${id}" title="찜 목록에서 뺍니다">✕</button>
         </td>
@@ -939,7 +1014,7 @@ function renderWbBasket() {
         <td>${price}</td>
         <td class="wb-num" data-amt="${i}">${fmt((r.qty || 1) * (r.unit_price || 0))}</td>
         <td title="${escapeHtml(quote ? wbItemsText(items) : "한 줄 품목")}">${quote ? `<label class="wb-spec"><input type="checkbox" data-k="expand" data-i="${i}" ${r.expand !== false ? "checked" : ""} /> ${items.length}줄</label>` : `<span class="wb-muted">-</span>`}</td>
-        <td class="wb-act">${wbFileButtons(r)}
+        <td class="wb-act">${wbViewButton(r, `data-i="${i}"`)}
           <button type="button" class="btn btn-outline btn-xs" data-wb="up" data-i="${i}" ${i ? "" : "disabled"} title="위로">▲</button>
           <button type="button" class="btn btn-outline btn-xs" data-wb="down" data-i="${i}" ${i < rows.length - 1 ? "" : "disabled"} title="아래로">▼</button>
           <button type="button" class="btn btn-shutdown btn-xs" data-wb="del" data-i="${i}" title="이 줄 빼기">✕</button>
@@ -1022,7 +1097,6 @@ $("#btnNavWish")?.addEventListener("click", () => openWishBasket("wish"));
 $("#btnNavBasket")?.addEventListener("click", () => openWishBasket("basket"));
 $("#wbClose")?.addEventListener("click", () => hide(wbModal));
 wbModal?.addEventListener("click", async (e) => {
-  if (e.target === wbModal) { hide(wbModal); return; }
   const tab = e.target.closest(".wb-tab");
   if (tab) { wbTab = tab.dataset.wbTab; renderWb(); return; }
   const btn = e.target.closest("button[data-wb]");
@@ -1034,11 +1108,8 @@ wbModal?.addEventListener("click", async (e) => {
     if (act === "put") {
       const w = wbState.wish.find((x) => x.id === btn.dataset.id);
       if (w?.row) await addToBasket([w.row], btn);
-    } else if (act === "open") {
-      await wbCall(`/api/wish-basket/file/${encodeURIComponent(btn.dataset.file)}/open`, "POST");
-      wbFlash(btn, "✔");
-    } else if (act === "dl") {
-      window.location.href = `/api/wish-basket/file/${encodeURIComponent(btn.dataset.file)}?name=${encodeURIComponent(btn.dataset.name || "")}`;
+    } else if (act === "view") {
+      openWbView(btn.dataset.id ? wbState.wish.find((x) => x.id === btn.dataset.id)?.row : rows[i]);
     } else if (act === "unwish") {
       wbApply(await wbCall(`/api/wish/${encodeURIComponent(btn.dataset.id)}`, "DELETE"));
     } else if (act === "del" || act === "up" || act === "down") {
@@ -1663,6 +1734,7 @@ function excelQueryParams(index) {
     params.set("ram_gb", String(lastCustomQuery.ram_gb || 0));
     params.set("ssd_gb", String(lastCustomQuery.ssd_gb || 0));
     params.set("color", lastCustomQuery.color || "auto");
+    params.set("mem_type", lastCustomQuery.mem_type || "auto");
     const ovKeys = Object.keys(lastCustomQuery.overrides || {});
     if (ovKeys.length) {
       params.set("overrides", JSON.stringify(lastCustomQuery.overrides));
@@ -2076,14 +2148,8 @@ $("#mailClose")?.addEventListener("click", () => hide(mailModal));
 const appPwHelpModal = $("#appPwHelpModal");
 $("#appPwHelpOpen")?.addEventListener("click", () => show(appPwHelpModal));
 $("#appPwHelpClose")?.addEventListener("click", () => hide(appPwHelpModal));
-appPwHelpModal?.addEventListener("click", (e) => {
-  if (e.target === appPwHelpModal) hide(appPwHelpModal);
-});
 
 $("#formGalleryClose")?.addEventListener("click", closeFormGallery);
-$("#formGalleryModal")?.addEventListener("click", (e) => {
-  if (e.target === $("#formGalleryModal")) closeFormGallery();
-});
 
 // ---------- 🗂️ 견적서 (설정 탭) ----------
 // 두 저장소를 한 목록으로 보여 준다(최신순 · 15개씩 페이지).
@@ -2679,6 +2745,11 @@ function syncExtraToggleUI({ included, labelSel, btnSel, name, text, title }) {
   }
 }
 
+/** 고른 모니터 대수(모델마다 수량을 더함) */
+function monitorCount() {
+  return (quoteExtras.monitor || []).reduce((n, m) => n + (Number(m.qty) || 1), 0);
+}
+
 /** ③ 줄 표시 말풍선: 고른 모델 · 금액 */
 function extraPickTitle(kind, label) {
   const it = quoteExtras[kind];
@@ -2687,8 +2758,11 @@ function extraPickTitle(kind, label) {
       : "세팅비 X";
   }
   if (!it) return `${label} X`;
+  if (kind === "monitor") {
+    return `${label} O — ${it.map((m) => `${m.name} · ${fmt(m.price)}원 × ${m.qty}`).join(" / ")} · M,K 마진 ${extraMarginPercent()}% · ➕ 추가옵션에서 바꿉니다`;
+  }
   const qty = (it.qty || 1) > 1 ? ` × ${it.qty}` : "";
-  const margin = kind === "monitor" || kind === "keyboard" ? ` · M,K 마진 ${Number(it.margin) || 0}%` : "";
+  const margin = kind === "keyboard" ? ` · M,K 마진 ${extraMarginPercent()}%` : "";
   return `${label} O — ${it.name} · ${fmt(it.price)}원${qty}${margin} (상품 번호 ${it.pno}) · ➕ 추가옵션에서 바꿉니다`;
 }
 
@@ -2815,6 +2889,7 @@ function updateExtrasUI() {
     labelSel: "#monitorToggleLabel",
     btnSel: "#btnMonitorToggle",
     name: "모니터",
+    text: monitorCount() > 1 ? `모니터 ${monitorCount()}` : "모니터",
     title: extraPickTitle("monitor", "모니터"),
   });
   syncExtraToggleUI({
@@ -2889,7 +2964,6 @@ async function saveExtraMargin(m) {
   if (m === extraMarginPercent()) return;
   // 빠르게 여러 번 눌러도 한 단계씩 넘어가게 화면부터 바꾸고, 마지막 요청의 응답만 반영한다
   quoteExtras.margin = m;
-  ["monitor", "keyboard"].forEach((k) => { if (quoteExtras[k]) quoteExtras[k].margin = m; });
   syncExtraMarginUI();
   redrawForExtraMargin();
   const seq = ++extraMarginSeq;
@@ -3018,8 +3092,45 @@ function closeExtraOpt() {
   hide(xoModal);
 }
 
+/** 고른 모니터 줄들: 모델 · 단가 · 수량 고르기 · ✕. ➕ 추가옵션 창과 고르기 창이 같이 쓴다 */
+function monitorRowsHtml() {
+  const m = extraMarginPercent();
+  return (quoteExtras.monitor || []).map((it) => `
+    <div class="mon-row">
+      <a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(it.pno)}" target="_blank" rel="noopener" title="${escapeHtml(it.name)}">${escapeHtml(it.name)}</a>
+      <span class="mon-price"><b>${fmt(separateMarginUnit(it.price, m))}</b> <span class="xo-hint">(컴퓨존 ${fmt(it.price)} + M,K ${m}%)</span></span>
+      <select class="mon-qty" data-pno="${it.pno}" title="수량">${Array.from({ length: XP_MONITOR_MAX_QTY }, (_, i) => i + 1).map((n) => `<option value="${n}"${n === it.qty ? " selected" : ""}>${n}대</option>`).join("")}</select>
+      <button type="button" class="btn btn-outline btn-xs mon-del" data-pno="${it.pno}" data-ib-skip title="이 모니터만 뺍니다">✕</button>
+    </div>`).join("");
+}
+
+// 수량 · ✕ 는 두 창(추가옵션 · 고르기)에서 같은 동작이라 한 곳에서 받는다
+document.addEventListener("change", async (e) => {
+  if (!e.target.classList?.contains("mon-qty")) return;
+  const it = (quoteExtras.monitor || []).find((x) => String(x.pno) === e.target.dataset.pno);
+  if (it) await changeMonitor({ ...it, qty: Number(e.target.value) || 1 });
+});
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest?.(".mon-del");
+  if (b) await changeMonitor(null, b.dataset.pno);
+});
+
+async function changeMonitor(item, pno = 0) {
+  try {
+    await saveQuoteExtra("monitor", item, pno);
+  } catch (err) {
+    alert("⚠️ " + err.message);
+    renderExtraOpt(); // 저장된 값으로 되돌린다
+  }
+  if (!$("#czExtraModal").classList.contains("hidden") && xpState.kind === "monitor") {
+    renderExtraCurrent();
+    if (xpState.data) renderExtraList(xpState.data);
+  }
+}
+
 /** 모니터 · 키.마 현재 선택 글자 */
 function xoPickText(kind) {
+  if (kind === "monitor" && quoteExtras.monitor) return monitorRowsHtml();
   const it = quoteExtras[kind];
   if (!it) return `<span class="xo-off">선택 없음 (X)</span>`;
   const m = extraMarginPercent();
@@ -3062,7 +3173,7 @@ function renderExtraOpt() {
     ? `<span class="xo-on">O</span> 품목별 단가 · 금액을 표시합니다`
     : `<span class="xo-off">X</span> 품목별 단가 · 금액을 숨기고 합계만 보여 줍니다`;
   $("#xoUnitToggle").textContent = showUnitPrices ? "단가 숨기기" : "단가 표시하기";
-  $("#xoMarginCur").textContent = `${marginFullLabel(quoteMarginPercent)} — 본체 부품 · RAM · 세팅비 · 사용자 추가 품목에 붙습니다(${MARGIN_CYCLE.map(marginButtonLabel).join(" → ")} 순환)`;
+  $("#xoMarginCur").textContent = `${marginFullLabel(quoteMarginPercent)} — 본체 부품 · RAM · 세팅비에 붙습니다(${MARGIN_CYCLE.map(marginButtonLabel).join(" → ")} 순환). 사용자 추가 품목은 적은 금액 그대로 들어갑니다`;
   const mb = $("#xoMarginCycle");
   mb.textContent = `💳 ${marginButtonLabel(quoteMarginPercent)}`;
   mb.classList.toggle("margin-cost", quoteMarginPercent === 0);
@@ -3703,41 +3814,42 @@ function qiRerender() {
   }
 }
 
+/** 지금 맨 위에 보이는 창(z-index 가 크고, 같으면 문서에서 뒤에 있는 것) */
+function topOpenModal() {
+  let top = null;
+  let topZ = -1;
+  $$(".modal-overlay:not(.hidden)").forEach((m) => {
+    const z = Number(getComputedStyle(m).zIndex) || 0;
+    if (z >= topZ) {
+      top = m;
+      topZ = z;
+    }
+  });
+  return top;
+}
+
+// 창 바깥(어두운 빈 곳)을 눌러도 창을 닫지 않는다 — 잘못 눌러 작성하던 내용과 창이 사라지지 않게. 닫기는 ✕ 닫기 · Esc 로만.
+// Esc 는 맨 위 창 하나만 닫는다(아래 창은 그대로). 거래명세표 · 전체 백업 · 거래처 등록 창은 각자 처리하고,
+// 메일 발송 창은 적던 내용을 잃지 않게 Esc 로 닫지 않는다.
+const ESC_CLOSERS = {
+  wbViewModal: () => closeWbView(),
+  czExtraModal: () => hide($("#czExtraModal")),
+  extraOptModal: () => closeExtraOpt(),
+  wishBasketModal: () => hide(wbModal),
+  appPwHelpModal: () => hide($("#appPwHelpModal")),
+  manualQuoteModal: () => closeMqEditor(),
+  ctoModal: () => closeCtoModal(),
+  taskReportModal: () => closeTrModal(),
+  settingsModal: () => closeSettings(),
+  networkModal: () => hide(netModal),
+  danawaModal: () => hide(danawaModal),
+  formGalleryModal: () => closeFormGallery(),
+  czCartModal: () => hide($("#czCartModal")),
+  qfImportModal: () => hide($("#qfImportModal")),
+};
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  // 컴퓨존 모니터 · 키보드 고르기 창만 닫는다(아래 설정 창은 그대로)
-  const cxModal = $("#czExtraModal");
-  if (cxModal && !cxModal.classList.contains("hidden")) {
-    hide(cxModal);
-    return;
-  }
-  if (xoModalOpen()) {
-    closeExtraOpt();
-    return;
-  }
-  if (wbOpen()) {
-    hide(wbModal);
-    return;
-  }
-  // 메일 발송 창 위의 앱 비밀번호 안내만 닫는다(아래 발송 창의 입력은 그대로)
-  const pwHelp = $("#appPwHelpModal");
-  if (pwHelp && !pwHelp.classList.contains("hidden")) {
-    hide(pwHelp);
-    return;
-  }
-  // 새 견적 작성 창: 위에 메일 발송 창이 떠 있으면 그대로 두고, 아니면 이 창만 닫는다(아래 설정는 그대로)
-  const mqOpen = mqModal && !mqModal.classList.contains("hidden");
-  if (mqOpen) {
-    if (mailModal.classList.contains("hidden")) closeMqEditor();
-    return;
-  }
-  if (ctoModal && !ctoModal.classList.contains("hidden")) closeCtoModal();
-  if (trModal && !trModal.classList.contains("hidden")) closeTrModal();
-  else if (settingsModal && !settingsModal.classList.contains("hidden")) closeSettings();
-  if (netModal && !netModal.classList.contains("hidden")) hide(netModal);
-  if (danawaModal && !danawaModal.classList.contains("hidden")) hide(danawaModal);
-  const galleryModal = $("#formGalleryModal");
-  if (galleryModal && !galleryModal.classList.contains("hidden")) closeFormGallery();
+  ESC_CLOSERS[topOpenModal()?.id]?.();
 });
 
 // 💾 저장: 견적요소(#qiElemSave) · 거래처(#quoteInfoSave) 어느 탭에서 눌러도
@@ -4104,9 +4216,6 @@ $("#btnSettings")?.addEventListener("click", () => openSettings());
 $("#btnNavArchive")?.addEventListener("click", () => openSettings("archive"));
 $("#btnNavTaskReport")?.addEventListener("click", () => openSettings("taskreport"));
 $("#settingsClose")?.addEventListener("click", closeSettings);
-settingsModal?.addEventListener("click", (e) => {
-  if (e.target === settingsModal) closeSettings();
-});
 settingsModal?.querySelectorAll(".settings-tab").forEach((btn) => {
   btn.addEventListener("click", () => switchSettingsTab(btn.dataset.tab));
 });
@@ -4133,9 +4242,6 @@ function initNetworkModal() {
 
   btnNetShare?.addEventListener("click", openNetModal);
   netClose?.addEventListener("click", closeNetModal);
-  netModal?.addEventListener("click", (e) => {
-    if (e.target === netModal) closeNetModal();
-  });
 
   async function copyToClipboard(inputEl, btnEl) {
     if (!inputEl) return;
@@ -4457,9 +4563,6 @@ $("#ctoResetBtn")?.addEventListener("click", () => {
   updateCtoTotalPrice();
 });
 $("#ctoApplyBtn")?.addEventListener("click", applyCtoChanges);
-ctoModal?.addEventListener("click", (e) => {
-  if (e.target === ctoModal) closeCtoModal();
-});
 
 // Store switcher handler
 function switchStore(store) {
@@ -5111,6 +5214,7 @@ function renderCustomWizardUI() {
   if ($("#cqCpuVendor")) $("#cqCpuVendor").value = customState.cpu_vendor || "auto";
   if ($("#cqGpuVendor")) $("#cqGpuVendor").value = customState.gpu_vendor || "auto";
   if ($("#cqRamGb")) $("#cqRamGb").value = String(customState.ram_gb || 0);
+  if ($("#cqMemType")) $("#cqMemType").value = customState.mem_type || "auto";
   if ($("#cqSsdGb")) $("#cqSsdGb").value = String(customState.ssd_gb || 0);
   if ($("#cqColor")) $("#cqColor").value = customState.color || "auto";
   if ($("#cqBudgetManwon")) {
@@ -5146,6 +5250,7 @@ function syncCustomStateFromControls() {
   customState.ram_gb = parseInt($("#cqRamGb")?.value || "0", 10) || 0;
   customState.ssd_gb = parseInt($("#cqSsdGb")?.value || "0", 10) || 0;
   customState.color = $("#cqColor")?.value || "auto";
+  customState.mem_type = $("#cqMemType")?.value || "auto";
   customState.budget_manwon = parseManwonInput($("#cqBudgetManwon")?.value);
 }
 
@@ -5279,6 +5384,16 @@ function applyCustomOverride(tierKey, cat, pno) {
   submitCustomQuote({ keepTab: true });
 }
 
+/** 교체 후보가 지금 CPU 제조사(amd | intel) 플랫폼 것인지. CPU · 메인보드 · 메모리(AMD 전용)만 가리고 나머지는 공용이다 */
+function isSameCpuPlatform(cat, cand, vendor) {
+  const m = cand.meta || {};
+  if (!vendor) return true;
+  if (cat === "CPU") return m.vendor === vendor;
+  if (cat === "메인보드") return (String(m.socket || "").startsWith("AM") ? "amd" : "intel") === vendor;
+  if (cat === "메모리") return vendor === "amd" || !m.amd_only;
+  return true;
+}
+
 function renderCustomSwapPanel(quotes) {
   const panel = $("#customSwapPanel");
   if (!panel) return;
@@ -5300,6 +5415,10 @@ function renderCustomSwapPanel(quotes) {
   const signed = (n) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `-${fmt(-n)}` : "±0원");
   const changed = new Map((tierMeta.changed_parts || []).map((c) => [c.category, c.auto]));
   const onlyOk = customState.swapCompatOnly;
+  // AMD 구성이면 AMD, 인텔 구성이면 인텔 부품만 후보로 보인다(제조사는 위 'CPU 선호'에서 바꾼다)
+  const cpuPno = Number(tierMeta.selected_pnos?.CPU || 0);
+  const cpuVendor = (cmeta.part_candidates?.CPU || []).find((c) => Number(c.pno) === cpuPno)?.meta?.vendor || "";
+  const vendorLabel = cpuVendor === "amd" ? "AMD" : cpuVendor === "intel" ? "인텔" : "";
 
   // 왼쪽 = 원래 견적(교체 전 부품 + 교체 선택), 오른쪽 = 재취합 견적(지금 구성). 바뀐 행은 강조한다.
   const baseParts = new Map((tierMeta.base_parts || []).map((b) => [b.category, b]));
@@ -5318,6 +5437,7 @@ function renderCustomSwapPanel(quotes) {
     nowSum += curAmt;
     const cands = [...(cmeta.part_candidates?.[cat] || [])].sort((a, b) => a.price - b.price);
     const opts = cands
+      .filter((c) => Number(c.pno) === curPno || isSameCpuPlatform(cat, c, cpuVendor))
       .filter((c) => !onlyOk || Number(c.pno) === curPno || (compat[String(c.pno)] || [true])[0])
       .map((c) => {
         const [ok, note] = compat[String(c.pno)] || [true, ""];
@@ -5419,7 +5539,7 @@ function renderCustomSwapPanel(quotes) {
         <tbody>${rows}${sumRow}</tbody>
       </table>
     </div>
-    <p class="cq-swap-hint">왼쪽 원래 견적에서 부품을 고르면 오른쪽 재취합 견적에 바로 반영됩니다(✅ 호환 · ⛔ 호환 불가, 괄호는 지금 부품 대비 차액). 바뀐 행은 파란색, ▶ 오른쪽 아래 숫자는 그 부품의 차액입니다. CPU · 메인보드를 바꾸면 소켓 · 메모리 규격, 그래픽카드를 바꾸면 파워 용량을 자동으로 맞춥니다. 아래 견적서 · 📥 엑셀 견적서 · 🧾 거래명세서에도 바뀐 구성이 그대로 들어갑니다.</p>`;
+    <p class="cq-swap-hint">${vendorLabel ? `<b>${vendorLabel} 구성</b>이라 CPU · 메인보드는 ${vendorLabel}용만 나옵니다(제조사를 바꾸려면 위 <b>CPU 선호</b>에서 선택). ` : ""}왼쪽 원래 견적에서 부품을 고르면 오른쪽 재취합 견적에 바로 반영됩니다(✅ 호환 · ⛔ 호환 불가, 괄호는 지금 부품 대비 차액). 바뀐 행은 파란색, ▶ 오른쪽 아래 숫자는 그 부품의 차액입니다. CPU · 메인보드를 바꾸면 소켓 · 메모리 규격, 그래픽카드를 바꾸면 파워 용량을 자동으로 맞춥니다. 아래 견적서 · 📥 엑셀 견적서 · 🧾 거래명세서에도 바뀐 구성이 그대로 들어갑니다.</p>`;
   show(panel);
 
   panel.querySelectorAll(".cq-swap-select").forEach((sel) => {
@@ -5493,6 +5613,7 @@ async function submitCustomQuote(opts = {}) {
     ram_gb: customState.ram_gb,
     ssd_gb: customState.ssd_gb,
     color: customState.color,
+    mem_type: customState.mem_type,
     overrides: customState.overrides,
     monitor: includeMonitor ? 1 : 0,
     keyboard: includeKeyboard ? 1 : 0,
@@ -5578,7 +5699,7 @@ $("#cqBtnToggleDetail")?.addEventListener("click", () => {
   setCustomDetailOpen(!customState.detailOpen);
   if (customState.detailOpen) revealCustomDetail();
 });
-["#cqResolution", "#cqTargetFps", "#cqBoost", "#cqCpuVendor", "#cqGpuVendor", "#cqRamGb", "#cqSsdGb", "#cqColor"].forEach((sel) => {
+["#cqResolution", "#cqTargetFps", "#cqBoost", "#cqCpuVendor", "#cqGpuVendor", "#cqRamGb", "#cqMemType", "#cqSsdGb", "#cqColor"].forEach((sel) => {
   $(sel)?.addEventListener("change", () => {
     customState.overrides = {};
     submitCustomQuote({ keepTab: true });
@@ -5921,16 +6042,17 @@ function loadSignImage(canvas, dataUrl) {
   img.src = dataUrl;
 }
 
-// 작업 행 렌더링 & 계산 (기본 5행, 삭제 ✕ 는 맨 끝 조작 열)
-const TR_MIN_TASK_ROWS = 5;
+// 작업 행 렌더링 & 계산 (새 내역서는 기본 5행, 삭제 ✕ 는 맨 끝 조작 열이고 1행까지 줄일 수 있다)
+const TR_DEFAULT_TASK_ROWS = 5; // 서버 task_report.DEFAULT_TASK_ROWS 와 같게
 
-function renderTrTaskRows(tasks = []) {
+/** minRows 보다 적으면 빈 행으로 채운다(새 내역서 5행, 저장한 내역서는 저장할 때의 행 수) */
+function renderTrTaskRows(tasks = [], minRows = 1) {
   const tbody = $("#trTasksTbody");
   if (!tbody) return;
   tbody.innerHTML = "";
 
   const items = tasks.map((t) => ({ ...t }));
-  while (items.length < TR_MIN_TASK_ROWS) {
+  while (items.length < Math.max(1, minRows)) {
     items.push({ no: "", description: "", parts: "", cost: 0 });
   }
 
@@ -5991,7 +6113,7 @@ function trNextDescInput(inp) {
   let next = row?.nextElementSibling?.querySelector(".tr-task-desc");
   if (next) return next;
   const rows = [...document.querySelectorAll("#trTasksTbody tr")];
-  if (rows.length >= TR_MIN_TASK_ROWS + TR_AUTO_ROW_LIMIT) return null;
+  if (rows.length >= TR_DEFAULT_TASK_ROWS + TR_AUTO_ROW_LIMIT) return null;
   const idx = rows.indexOf(row);
   addTrTaskRow(); // 다시 그리므로 같은 위치의 칸을 새로 찾는다
   const newRows = document.querySelectorAll("#trTasksTbody tr");
@@ -6043,7 +6165,6 @@ window.deleteTrTaskRow = function(idx) {
   const currentTasks = getTrTasksFromForm({ keepEmpty: true });
   if (currentTasks.length <= 1) return;
   currentTasks.splice(idx, 1);
-  // 5행 아래로 줄어들면 renderTrTaskRows 가 빈 행을 채워 넣는다
   renderTrTaskRows(currentTasks);
 };
 
@@ -6180,6 +6301,7 @@ function getTrFormData() {
     accessories_custom: accessoriesCustom,
     symptoms: symptoms,
     tasks: tasks,
+    task_rows: document.querySelectorAll("#trTasksTbody tr").length, // 빈 행까지 포함한 화면 행 수(Excel · 다시 열 때 같은 행 수)
     total_cost: totalCost,
     status: status,
     expected_date: expectedDate,
@@ -6286,7 +6408,7 @@ function fillTrForm(data) {
   autoGrowTextarea($("#trSymptoms"));
 
   // 작업 내역 행
-  renderTrTaskRows(data?.tasks || []);
+  renderTrTaskRows(data?.tasks || [], Number(data?.task_rows) || TR_DEFAULT_TASK_ROWS);
 
   const st = data?.status || "완료";
   const stRadio = document.querySelector(`input[name="trStatus"][value="${st}"]`);
@@ -6634,9 +6756,6 @@ async function downloadTrExcelDirect() {
 
 // 이벤트 바인딩
 $("#trModalClose")?.addEventListener("click", closeTrModal);
-trModal?.addEventListener("click", (e) => {
-  if (e.target === trModal) closeTrModal();
-});
 
 trTabListBtn?.addEventListener("click", () => {
   closeTrModal();
@@ -6681,6 +6800,8 @@ var XP_KINDS = {
   keyboard: { title: "⌨️ 컴퓨존 키보드+마우스 세트 고르기", label: "키.마" },
   ram: { title: "🧠 RAM 고르기", label: "RAM" }, // 지금 선택한 카드 기준(openExtraPicker 가 제목을 카드로 바꿈)
 };
+var XP_MONITOR_MAX = 5; // 서버 quote_info.MONITOR_MAX 와 같게
+var XP_MONITOR_MAX_QTY = 20; // 서버 quote_info.MONITOR_MAX_QTY 와 같게
 const xpState = { kind: "monitor", div: "", page: 1, q: "", order: "recommand", seq: 0, card: null, mem: "", ramMode: "", data: null };
 
 /** 고르기 창 위쪽: 지금 고른 상품 · [✕ 빼기]. RAM 은 카드 메모리 · 슬롯 정보와 (추가일 때) 수량 */
@@ -6714,6 +6835,10 @@ function renderExtraCurrent() {
   }
   const it = quoteExtras[kind];
   const m = extraMarginPercent();
+  if (kind === "monitor" && it) {
+    box.innerHTML = `<div class="mon-list"><span class="cx-cur-label">고른 모니터 ${it.length}개 모델 · ${monitorCount()}대</span> <span class="cx-cur-none">아래에서 더 고를 수 있습니다(최대 ${XP_MONITOR_MAX}개 모델)</span>${monitorRowsHtml()}</div>`;
+    return;
+  }
   box.innerHTML = it
     ? `<span class="cx-cur-label">현재 선택</span>
        <a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(it.pno)}" target="_blank" rel="noopener" title="컴퓨존 상품 페이지 (상품 번호 ${escapeHtml(String(it.pno))})">🔗 ${escapeHtml(it.name)}</a>
@@ -6825,19 +6950,21 @@ function renderExtraList(data) {
   }
   sel.value = xpState.order;
   const ramAdd = kind === "ram" ? ramPickFor(xpState.card) : null;
-  const curPno = String((kind === "ram" ? (ramAdd?.mode === "add" ? ramAdd.pno : "") : quoteExtras[kind]?.pno) || "");
+  // 지금 골라 둔 상품 번호들(모니터는 여러 개)
+  const curPnos = new Set((kind === "ram" ? (ramAdd?.mode === "add" ? [ramAdd] : [])
+    : kind === "monitor" ? quoteExtras.monitor || [] : quoteExtras[kind] ? [quoteExtras[kind]] : []).map((x) => String(x.pno)));
   const memNote = kind === "ram" && xpState.mem ? ` · ${xpState.mem} 데스크톱 메모리만(노트북용 · 서버용 · 다른 규격 제외)` : "";
   const m = kind === "ram" ? null : extraMarginPercent();
-  status.textContent = `${data.label} ${Number(data.total || 0).toLocaleString("ko-KR")}개${memNote} · ${data.page} / ${data.pages} 쪽${q ? ` · 검색 "${q}"` : ""} — ${kind === "ram" ? "[선택]을 누르면 기존 메모리는 그대로 두고 빈 슬롯에 추가됩니다" : `단가는 컴퓨존 판매가 + 마진 ${m}%(메인창 ③ 줄) · [선택]을 누르면 이 단가로 견적에 들어갑니다`}`;
+  status.textContent = `${data.label} ${Number(data.total || 0).toLocaleString("ko-KR")}개${memNote} · ${data.page} / ${data.pages} 쪽${q ? ` · 검색 "${q}"` : ""} — ${kind === "ram" ? "[선택]을 누르면 기존 메모리는 그대로 두고 빈 슬롯에 추가됩니다" : `단가는 컴퓨존 판매가 + 마진 ${m}%(메인창 ③ 줄) · [선택]을 누르면 이 단가로 견적에 들어갑니다${kind === "monitor" ? "(여러 개 선택 가능)" : ""}`}`;
   const priceCell = (it) => m == null
     ? fmt(it.price)
     : `${fmt(separateMarginUnit(it.price, m))}${m > 0 ? `<div class="cx-cost">컴퓨존 ${fmt(it.price)}</div>` : ""}`;
   $("#cxList").innerHTML = (data.items || []).map((it) => `
-    <tr class="${String(it.pno) === curPno ? "is-current" : ""}">
+    <tr class="${curPnos.has(String(it.pno)) ? "is-current" : ""}">
       <td class="cx-img">${it.image ? `<img src="${escapeHtml(it.image)}" alt="" loading="lazy" />` : ""}</td>
       <td class="cx-name"><a href="${escapeHtml(it.url)}" target="_blank" rel="noopener" title="컴퓨존 상품 페이지 열기">${escapeHtml(it.name)}</a><div class="cx-spec">${escapeHtml(it.spec || "")}</div></td>
       <td class="cx-price">${priceCell(it)}</td>
-      <td class="cx-act"><button type="button" class="btn btn-primary btn-sm cx-pick" data-pno="${it.pno}" data-ib-skip>${String(it.pno) === curPno ? "✔ 선택됨" : "선택"}</button>
+      <td class="cx-act"><button type="button" class="btn btn-primary btn-sm cx-pick" data-pno="${it.pno}" data-ib-skip${kind === "monitor" && curPnos.has(String(it.pno)) ? " disabled" : ""}>${curPnos.has(String(it.pno)) ? "✔ 선택됨" : "선택"}</button>
         <div class="cx-wb"><button type="button" class="btn btn-outline btn-xs cx-wish" data-pno="${it.pno}" data-ib-skip title="☆ 찜 — 이 상품을 지금 단가로 ⭐ 찜 목록에 남깁니다(다시 누르면 빠짐)">☆</button><button type="button" class="btn btn-outline btn-xs cx-basket" data-pno="${it.pno}" data-ib-skip title="📦 견적 바구니에 이 단가로 한 줄 담습니다(견적 카드에는 넣지 않음)">📦</button></div></td>
     </tr>`).join("") || `<tr><td colspan="4" class="cx-empty">상품이 없습니다. 검색어나 분류를 바꿔 보세요.</td></tr>`;
   $("#cxList").querySelectorAll(".cx-pick").forEach((b) => {
@@ -6870,6 +6997,12 @@ async function pickExtraItem(it, qty) {
       Object.assign(item, { product_no: xpState.card.product_no, mode: "add", qty: qty || Number($("#cxQty")?.value) || 1 });
     }
     await saveQuoteExtra(xpState.kind, item);
+    if (xpState.kind === "monitor") {
+      // 모니터는 여러 개 고를 수 있게 창을 열어 둔다
+      renderExtraCurrent();
+      if (xpState.data) renderExtraList(xpState.data);
+      return;
+    }
     hide($("#czExtraModal"));
   } catch (e) {
     status.textContent = "⚠️ 저장하지 못했습니다: " + e.message;
@@ -7654,9 +7787,6 @@ $("#mqPreviewBack")?.addEventListener("click", showMqEdit);
 $("#mqBtnExcel")?.addEventListener("click", () => downloadMqExcel());
 $("#mqBtnEmail")?.addEventListener("click", emailMq);
 $("#mqClose")?.addEventListener("click", closeMqEditor);
-mqModal?.addEventListener("click", (e) => {
-  if (e.target === mqModal) closeMqEditor();
-});
 loadMqList(); // 🗂️ 견적서 탭의 건수 표시
 
 // ---------- 독립 창 계산기 ----------
@@ -8501,9 +8631,6 @@ $("#fbAll")?.addEventListener("change", (e) => {
 $("#fbResult")?.addEventListener("click", (e) => {
   const b = e.target.closest("#fbBtnShowZip");
   if (b) fbOpenDir(b.dataset.path);
-});
-fbModal?.addEventListener("click", (e) => {
-  if (e.target === fbModal) closeFullBackup();
 });
 // Esc: 전체 백업 창이 열려 있으면 그 창만 닫는다(아래 ⚙️ 설정 창은 그대로)
 document.addEventListener("keydown", (e) => {

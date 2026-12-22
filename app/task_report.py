@@ -23,8 +23,18 @@ from app.quote_info import bank_account_line, load_quote_info
 
 from app.data_paths import TASK_REPORTS_FILE as DATA_FILE  # data/task_reports/task_reports.json
 TEMPLATE_FILE = Path(__file__).resolve().parent.parent / "컴퓨터_작업내역서.xlsx"
-# 화면 기본 행 수. Excel 도 최소 이만큼 번호를 매긴다.
-MIN_TASK_ROWS = 5
+# 작업 내역 기본 행 수. 화면에서 ✕ 로 줄이면 그 행 수(task_rows)를 저장해 화면 · Excel 이 같은 행 수로 나온다.
+DEFAULT_TASK_ROWS = 5
+MAX_TASK_ROWS = 100
+
+
+def clean_task_rows(value: Any) -> int:
+    """저장할 작업 행 수(1~MAX). 값이 없거나 이상하면(예전 내역서) 기본 5행."""
+    try:
+        n = int(value or 0)
+    except (TypeError, ValueError):
+        n = 0
+    return min(MAX_TASK_ROWS, n) if n > 0 else DEFAULT_TASK_ROWS
 
 # 서명 그림(캔버스 PNG data URL). 이상한 값이나 너무 큰 값은 버린다.
 SIGN_IMG_PREFIX = "data:image/png;base64,"
@@ -129,6 +139,7 @@ def create_task_report(data: dict[str, Any]) -> dict[str, Any]:
             {"no": 2, "description": "", "parts": "", "cost": 0},
             {"no": 3, "description": "", "parts": "", "cost": 0},
         ]),
+        "task_rows": clean_task_rows(data.get("task_rows")),
         "total_cost": int(data.get("total_cost", 0)),
         
         # 5. 처리 현황
@@ -176,6 +187,8 @@ def update_task_report(report_id: str, data: dict[str, Any]) -> dict[str, Any] |
     for key in ("company_phone", "customer_phone"):
         if key in data:
             data[key] = format_phone(data[key])
+    if "task_rows" in data:
+        data["task_rows"] = clean_task_rows(data["task_rows"])
     existing.update(data)
     existing["id"] = report_id
     existing["updated_at"] = now_str
@@ -249,9 +262,9 @@ def build_task_report_excel(report: dict[str, Any]) -> BytesIO:
     # 4. 증상 / 요청 사항
     ws["A15"] = report.get("symptoms", "")
 
-    # 5. 진단 및 작업 내역: 20행부터 행 수만큼(최소 MIN_TASK_ROWS). 뒤 항목은 행 수에 따라 밀린다.
+    # 5. 진단 및 작업 내역: 20행부터 행 수만큼(화면에서 정한 task_rows, 예전 내역서는 5). 뒤 항목은 행 수에 따라 밀린다.
     tasks = report.get("tasks", [])
-    n_rows = max(MIN_TASK_ROWS, len(tasks))
+    n_rows = max(clean_task_rows(report.get("task_rows")), len(tasks))
     for idx in range(n_rows):
         row_num = 20 + idx
         # 번호는 사용자가 직접 적는다(이어 쓴 행은 비워 둠). 빈 행은 번호도 비운다.
