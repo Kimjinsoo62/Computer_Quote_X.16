@@ -1171,7 +1171,7 @@ def apply_ram_pick(result: TodayQuotesResult, picks: dict[str, dict] | None = No
     for q in result.quotes:
         pick = picks.get(str(q.product_no))
         info = q.ram_info or {}
-        if not pick or not info:
+        if not pick or pick.get("off") or not info:  # off: 메인창 ③ 줄에서 꺼 둔 RAM
             continue
         mem_idx = [i for i, p in enumerate(q.parts) if p.category == "메모리"]
         if not mem_idx:

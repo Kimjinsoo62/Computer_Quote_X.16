@@ -2979,12 +2979,12 @@ html[data-theme="light"] .calc-panel { box-shadow: 0 12px 32px rgba(15, 23, 42, 
 .setup-fee-body input { width: 100%; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--card2); color: var(--text); font-size: 1.05rem; text-align: right; }
 .setup-fee-actions { display: flex; gap: 6px; justify-content: flex-end; }
 .setup-fee-status { margin: 0; color: var(--red); min-height: 1.2em; font-size: 0.9rem; }
-/* ③ 줄: 누르는 버튼이 아닌 표시. 고르지 않은 것은 숨긴다 (app.js syncExtraIndicators) */
-.extra-indicator { cursor: default; }
-.extra-indicator:hover { transform: none; filter: none; box-shadow: none; }
-.extra-indicator.ind-hidden { display: none !important; }
+/* ③ 줄: 고른 것만 보이는 켜기/끄기 버튼. 고르지 않은 것은 숨긴다 (app.js syncExtraIndicators) */
+.extra-toggle.ind-hidden { display: none !important; }
+.nav-toggles.is-busy .extra-toggle { cursor: progress; }
+.xo-row-off input { opacity: 0.5; }
 .custom-extra-chips { display: contents; }
-.custom-extra-chip { cursor: default; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.custom-extra-chip .ib-keep { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 /* ➕ 추가옵션 창 */
 .xo-modal { max-width: 1020px; }
 /* 품목 · 설명 · 버튼 글자를 모두 맨 윗줄 제목(.settings-current strong)과 같은 크기로 */

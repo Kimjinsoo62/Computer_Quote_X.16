@@ -60,7 +60,8 @@ def parse_won(value, default: int = 0) -> int:
 # RAM 은 카드(완제품 상품 번호)마다 따로: 빈 슬롯이 있으면 그 사양에 맞는 메모리를 더하고(add),
 # 풀뱅크면 그 완제품의 컴퓨존 '사양 변경' 메모리 선택지로 바꾼다(change) — 적용은 quote_engine.apply_ram_pick.
 # 모니터는 여러 모델을 수량과 함께 고른다(목록). 예전에 저장한 모델 하나({...})는 읽을 때 한 줄짜리 목록으로 바꾼다.
-# 항목이 있으면 그 품목이 '포함(O)'이다. quote_info.save_quote_info() 는 모달이 안 보낸 키를 지우므로 여기 두지 않는다.
+# 항목이 있으면 그 품목이 '포함(O)'이다. 메인창 ③ 줄 버튼으로 고른 것을 지우지 않고 끌 수 있다(set_extra_on):
+# 모니터 · 키.마 · 세팅비는 "off": ["monitor", …], 사용자 추가 품목 줄과 카드별 RAM 은 그 항목의 "off": true. quote_info.save_quote_info() 는 모달이 안 보낸 키를 지우므로 여기 두지 않는다.
 # ---------------------------------------------------------------------------
 EXTRAS_SETTING_KEY = "quote_extras"
 EXTRA_PICK_KINDS = ("monitor", "keyboard")  # 모든 카드에 넣는 컴퓨존 상품
@@ -73,6 +74,8 @@ EXTRA_MARGIN_MAX = 200  # 모니터 · 키.마 별도 마진율(%) 상한. 전�
 EXTRA_MARGIN_KEY = "margin"  # quote_extras 안의 모니터 · 키.마 공용 마진율(➕ 추가옵션 창). 품목의 margin 은 이 값을 따른다
 CUSTOM_EXTRA_KEY = "custom"  # ➕ 추가옵션 창에서 사용자가 적은 품목 [{"name", "price", "qty"}] — 모든 카드에 들어감
 CUSTOM_EXTRA_CAT = "추가품목"
+EXTRA_OFF_KEY = "off"  # 고른 채로 꺼 둔 품목 표시
+EXTRA_OFF_KINDS = ("monitor", "keyboard", "setup")
 CUSTOM_EXTRA_MAX = 10
 CUSTOM_PRICE_LIMIT = 100_000_000
 
@@ -113,7 +116,9 @@ def _clean_custom_item(it) -> dict | None:
         return None
     price = max(-CUSTOM_PRICE_LIMIT, min(CUSTOM_PRICE_LIMIT, price))
     qty = min(99, max(1, _to_int(it.get("qty")) or 1))
-    return {"name": name, "price": price, "qty": qty} if name and price else None
+    if not (name and price):
+        return None
+    return {"name": name, "price": price, "qty": qty, **({EXTRA_OFF_KEY: True} if it.get(EXTRA_OFF_KEY) else {})}
 
 
 def _shared_margin(raw: dict) -> int:
@@ -140,12 +145,13 @@ def _clean_ram_pick(it) -> dict | None:
     pno, price, name = _to_int(it.get("pno")), _to_int(it.get("price")), str(it.get("name") or "").strip()[:200]
     if not (pno and price and name):
         return None
+    off = {EXTRA_OFF_KEY: True} if it.get(EXTRA_OFF_KEY) else {}
     if it.get("mode") == "change":
         ea = _to_int(it.get("ea"))
-        return {"mode": "change", "pno": pno, "ea": ea, "name": name, "price": price} if ea else None
+        return {"mode": "change", "pno": pno, "ea": ea, "name": name, "price": price, **off} if ea else None
     if it.get("mode") == "add":
         return {"mode": "add", "pno": pno, "name": name, "price": price,
-                "qty": min(RAM_MAX_QTY, max(1, _to_int(it.get("qty")) or 1)), "spec": str(it.get("spec") or "")[:200]}
+                "qty": min(RAM_MAX_QTY, max(1, _to_int(it.get("qty")) or 1)), "spec": str(it.get("spec") or "")[:200], **off}
     return None
 
 
@@ -209,7 +215,46 @@ def load_quote_extras() -> dict:
         picks = {str(k): v for k, v in ((k, _clean_ram_pick(v)) for k, v in ram.items()) if str(k).isdigit() and v}
         if picks:
             out["ram"] = picks
+    saved_off = raw.get(EXTRA_OFF_KEY)
+    off = [k for k in EXTRA_OFF_KINDS if isinstance(saved_off, list) and k in saved_off and k in out]
+    if off:
+        out[EXTRA_OFF_KEY] = off
     return out
+
+
+def _set_off(extras: dict, kind: str, off: bool) -> None:
+    kinds = [k for k in extras.get(EXTRA_OFF_KEY, []) if k != kind] + ([kind] if off else [])
+    extras.pop(EXTRA_OFF_KEY, None)
+    if kinds:
+        extras[EXTRA_OFF_KEY] = kinds
+
+
+@_extras_locked
+def set_extra_on(kind: str, on: bool, product_no: int | str | None = None, index: int | None = None, name: str = "") -> dict:
+    """메인창 ③ 줄 버튼: 고른 품목을 지우지 않고 견적에 넣거나(on) 뺀다. RAM 은 카드 상품 번호, 사용자 추가 품목은
+    줄 번호(index)로 찾고 그 사이 목록이 바뀌지 않았는지 품명(name)으로 확인한다. 바뀐 전체 목록을 돌려준다."""
+    from app.app_settings import set_setting
+
+    extras = load_quote_extras()
+    if kind in EXTRA_OFF_KINDS:
+        if kind not in extras:
+            raise ValueError("고른 품목이 없습니다. ➕ 추가옵션에서 먼저 고르세요.")
+        _set_off(extras, kind, not on)
+    elif kind in ("ram", CUSTOM_EXTRA_KEY):
+        if kind == "ram":
+            row = (extras.get("ram") or {}).get(str(_to_int(product_no)))
+        else:
+            rows = extras.get(CUSTOM_EXTRA_KEY) or []
+            row = rows[index] if isinstance(index, int) and 0 <= index < len(rows) and rows[index]["name"] == name else None
+        if row is None:
+            raise ValueError("추가 품목이 바뀌었습니다. 화면을 새로고침한 뒤 다시 누르세요.")
+        row.pop(EXTRA_OFF_KEY, None)
+        if not on:
+            row[EXTRA_OFF_KEY] = True
+    else:
+        raise ValueError(f"알 수 없는 추가 품목: {kind}")
+    set_setting(EXTRAS_SETTING_KEY, extras)
+    return extras
 
 
 @_extras_locked
@@ -257,6 +302,7 @@ def save_quote_extra(kind: str, item: dict | None, product_no: int | str | None 
                 raise ValueError(f"모니터는 {MONITOR_MAX}개 모델까지 고를 수 있습니다.")
             else:
                 monitors.append(new[0])
+                _set_off(extras, kind, False)  # 새로 고르면 켠다(수량만 바꾸면 꺼 둔 상태 그대로)
         if monitors:
             extras["monitor"] = monitors
         else:
@@ -275,6 +321,8 @@ def save_quote_extra(kind: str, item: dict | None, product_no: int | str | None 
             raise ValueError("상품 번호 · 이름 · 가격이 있어야 합니다.")
         extras[kind] = {"name": name[:200], "pno": pno, "price": price, "spec": str(item.get("spec") or "")[:200],
                         "margin": extras.get(EXTRA_MARGIN_KEY, 0)}
+    if kind in EXTRA_OFF_KINDS and (kind not in extras or (kind != "monitor" and item is not None)):
+        _set_off(extras, kind, False)  # 빼거나 다시 고르면 꺼 둔 표시를 지운다
     set_setting(EXTRAS_SETTING_KEY, extras)  # 비어도 {} 로 남긴다(키가 없으면 16.01 설정을 다시 옮겨 오므로)
     return extras
 
@@ -311,8 +359,9 @@ def save_custom_extras(items) -> dict:
 
 
 def extra_custom_rows() -> list[tuple]:
-    """사용자 추가 품목을 견적 품목 줄 (구분, 품명, 단가, 수량) 로."""
-    return [(CUSTOM_EXTRA_CAT, r["name"], r["price"], r["qty"]) for r in load_quote_extras().get(CUSTOM_EXTRA_KEY, [])]
+    """사용자 추가 품목(꺼 둔 줄 제외)을 견적 품목 줄 (구분, 품명, 단가, 수량) 로."""
+    return [(CUSTOM_EXTRA_CAT, r["name"], r["price"], r["qty"]) for r in load_quote_extras().get(CUSTOM_EXTRA_KEY, [])
+            if not r.get(EXTRA_OFF_KEY)]
 
 
 def extra_monitor_rows() -> list[tuple]:

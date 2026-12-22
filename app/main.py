@@ -38,6 +38,7 @@ from app.danawa_search import find_similar as danawa_find_similar
 from app.used_market import used_market_links
 from app.quote_info import (
     load_quote_extras,
+    set_extra_on,
     load_quote_info,
     reset_quote_info,
     save_custom_extras,
@@ -465,6 +466,19 @@ def api_quote_extras_get():
 def api_quote_extras_margin(body: dict = Body(...)):
     """메인창 ③ 줄의 모니터 · 키.마 공용 마진율(%). 마진은 다운로드 때 붙으므로 수집 결과 캐시는 그대로 쓴다"""
     return {"extras": save_extra_margin(body.get("margin"))}
+
+
+@app.post("/api/quote-extras-toggle")
+def api_quote_extras_toggle(body: dict = Body(...)):
+    """메인창 ③ 줄 버튼: 고른 품목은 그대로 두고 견적에 넣기/빼기만 바꾼다"""
+    try:
+        extras = set_extra_on(str(body.get("kind") or ""), bool(body.get("on")), body.get("product_no"),
+                              body.get("index"), str(body.get("name") or ""))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    with _shared_lock:
+        _shared_results.clear()
+    return {"extras": extras}
 
 
 @app.post("/api/quote-extras-custom")

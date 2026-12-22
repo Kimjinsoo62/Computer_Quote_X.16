@@ -95,31 +95,31 @@
             <div id="navCustDrop" class="nav-cust-drop hidden" role="listbox"></div>
           </div>
         </div>
-        <!-- ③ 견적 옵션 표시: 누르는 버튼이 아니라 ➕ 추가옵션 창에서 고른 것만 보여 주는 표시(O). 고르지 않은 것은 숨긴다 (app.js syncExtraIndicators) -->
+        <!-- ③ 견적 옵션 버튼: ➕ 추가옵션 창에서 고른 것만 보이고, 누르면 고른 내용은 둔 채 견적에 넣기/빼기를 바꾼다. 💳 는 마진율 순환 (app.js syncExtraIndicators · toggleExtra) -->
         <div class="nav-toggles">
-          <span class="cz-step cz-only" title="견적 옵션 · 마진 — 맨 위 ➕ 추가옵션에서 정합니다">③</span>
-          <button type="button" id="btnMonitorToggle" class="btn btn-outline btn-sm extra-toggle extra-indicator extra-off" data-extra="monitor" tabindex="-1">
+          <span class="cz-step cz-only" title="견적 옵션 · 마진 — 누르면 견적에 넣기/빼기, 제품 · 금액은 맨 위 ➕ 추가옵션에서 정합니다">③</span>
+          <button type="button" id="btnMonitorToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="monitor">
             <span class="btn-icon">🖥️</span>
             <span id="monitorToggleLabel" class="ib-keep">모니터</span>
           </button>
-          <button type="button" id="btnKeyboardToggle" class="btn btn-outline btn-sm extra-toggle extra-indicator extra-off" data-extra="keyboard" tabindex="-1">
+          <button type="button" id="btnKeyboardToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="keyboard">
             <span class="btn-icon">⌨️</span>
             <span id="keyboardToggleLabel" class="ib-keep">키.마</span>
           </button>
-          <button type="button" id="btnRam32Toggle" class="btn btn-outline btn-sm extra-toggle extra-indicator extra-off" data-extra="ram32" tabindex="-1">
+          <button type="button" id="btnRam32Toggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="ram32">
             <span class="btn-icon">🧠</span>
             <span id="ram32ToggleLabel" class="ib-keep">RAM</span>
           </button>
-          <button type="button" id="btnSetupToggle" class="btn btn-outline btn-sm extra-toggle extra-indicator extra-off" data-extra="setup" tabindex="-1">
+          <button type="button" id="btnSetupToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="setup">
             <span class="btn-icon">🛠️</span>
             <span id="setupToggleLabel" class="ib-keep">세팅비</span>
           </button>
           <span id="customExtraChips" class="custom-extra-chips"></span>
-          <button type="button" id="btnUnitPriceToggle" class="btn btn-outline btn-sm extra-toggle extra-indicator extra-on" data-extra="unitprice" tabindex="-1">
+          <button type="button" id="btnUnitPriceToggle" class="btn btn-outline btn-sm extra-toggle extra-on" data-extra="unitprice">
             <span class="btn-icon">💰</span>
             <span id="unitPriceToggleLabel" class="ib-keep">단가표시</span>
           </button>
-          <button type="button" id="btnMarginCycle" class="btn btn-outline btn-sm margin-cycle extra-indicator" data-tip="컴퓨존 견적 마진" aria-label="컴퓨존 견적 마진" tabindex="-1">
+          <button type="button" id="btnMarginCycle" class="btn btn-outline btn-sm margin-cycle" data-tip="컴퓨존 견적 마진" aria-label="컴퓨존 견적 마진">
             <span class="btn-icon">💳</span>
             <span id="marginCycleLabel">C</span>
           </button>
@@ -1180,6 +1180,7 @@
               <td class="xo-cur">
                 <input type="number" id="setupFeeInput" min="0" step="10000" placeholder="금액(원), 예: 30000" />
                 <span class="xo-hint">모든 카드 견적서에 '초기 세팅비' 줄로 들어갑니다(💳 마진 적용)</span>
+                <span id="xoSetupOff"></span>
               </td>
               <td class="xo-act">
                 <button type="button" class="btn btn-primary btn-sm" id="setupFeeApply">✔ 적용</button>
