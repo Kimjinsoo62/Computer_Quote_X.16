@@ -761,6 +761,7 @@ async function openWbView(row) {
   $("#wbViewTitle").textContent = `👁️ 견적서 보기 — ${row.name || ""}`;
   $("#wbViewDownload").disabled = !row.file;
   $("#wbViewExcel").disabled = !row.file;
+  $("#wbViewMail").disabled = !row.file;
   const body = $("#wbViewBody");
   show($("#wbViewModal"));
   if (!row.file) {
@@ -787,6 +788,11 @@ async function openWbView(row) {
 $("#wbViewClose")?.addEventListener("click", closeWbView);
 $("#wbViewDownload")?.addEventListener("click", () => {
   if (wbViewRow?.file) window.location.href = `/api/wish-basket/file/${encodeURIComponent(wbViewRow.file)}?name=${encodeURIComponent(wbViewRow.filename || "")}`;
+});
+$("#wbViewMail")?.addEventListener("click", () => {
+  if (!wbViewRow?.file) return;
+  const total = (wbViewRow.items || []).reduce((t, s) => t + (s.qty || 1) * (Number(s.unit_price) || 0), 0);
+  mailSavedQuote({ kind: "basket", id: wbViewRow.file, filename: wbViewRow.filename || "", model: wbViewRow.name || "", total });
 });
 $("#wbViewExcel")?.addEventListener("click", async () => {
   if (!wbViewRow?.file) return;
@@ -1944,7 +1950,7 @@ function showFormDetail(n) {
       <span class="fg-tabs">${tabs}</span>
       <div class="fg-detail-actions">
         <button type="button" class="btn btn-sm btn-primary fg-save" title="내려받지 않고 앱의 견적서 보관함(⚙️ 설정 → 🗂️ 견적서)에만 저장합니다. 나중에 목록의 📊 열기로 엽니다">💾 저장</button>
-        <button type="button" class="btn btn-sm btn-outline fg-email" title="견적서(Excel · PDF 선택)를 첨부한 메일 작성 창을 엽니다 — 받는 사람: ${escapeHtml(customerEmail || "견적처 이메일 미입력(직접 입력)")}">✉️ 이메일</button>
+        <button type="button" class="btn btn-sm btn-outline fg-email" title="견적서(기본 PDF, Excel 선택 가능)를 첨부한 메일 작성 창을 엽니다 — 받는 사람: ${escapeHtml(customerEmail || "견적처 이메일 미입력(직접 입력)")}">✉️ 이메일</button>
       </div>
     </div>
     <div class="fg-detail-view"><div class="fg-detail-msg">⏳ 실제 견적서를 만드는 중… (Excel → PDF)</div></div>`;
@@ -2058,12 +2064,31 @@ function openMailDraft(data) {
   $("#mailAttachPdfName").textContent = data.pdf_available
     ? data.pdf_filename
     : "이 PC 에 Excel 이 없어 PDF 를 만들 수 없습니다";
-  $("#mailAttachXlsx").checked = true;
+  // 기본 첨부는 PDF. Excel 은 고를 때만 보낸다(PDF 를 만들 수 없는 PC 면 Excel)
+  $("#mailAttachXlsx").checked = !data.pdf_available;
   $("#mailAttachPdf").checked = !!data.pdf_available;
   $("#mailAttachPdf").disabled = !data.pdf_available;
   syncMailAccountUI(data.account || mailAccount);
   show(mailModal);
   (data.to ? $("#mailSubject") : $("#mailTo"))?.focus();
+}
+
+/** 이미 만든 견적서 파일(견적서 목록의 보관 파일 · 찜/바구니 견적서)을 첨부한 발송 창을 연다. */
+async function mailSavedQuote(body) {
+  showBusy("견적서를 첨부한 메일 준비 중…");
+  let res;
+  try {
+    res = await postJsonRaw("/api/mail/draft", body);
+  } catch (_) {
+    res = { ok: false, data: { detail: "서버에 연결할 수 없습니다." } };
+  } finally {
+    hideBusy();
+  }
+  if (!res.ok) {
+    alert("이메일 오류: " + (res.data?.detail || `메일 준비 실패 (${res.status})`));
+    return;
+  }
+  openMailDraft(res.data);
 }
 
 function syncMailAccountUI(account, editing = false) {
@@ -2105,11 +2130,11 @@ async function sendQuoteMail() {
     $("#mailTo").focus();
     return;
   }
-  const attach = [["xlsx", "#mailAttachXlsx"], ["pdf", "#mailAttachPdf"]]
+  const attach = [["pdf", "#mailAttachPdf"], ["xlsx", "#mailAttachXlsx"]]
     .filter(([, sel]) => $(sel).checked && !$(sel).disabled)
     .map(([kind]) => kind);
   if (!attach.length) {
-    alert("첨부할 형식(Excel · PDF)을 하나 이상 고르세요.");
+    alert("첨부할 형식(PDF · Excel)을 하나 이상 고르세요.");
     return;
   }
   showBusy(attach.includes("pdf") ? `PDF 만들고 ${to} 에게 견적서 메일 보내는 중…` : `${to} 에게 견적서 메일 보내는 중…`);
@@ -2243,6 +2268,7 @@ function hubRowHtml(r) {
       <td>
         <div class="tr-list-actions">
           <button type="button" class="btn btn-xs btn-primary" data-act="edit" data-kind="manual" data-id="${id}" title="작성 창에서 열어 고치거나 미리보기 · 이메일로 보냅니다">✏️ 열기</button>
+          <button type="button" class="btn btn-xs btn-outline" data-act="mail" data-kind="manual" data-id="${id}" title="이 견적서를 첨부한 메일 작성 창을 엽니다(기본 PDF, Excel 선택 가능)">✉️ 이메일</button>
           <button type="button" class="btn btn-xs btn-outline" data-act="excel" data-kind="manual" data-id="${id}" title="저장된 서식으로 Excel 을 받고 보관 파일로도 남깁니다">📥 Excel</button>
           ${r.source_pdf ? `<button type="button" class="btn btn-xs btn-outline" data-act="srcpdf" data-kind="manual" data-id="${id}" title="📤 올린 원본 PDF(${escapeHtml(r.source_file || "")})를 새 탭으로 엽니다">📄 원본</button>` : ""}
           ${HUB_STMT_BTN("manual", id, "")}
@@ -2285,6 +2311,7 @@ function hubRowHtml(r) {
       <td>
         <div class="tr-list-actions">
           <button type="button" class="btn btn-xs btn-primary" data-act="open" data-kind="archive" data-id="${id}" ${dis} title="보관된 파일을 이 PC(서버 PC)의 Excel 로 바로 엽니다">📊 열기</button>
+          <button type="button" class="btn btn-xs btn-outline" data-act="mail" data-kind="archive" data-id="${id}" ${dis} title="이 견적서를 첨부한 메일 작성 창을 엽니다(기본 PDF, Excel 선택 가능)">✉️ 이메일</button>
           ${origin}
           ${cart}
           ${e.source_pdf ? `<button type="button" class="btn btn-xs btn-outline" data-act="srcpdf" data-kind="archive" data-id="${id}" title="올린 원본 PDF(${escapeHtml(e.source_file || "")})를 새 탭으로 엽니다">📄 PDF</button>` : ""}
@@ -2496,11 +2523,13 @@ $("#qaTbody")?.addEventListener("click", (e) => {
     const rec = mqList.find((r) => r.id === id);
     if (act === "edit" && rec) openMqEditor(rec);
     else if (act === "excel" && rec) downloadMqExcel(rec);
+    else if (act === "mail" && rec) emailMq(rec);
     else if (act === "srcpdf") window.open(`/api/manual-quotes/${encodeURIComponent(id)}/source-pdf`, "_blank", "noopener");
     else if (act === "del") deleteMq(id);
     return;
   }
   if (act === "open") qaOpenFile(id);
+  else if (act === "mail") mailSavedQuote({ kind: "archive", id });
   else if (act === "cart") qaStartCompuzoneCart(id);
   else if (act === "dir") qaOpenDir(id);
   else if (act === "srcpdf") window.open(`/api/quotes/archive/${encodeURIComponent(id)}/source-pdf`, "_blank", "noopener");
@@ -7845,9 +7874,9 @@ async function downloadMqExcel(rec) {
   }, `견적서_폼${n}.xlsx`, `폼${n} ${EXCEL_FORM_LABELS[n]} 견적서 생성 중…`);
 }
 
-async function emailMq() {
-  const quote = getMqPayloadQuote();
-  if (!quote.items.length) {
+async function emailMq(rec) {
+  const quote = rec || getMqPayloadQuote();
+  if (!quote.items?.length) {
     alert("품목을 한 줄 이상 입력하세요.");
     return;
   }
@@ -7929,7 +7958,7 @@ $("#mqBtnSave")?.addEventListener("click", saveMq);
 $("#mqBtnPreview")?.addEventListener("click", previewMq);
 $("#mqPreviewBack")?.addEventListener("click", showMqEdit);
 $("#mqBtnExcel")?.addEventListener("click", () => downloadMqExcel());
-$("#mqBtnEmail")?.addEventListener("click", emailMq);
+$("#mqBtnEmail")?.addEventListener("click", () => emailMq());
 $("#mqClose")?.addEventListener("click", closeMqEditor);
 loadMqList(); // 🗂️ 견적서 탭의 건수 표시
 

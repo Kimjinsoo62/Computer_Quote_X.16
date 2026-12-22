@@ -4,6 +4,7 @@
 흐름
 1. 카드 서식 미리보기의 [✉️ 이메일] → /api/download/excel?…&email=1 이 Excel 을 만들어 초안(draft)으로 잠시 보관하고
    받는 사람(견적처 이메일) · 참조(공급자 이메일) · 제목 · 본문을 채워 돌려준다.
+   이미 만든 견적서(견적서 목록의 보관 파일 · 찜/바구니 견적서)는 /api/mail/draft 가 그 파일로 초안을 만든다.
 2. 화면의 발송 창에서 고친 뒤 [보내기] → /api/mail/send 가 초안의 Excel 과(또는) PDF 를 첨부해 Gmail 로 보낸다.
    PDF 는 보낼 때 app/pdf_export.py 로 만든다(서식 미리보기에서 이미 만든 PDF 가 있으면 그대로 쓴다).
 
@@ -14,12 +15,15 @@ from __future__ import annotations
 
 import base64
 import ctypes
+import html
+import io
 import re
 import smtplib
 import ssl
 import threading
 import time
 import uuid
+import zipfile
 from ctypes import wintypes
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
@@ -33,6 +37,7 @@ SMTP_HOST = "smtp.gmail.com"
 SMTP_PORT = 465
 SMTP_TIMEOUT_SEC = 30
 MAIL_KEY = "mail_smtp"
+PART_LINK_TOOLTIP = "컴퓨존 상품 페이지 열기"  # excel_export._part_link 의 tooltip 앞부분과 같아야 한다
 DRAFT_TTL_SEC = 60 * 60  # 발송 창을 열어 두고 1시간 안에 보내지 않으면 첨부 초안을 버린다
 
 _EMAIL_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
@@ -115,7 +120,7 @@ def set_account(user: str, password: str) -> dict[str, Any]:
 # 초안 (첨부 Excel 을 발송할 때까지 잠시 보관)
 # ---------------------------------------------------------------------------
 def compose_fields(info: dict[str, Any], model: str, total: int, quote_date: str) -> dict[str, str]:
-    """받는 사람 = 견적처 이메일, 참조 = 공급자(나) 이메일. 제목 · 본문은 견적정보로 채운다."""
+    """받는 사람 = 견적처 이메일, 참조 = 공급자(나) 이메일. 제목 · 본문은 견적정보로 채운다(모르는 금액 · 견적일 줄은 뺀다)."""
     from app.excel_export import distinct_manager  # 담당자가 상호와 같으면 한 번만 쓴다
 
     customer = (info.get("customer_name") or "").strip()
@@ -138,8 +143,9 @@ def compose_fields(info: dict[str, Any], model: str, total: int, quote_date: str
         f"{greet}님 안녕하세요.\n\n"
         "요청하신 견적서를 첨부해 드립니다.\n\n"
         f"- 모델: {model}\n"
-        f"- 견적 금액: {total:,}원 (VAT 포함)\n"
-        f"- 견적일: {quote_date}\n\n"
+        + (f"- 견적 금액: {total:,}원 (VAT 포함)\n" if total else "")
+        + (f"- 견적일: {quote_date}\n" if quote_date else "")
+        + "\n"
         "검토하신 뒤 궁금한 점이 있으시면 편하게 연락 주세요.\n감사합니다.\n"
     )
     if signature:
@@ -152,14 +158,47 @@ def compose_fields(info: dict[str, Any], model: str, total: int, quote_date: str
     }
 
 
-def add_draft(xlsx_bytes: bytes, filename: str, pdf_key: str = "") -> str:
+def add_draft(xlsx_bytes: bytes, filename: str, pdf_key: str = "", pdf_bytes: bytes = b"") -> str:
+    """pdf_bytes 를 주면(📤 PDF 로 올린 견적서의 원본) 변환하지 않고 그 PDF 를 첨부한다."""
     now = time.time()
     draft_id = uuid.uuid4().hex
     with _drafts_lock:
         for key in [k for k, d in _drafts.items() if now - d["at"] > DRAFT_TTL_SEC]:
             _drafts.pop(key, None)
-        _drafts[draft_id] = {"at": now, "data": xlsx_bytes, "filename": filename, "pdf_key": pdf_key}
+        _drafts[draft_id] = {"at": now, "data": xlsx_bytes, "filename": filename, "pdf_key": pdf_key, "pdf": pdf_bytes}
     return draft_id
+
+
+def strip_part_links(xlsx: bytes) -> bytes:
+    """보관본에만 넣는 컴퓨존 부품 링크(excel_export part_links, 구매용)를 뺀다. 고객에게 가는 파일이라 링크만 지우고 나머지는 그대로 둔다."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(xlsx)) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+        files = {i.filename: src.read(i) for i in src.infolist()}
+        for name in [n for n in files if re.fullmatch(r"xl/worksheets/[^/]+\.xml", n)]:
+            xml = files[name].decode("utf-8")
+            gone: list[str] = []
+
+            def _drop(hit: re.Match) -> str:
+                tag = hit.group(0)
+                if PART_LINK_TOOLTIP not in html.unescape(tag):
+                    return tag
+                gone.extend(re.findall(r'\br:id="([^"]+)"', tag))
+                return ""
+
+            new = re.sub(r"<hyperlink\b[^>]*?(?:/>|>\s*</hyperlink>)", _drop, xml)
+            if new == xml:
+                continue
+            files[name] = re.sub(r"<hyperlinks\b[^>]*>\s*</hyperlinks>", "", new).encode("utf-8")
+            rels = f"xl/worksheets/_rels/{name.rsplit('/', 1)[1]}.rels"
+            if rels in files:
+                files[rels] = re.sub(
+                    r"<Relationship\b[^>]*?/>",
+                    lambda r: "" if any(f'Id="{i}"' in r.group(0) for i in gone) else r.group(0),
+                    files[rels].decode("utf-8"),
+                ).encode("utf-8")
+        for info in src.infolist():
+            dst.writestr(info, files[info.filename])
+    return out.getvalue()
 
 
 def _split_addrs(text: str) -> list[str]:
@@ -175,7 +214,7 @@ def send_draft(draft_id: str, to: str, cc: str, subject: str, body: str, attach:
     with _drafts_lock:
         draft = _drafts.get(draft_id)
     if not draft:
-        raise LookupError("첨부할 견적서가 만료되었습니다. 📥 엑셀 견적서에서 ✉️ 이메일을 다시 눌러 주세요.")
+        raise LookupError("첨부할 견적서가 만료되었습니다. 견적서의 [이메일]을 다시 눌러 주세요.")
     account = get_account()
     if not account["configured"]:
         raise PermissionError("보내는 Gmail 계정이 설정되어 있지 않습니다.")
@@ -188,7 +227,7 @@ def send_draft(draft_id: str, to: str, cc: str, subject: str, body: str, attach:
     pdf_bytes = b""
     if "pdf" in kinds:
         # 계정 확인 뒤에 만든다: Excel 변환은 몇 초 걸린다. 변환 실패는 RuntimeError 로 그대로 올린다.
-        pdf_bytes = pdf_export.cached_pdf(draft["pdf_key"] or draft_id, lambda: draft["data"])
+        pdf_bytes = draft["pdf"] or pdf_export.cached_pdf(draft["pdf_key"] or draft_id, lambda: draft["data"])
 
     msg = EmailMessage()
     msg["From"] = account["user"]

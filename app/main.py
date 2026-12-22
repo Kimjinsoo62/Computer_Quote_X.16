@@ -12,6 +12,7 @@ import time
 from dataclasses import asdict, replace
 from datetime import date
 import urllib.error
+import zipfile
 from pathlib import Path
 from urllib.parse import quote
 
@@ -1429,6 +1430,76 @@ def api_mail_account_save(payload: dict = Body(default={})):
         raise HTTPException(status_code=502, detail=f"Gmail 에 연결하지 못했습니다: {e}") from e
 
 
+def _mail_customer(name: str, known: dict | None = None) -> dict:
+    """이미 만든 견적서의 견적처. 그 견적서에 남은 값을 쓰고 빈 칸은 같은 상호의 거래처에서 채운다.
+
+    메인창에 지금 적힌 견적처는 쓰지 않는다(다른 거래처에게 잘못 보내지 않게).
+    """
+    known = known or {}
+    name = (known.get("name") or name or "").strip()
+    book = next((c for c in customer_book.list_customers() if name and (c.get("name") or "").strip() == name), {})
+    out = {k: (known.get(k) or book.get(k) or "").strip() for k in manual_quote.CUSTOMER_FIELDS}
+    return {f"customer_{k}": v for k, v in {**out, "name": name}.items()}
+
+
+def _name_from_filename(filename: str) -> str:
+    """찜 · 바구니 견적서 파일 이름은 '{거래처}_…' 로 시작한다. 등록된 거래처와 맞을 때만 돌려준다."""
+    names = [(c.get("name") or "").strip() for c in customer_book.list_customers()]
+    hits = [n for n in names if n and filename.startswith(quote_archive.safe_filename_part(n, 40) + "_")]
+    return max(hits, key=len, default="")
+
+
+@app.post("/api/mail/draft")
+def api_mail_draft(payload: dict = Body(...)):
+    """이미 만든 견적서 파일로 메일 초안을 만든다. kind=archive(견적서 목록 보관 파일) | basket(찜 · 바구니 견적서)."""
+    kind, fid = str(payload.get("kind") or ""), str(payload.get("id") or "")
+    pdf_bytes = b""
+    if kind == "archive":
+        entry = quote_archive.get_entry(fid)
+        if not entry:
+            raise HTTPException(status_code=404, detail="보관 항목을 찾을 수 없습니다.")
+        path = quote_archive.entry_path(entry)
+        filename, model = entry.get("filename") or "견적서.xlsx", entry.get("model") or "컴퓨터 견적"
+        total, quote_date = int(entry.get("total") or 0), str(entry.get("quote_date") or "")
+        customer = _mail_customer(entry.get("customer") or "", entry.get("customer_info"))
+        src_pdf = quote_archive.source_pdf_path(entry)
+        if src_pdf:
+            pdf_bytes = src_pdf.read_bytes()
+    elif kind == "basket":
+        path = _wb_file(fid)
+        filename = quote_archive.safe_filename_part(str(payload.get("filename") or "")) or "견적서.xlsx"
+        model = str(payload.get("model") or "").strip()[:200] or "컴퓨터 견적"
+        try:
+            total = int(payload.get("total") or 0)
+        except (TypeError, ValueError):
+            total = 0
+        found = re.search(r"(\d{4}-\d{2}-\d{2})(?=\.xlsx$)", filename)
+        quote_date = found.group(1) if found else ""
+        customer = _mail_customer(_name_from_filename(filename))
+    else:
+        raise HTTPException(status_code=400, detail="메일로 보낼 견적서 종류를 알 수 없습니다.")
+    if not filename.lower().endswith(".xlsx"):
+        filename += ".xlsx"
+    try:
+        # Excel 에서 고쳐 저장했으면 다시 변환하도록 수정 시각을 키에 넣는다
+        stat = path.stat()
+        data = mail_send.strip_part_links(path.read_bytes())
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail="보관 파일이 없습니다(폴더에서 지워졌거나 옮겨짐).") from e
+    except (OSError, zipfile.BadZipFile) as e:
+        raise HTTPException(status_code=409, detail="견적서 파일을 읽지 못했습니다. Excel 에서 열려 있으면 닫고 다시 눌러 주세요.") from e
+    return {
+        "ok": True,
+        "draft_id": mail_send.add_draft(data, filename, f"mail|{kind}|{fid}|{stat.st_mtime_ns}|{stat.st_size}", pdf_bytes),
+        "filename": filename,
+        "pdf_filename": filename[: -len(".xlsx")] + ".pdf",
+        "size": len(data),
+        "pdf_available": bool(pdf_bytes) or pdf_export.excel_available(),
+        "account": mail_send.get_account(),
+        **mail_send.compose_fields({**load_quote_info(), **customer}, model, total, quote_date),
+    }
+
+
 @app.post("/api/mail/send")
 def api_mail_send(payload: dict = Body(default={})):
     try:
@@ -1438,7 +1509,7 @@ def api_mail_send(payload: dict = Body(default={})):
             str(payload.get("cc") or ""),
             str(payload.get("subject") or ""),
             str(payload.get("body") or ""),
-            payload.get("attach") or ["xlsx"],
+            payload.get("attach") or ["pdf"],
         )
     except LookupError as e:
         raise HTTPException(status_code=410, detail=str(e)) from e
