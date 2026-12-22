@@ -2103,14 +2103,36 @@ function syncMailAccountUI(account, editing = false) {
   }
 }
 
-async function saveMailAccount() {
-  const user = $("#mailUser").value.trim();
-  const password = $("#mailPass").value;
+/** ⚙️ 설정 → 🧩 견적요소의 ✉️ 이메일 설정 칸. 발송 창의 계정 칸과 같은 계정이다. */
+function renderMailSettings() {
+  $("#setMailUser").value = mailAccount.user || "";
+  $("#setMailPass").value = "";
+  $("#setMailPass").placeholder = mailAccount.configured ? "저장됨 (바꿀 때만 입력)" : "16자리";
+  $("#setMailStatus").textContent = mailAccount.configured
+    ? `✔ ${mailAccount.user} 계정으로 견적서 메일을 보냅니다. 비밀번호는 이 PC 에만 암호화해 저장되어 있습니다.`
+    : "⚠️ 아직 설정되지 않았습니다. Gmail 일반 비밀번호가 아니라 Google 에서 만든 16자리 앱 비밀번호를 넣으세요.";
+}
+
+async function loadMailSettings() {
+  try {
+    const res = await fetch("/api/mail/account", { cache: "no-store" });
+    if (!res.ok) throw new Error();
+    mailAccount = await res.json();
+    renderMailSettings();
+  } catch (_) {
+    $("#setMailStatus").textContent = "⚠️ 이메일 계정을 읽지 못했습니다. 설정 창을 다시 열어 주세요.";
+  }
+}
+
+async function saveMailAccount(userSel = "#mailUser", passSel = "#mailPass") {
+  const user = $(userSel).value.trim();
+  const password = $(passSel).value;
   showBusy("Gmail 로그인 확인 중…");
   try {
     const res = await postJsonRaw("/api/mail/account", { user, password });
     if (!res.ok) throw new Error(res.data?.detail || "계정을 저장하지 못했습니다.");
     syncMailAccountUI(res.data);
+    renderMailSettings();
   } catch (e) {
     alert("보내는 계정 오류: " + e.message);
   } finally {
@@ -2165,7 +2187,9 @@ async function sendQuoteMail() {
 }
 
 $("#mailAccountEdit")?.addEventListener("click", () => syncMailAccountUI(mailAccount, true));
-$("#mailAccountSave")?.addEventListener("click", saveMailAccount);
+$("#mailAccountSave")?.addEventListener("click", () => saveMailAccount());
+$("#setMailSave")?.addEventListener("click", () => saveMailAccount("#setMailUser", "#setMailPass"));
+$("#setMailHelp")?.addEventListener("click", () => show(appPwHelpModal));
 $("#mailSend")?.addEventListener("click", sendQuoteMail);
 $("#mailCancel")?.addEventListener("click", () => hide(mailModal));
 $("#mailClose")?.addEventListener("click", () => hide(mailModal));
@@ -4317,6 +4341,7 @@ function openSettings(tab = settingsTab) {
   qiFillForm(quoteInfo);
   custResetEdit();
   loadCzAccount();
+  loadMailSettings();
   show(settingsModal);
   switchSettingsTab(tab);
   updateBlinkWarnings();

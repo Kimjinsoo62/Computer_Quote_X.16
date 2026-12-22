@@ -555,6 +555,25 @@
                   </div>
                   <small id="czAcctStatus">견적 카드의 🧺 컴퓨존 장바구니를 누르면 이 계정으로 로그인해 그 견적의 상품을 컴퓨존 장바구니에 담고 장바구니를 보여 줍니다. 비밀번호는 이 PC 에서만 풀리게 암호화해 저장합니다.</small>
                 </fieldset>
+                <!-- ✉️ 견적서 메일을 보내는 Gmail 계정. 메일 발송 창 맨 위의 계정 칸과 같은 값(/api/mail/account) -->
+                <fieldset class="modal-group extra-price-group mail-acct-group">
+                  <legend>✉️ 이메일 설정 (견적서 보내는 Gmail)</legend>
+                  <div class="extra-price-grid">
+                    <label>보내는 Gmail 주소
+                      <input type="email" id="setMailUser" placeholder="예: mycompany@gmail.com" autocomplete="off" />
+                    </label>
+                    <label>앱 비밀번호
+                      <input type="password" id="setMailPass" placeholder="16자리" autocomplete="new-password" />
+                    </label>
+                    <label>&nbsp;
+                      <span class="cz-acct-btns">
+                        <button type="button" class="btn btn-outline btn-sm" id="setMailSave" title="Gmail 에 실제로 로그인해 확인한 뒤 이 PC 에 저장합니다(비밀번호는 암호화). 비밀번호를 비우면 저장된 비밀번호를 그대로 씁니다">💾 계정 저장</button>
+                        <button type="button" class="btn btn-outline btn-sm" id="setMailHelp" title="Gmail 앱 비밀번호 16자리를 만드는 방법을 봅니다">❓ 앱 비밀번호 만드는 법</button>
+                      </span>
+                    </label>
+                  </div>
+                  <small id="setMailStatus"></small>
+                </fieldset>
               </div>
             </div>
             <p class="modal-status qi-status"></p>
