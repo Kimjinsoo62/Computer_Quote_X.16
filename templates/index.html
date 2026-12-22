@@ -577,7 +577,7 @@
               <legend>거래처 상세정보 <span id="custFormMode" class="cust-form-mode"></span></legend>
               <div class="settings-cust-grid">
                 <label>상호명
-                  <input type="text" id="qiCustomerName" placeholder="예: 대한민국주식회사" />
+                  <input type="text" id="qiCustomerName" placeholder="예: 대한민국주식회사" autocomplete="off" title="글자를 넣으면 그 글자로 시작하는 거래처가 아래에 나옵니다" />
                 </label>
                 <label>대표/담당자
                   <input type="text" id="qiCustomerManager" placeholder="예: 홍길동대표" />
@@ -854,7 +854,7 @@
             <label title="상호 · 담당자 · 전화번호를 입력해 저장된 거래처를 찾아 고르면 공급받는자 칸이 채워집니다">📇 거래처 불러오기<span class="cust-search-box"><input type="text" id="tsCustPick" class="tr-inp" autocomplete="off" placeholder="거래처명 · 담당자 · 전화 검색" /></span></label>
           </div>
           <div class="ts-meta">
-            <label>공급받는자 (상호)<input type="text" class="tr-inp" data-ts-cust="name" list="custNameList" autocomplete="off" placeholder="비우면 📒 거래처의 견적처" title="등록된 거래처명을 고르거나 입력하면 담당자 · 연락처 · 이메일 · 주소를 불러옵니다" /></label>
+            <label>공급받는자 (상호)<input type="text" class="tr-inp" data-ts-cust="name" autocomplete="off" placeholder="비우면 📒 거래처의 견적처" title="글자를 넣으면 그 글자로 시작하는 거래처가 아래에 나옵니다. 고르면 담당자 · 연락처 · 이메일 · 주소를 불러옵니다" /></label>
             <label>담당자<input type="text" class="tr-inp" data-ts-cust="manager" /></label>
             <label>연락처<input type="text" class="tr-inp" data-ts-cust="phone" /></label>
             <label>이메일<input type="text" class="tr-inp" data-ts-cust="email" /></label>
@@ -915,7 +915,7 @@
       <div class="modal-body">
         <p id="ncrLead" class="ncr-lead">📒 거래처 목록에 등록하고 <strong>이 견적의 견적처</strong>로 바로 적용합니다. 상호 외의 칸은 비워도 되며 나중에 ✏️ 수정이나 ⚙️ 설정 → 📒 거래처에서 고칠 수 있습니다.</p>
         <div class="ncr-grid">
-          <label><span>상호(거래처명) <b>*</b></span><input type="text" id="ncrName" autocomplete="off" /></label>
+          <label><span>상호(거래처명) <b>*</b></span><input type="text" id="ncrName" autocomplete="off" title="글자를 넣으면 그 글자로 시작하는 거래처가 아래에 나옵니다. 고르면 그 거래처 수정으로 바뀝니다" /></label>
           <label>대표 · 담당자<input type="text" id="ncrManager" autocomplete="off" /></label>
           <label>연락처<input type="text" id="ncrPhone" autocomplete="off" placeholder="예: 010-1234-5678" /></label>
           <label>이메일<input type="email" id="ncrEmail" autocomplete="off" placeholder="견적서 메일 받는 주소" /></label>
@@ -1405,7 +1405,7 @@
               <table class="tr-table">
                 <tr>
                   <th style="width: 15%;">고객명</th>
-                  <td style="width: 35%;"><input type="text" id="trCustName" class="tr-inp" list="custNameList" autocomplete="off" placeholder="성명 / 회사명" title="등록된 거래처명을 고르거나 입력하면 연락처 · 주소 · 이메일을 불러옵니다" /></td>
+                  <td style="width: 35%;"><input type="text" id="trCustName" class="tr-inp" autocomplete="off" placeholder="성명 / 회사명" title="글자를 넣으면 그 글자로 시작하는 거래처가 아래에 나옵니다. 고르면 연락처 · 주소 · 이메일을 불러옵니다" /></td>
                   <th style="width: 15%;">연락처</th>
                   <td style="width: 35%;"><input type="text" id="trCustPhone" class="tr-inp" /></td>
                 </tr>
@@ -1591,6 +1591,5 @@
 
   <script src="/static/js/iconbtn.js?v={{ asset_v("js/iconbtn.js") }}"></script>
   <script src="/static/js/app.js?v={{ asset_v("js/app.js") }}"></script>
-  <datalist id="custNameList"></datalist>
 </body>
 </html>

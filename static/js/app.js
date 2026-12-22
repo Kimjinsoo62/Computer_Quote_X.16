@@ -3548,6 +3548,7 @@ function revertNavCustomer() {
 }
 
 /** 상호 · 담당자 · 전화번호로 거래처를 찾는다. 상호가 그 글자로 시작 → 상호에 포함 → 담당자 → 전화번호 순. */
+const custBareName = (n) => n.replace(/^(\(주\)|㈜|주식회사)/, "");
 function searchNavCustomers(text) {
   const norm = (v) => String(v || "").toLowerCase().replace(/\s+/g, "");
   const q = norm(text);
@@ -3560,7 +3561,7 @@ function searchNavCustomers(text) {
     if (!name || seen.has(name)) continue;
     const n = norm(name);
     let rank = -1;
-    if (n.startsWith(q)) rank = 0;
+    if (n.startsWith(q) || custBareName(n).startsWith(q)) rank = 0;
     else if (n.includes(q)) rank = 1;
     else if (norm(c.manager).includes(q)) rank = 2;
     else if (digits.length >= 3 && String(c.phone || "").replace(/\D/g, "").includes(digits)) rank = 3;
@@ -3570,6 +3571,17 @@ function searchNavCustomers(text) {
   }
   hits.sort((a, b) => a.rank - b.rank || a.n.length - b.n.length || a.n.localeCompare(b.n, "ko"));
   return { list: hits.slice(0, NAV_CUST_MAX).map((h) => h.c), total: hits.length };
+}
+
+/** 상호가 입력한 글자로 시작하는 거래처만(값을 적는 거래처명 칸 attachCustNameInput). 앞의 (주) · ㈜ · 주식회사는 빼고 견줘도 된다. */
+function searchCustomersByPrefix(text) {
+  const norm = (v) => String(v || "").toLowerCase().replace(/\s+/g, "");
+  const q = norm(text);
+  if (!q) return { list: [], total: 0 };
+  const bare = (c) => custBareName(norm(c.name));
+  const hits = custList.filter((c) => norm(c.name).startsWith(q) || bare(c).startsWith(q));
+  hits.sort((a, b) => bare(a).localeCompare(bare(b), "ko"));
+  return { list: hits.slice(0, 50), total: hits.length };
 }
 
 function hideNavCustDrop() {
@@ -3989,7 +4001,6 @@ async function loadCustomers() {
     custListLoaded = false;
   }
   renderCustomers();
-  renderCustNameList();
 }
 
 // 전화번호 표기: 숫자만 쓴 번호(01012345678)를 010-1234-5678 로. app/phone_format.py 의 format_phone 과 같은 규칙.
@@ -4016,23 +4027,12 @@ function fillPhoneInputs() {
   document.querySelectorAll(PHONE_INPUTS).forEach((el) => { el.value = formatPhone(el.value); });
 }
 
-// 거래명세서 · 작업내역서의 거래처명 칸 자동완성(#custNameList). 등록된 상호와 똑같으면 나머지 칸을 채운다.
-function renderCustNameList() {
-  const dl = $("#custNameList");
-  if (!dl) return;
-  const seen = new Set();
-  dl.innerHTML = custList
-    .filter((c) => { const n = (c.name || "").trim(); if (!n || seen.has(n)) return false; seen.add(n); return true; })
-    .map((c) => `<option value="${escapeHtml(c.name.trim())}">${escapeHtml([c.manager, c.phone].filter(Boolean).join(" · "))}</option>`)
-    .join("");
-}
-
 function findCustomerByName(name) {
   const n = String(name || "").trim();
   return n ? custList.find((c) => (c.name || "").trim() === n) || null : null;
 }
 
-/** 거래처명 칸에 등록된 상호가 들어오면 fill(거래처)를 부른다. 목록에서 고를 때는 바로, 직접 입력은 칸을 벗어날 때(change). */
+/** 거래처명 칸에 등록된 상호가 들어오면 fill(거래처)를 부른다. 직접 다 적었을 때 칸을 벗어나면(change) 채운다. 목록에서 고르기는 attachCustNameInput. */
 function bindCustomerAutofill(input, fill) {
   if (!input) return;
   let last = "";
@@ -4042,9 +4042,8 @@ function bindCustomerAutofill(input, fill) {
     last = c.name.trim();
     fill(c);
   };
-  input.addEventListener("input", (e) => {
-    if (!e.inputType || e.inputType === "insertReplacementText") run(); // 자동완성 목록에서 고름
-    else if (!findCustomerByName(input.value)) last = "";
+  input.addEventListener("input", () => {
+    if (!findCustomerByName(input.value)) last = "";
   });
   input.addEventListener("change", run);
 }
@@ -7351,14 +7350,35 @@ function renderMqCustPick() {
 /**
  * 📇 거래처 불러오기 검색 칸(새 견적 만들기 · 거래명세서): 입력하는 대로 📒 거래처 목록을 찾아(searchNavCustomers 와 같은 규칙)
  * 아래 목록에 보여 주고, 클릭 · Enter 로 고르면 onPick(거래처)을 부른다. 1,000곳이 넘는 목록을 드롭다운에서 찾지 않게.
+ * inline: 검색 전용이 아니라 값을 적는 칸(attachCustNameInput)일 때. 목록은 body 에 띄운 것 하나(#custFloatDrop)를 같이 쓴다. 직접 입력할 때만 펼치고, 적은 글자는 지우지 않으며,
+ * ↑↓ 로 고르지 않은 Enter 는 아무것도 바꾸지 않는다(새 상호를 적는 중일 수 있음).
  */
-function attachCustSearch(input, onPick) {
+function attachCustSearch(input, onPick, { inline = false, search = searchNavCustomers } = {}) {
   if (!input || input.dataset.custSearch) return;
   input.dataset.custSearch = "1";
-  const drop = document.createElement("div");
-  drop.className = "nav-cust-drop cust-search-drop hidden";
-  drop.setAttribute("role", "listbox");
-  input.after(drop);
+  let drop = inline ? $("#custFloatDrop") : null;
+  if (!drop) {
+    drop = document.createElement("div");
+    drop.className = `nav-cust-drop cust-search-drop hidden${inline ? " cust-float-drop" : ""}`;
+    drop.setAttribute("role", "listbox");
+    if (inline) {
+      drop.id = "custFloatDrop";
+      drop.addEventListener("mousedown", (e) => e.preventDefault()); // 스크롤 막대를 눌러도 칸에서 포커스가 빠지지 않게
+      document.body.append(drop);
+    } else input.after(drop);
+  }
+  // 칸 바로 아래(자리가 모자라면 위)에 놓는다
+  const place = () => {
+    const r = input.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 8;
+    const up = below < 180 && r.top > below;
+    const width = Math.max(r.width, 300);
+    drop.style.width = `${width}px`;
+    drop.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - width - 8))}px`;
+    drop.style.maxHeight = `${Math.min(420, up ? r.top - 8 : below)}px`;
+    drop.style.top = up ? "auto" : `${r.bottom + 2}px`;
+    drop.style.bottom = up ? `${window.innerHeight - r.top + 2}px` : "auto";
+  };
   let items = [];
   let active = -1;
   const close = () => { hide(drop); items = []; active = -1; };
@@ -7366,12 +7386,13 @@ function attachCustSearch(input, onPick) {
     const c = items[i];
     if (!c) return;
     close();
-    input.value = "";
+    input.value = inline ? (c.name || "").trim() : "";
     input.blur();
     onPick(c);
   };
   const render = () => {
     const text = input.value.trim();
+    if (inline && !text) { close(); return; }
     if (!text) {
       items = [];
       active = -1;
@@ -7379,7 +7400,8 @@ function attachCustSearch(input, onPick) {
       show(drop);
       return;
     }
-    const { list, total } = searchNavCustomers(text);
+    const { list, total } = search(text);
+    if (inline && !list.length) { close(); return; }
     items = list;
     if (active >= items.length) active = items.length - 1;
     const rows = items.map((c, i) => {
@@ -7391,32 +7413,51 @@ function attachCustSearch(input, onPick) {
     drop.innerHTML = none + rows.join("") + more;
     drop.querySelectorAll(".ncd-row").forEach((row) => {
       row.addEventListener("mousedown", (e) => e.preventDefault()); // 칸에서 포커스가 빠지지 않게
-      row.addEventListener("click", () => pick(Number(row.dataset.i)));
+      row.addEventListener("click", (e) => { e.preventDefault(); pick(Number(row.dataset.i)); }); // label 안이면 칸에 다시 포커스가 가지 않게
     });
+    if (inline) place();
     show(drop);
     drop.querySelector(".ncd-row.active")?.scrollIntoView({ block: "nearest" });
   };
   input.addEventListener("focus", async () => {
     if (!custListLoaded) await loadCustomers();
+    if (!inline) render();
+  });
+  input.addEventListener("input", (e) => {
+    if (inline && !e.isTrusted) return; // custFillForm 이 칸을 채우며 보낸 이벤트
+    active = -1;
     render();
   });
-  input.addEventListener("input", () => { active = -1; render(); });
-  input.addEventListener("blur", () => setTimeout(close, 120));
+  input.addEventListener("blur", inline ? close : () => setTimeout(close, 120));
   input.addEventListener("keydown", (e) => {
+    if (inline && (e.isComposing || !items.length || drop.classList.contains("hidden"))) return; // 한글 조합 중 · 목록이 닫혀 있으면 보통 칸처럼
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       if (!items.length) return;
       e.preventDefault();
-      active = (active + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      active = active < 0 && e.key === "ArrowUp" ? items.length - 1 : (active + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
       render();
     } else if (e.key === "Enter") {
       e.preventDefault();
+      if (inline && active < 0) { close(); return; }
+      e.stopPropagation(); // 고르는 Enter 가 창의 저장(새 거래처 등록)으로 이어지지 않게
       if (items.length) pick(active >= 0 ? active : 0);
     } else if (e.key === "Escape") {
       e.stopPropagation(); // 창이 닫히지 않게 목록만 닫는다
-      input.value = "";
+      if (!inline) input.value = "";
       close();
     }
   });
+}
+
+// 창 · 종이를 스크롤하거나 창 크기를 바꾸면 띄운 목록이 칸에서 떨어지므로 닫는다
+["scroll", "resize"].forEach((type) => window.addEventListener(type, (e) => {
+  const drop = $("#custFloatDrop");
+  if (drop && e.target !== drop && e.target.tagName !== "INPUT") hide(drop); // 긴 상호를 적을 때 칸 안이 밀리는 것은 제외
+}, true));
+
+/** 거래처명을 직접 적는 칸: 입력한 글자로 시작하는 거래처를 펼쳐 고르게 한다. 새 거래처명 칸을 만들면 이것을 붙인다. */
+function attachCustNameInput(input, onPick) {
+  attachCustSearch(input, onPick, { inline: true, search: searchCustomersByPrefix });
 }
 
 // ----- 종이(견적서 모양) 그리기 -----
@@ -7570,6 +7611,7 @@ function renderMqPaper(items = []) {
     </table>
     <div class="mqp-addrow"><button type="button" id="mqBtnAddRow" class="btn btn-xs btn-outline" title="품목 행을 하나 더 추가합니다 (최대 ${MQ_MAX_ROWS}행)">＋ 행추가</button></div>
     ${after}`;
+  paper.querySelectorAll('[data-mq="customer.name"]').forEach((el) => attachCustNameInput(el, (c) => mqApplyCustomer(c)));
   $("#mqBtnAddRow").addEventListener("click", () => {
     const cur = getMqItems({ keepEmpty: true });
     if (cur.length >= MQ_MAX_ROWS) return;
@@ -7748,6 +7790,13 @@ $("#mqEditPane")?.addEventListener("click", (e) => {
   renderMqRows(cur);
 });
 attachCustSearch($("#mqCustPick"), (c) => mqApplyCustomer(c));
+// 📒 거래처 탭 상호명 칸: 고르면 목록 행을 누른 것처럼 상세정보에 불러온다
+attachCustNameInput($("#qiCustomerName"), (c) => {
+  custFillForm(c);
+  qiSetStatus(`'${c.name}' 불러옴 — 고친 뒤 📒 거래처 목록에만 저장, 견적서에 쓰려면 💾 저장을 누르세요.`);
+});
+// ➕ 새 거래처 등록 · ✏️ 수정 창의 상호 칸: 이미 있는 거래처를 고르면 그 거래처 수정으로 바꾼다
+attachCustNameInput($("#ncrName"), (c) => openNavCustReg((c.name || "").trim(), c));
 $("#mqCustReset")?.addEventListener("click", () => mqApplyCustomer(mqCustomerFromInfo()));
 $("#mqCustSave")?.addEventListener("click", saveMqCustomer);
 
@@ -8430,19 +8479,23 @@ $("#tsBtnAddRow")?.addEventListener("click", () => {
   cur.push({});
   renderTsRows(cur);
 });
-bindCustomerAutofill(document.querySelector('[data-ts-cust="name"]'), (c) => {
+const tsFillCustomer = (c) => {
   document.querySelectorAll("[data-ts-cust]").forEach((el) => {
     const v = (c[el.dataset.tsCust] || "").trim();
     if (v) el.value = v;
   });
   fillPhoneInputs();
-});
-bindCustomerAutofill($("#trCustName"), (c) => {
+};
+const trFillCustomer = (c) => {
   [["#trCustPhone", "phone"], ["#trCustAddress", "address"], ["#trCustEmail", "email"]].forEach(([sel, key]) => {
     const el = $(sel), v = (c[key] || "").trim();
     if (el && v) el.value = v;
   });
   fillPhoneInputs();
+};
+[['[data-ts-cust="name"]', tsFillCustomer], ["#trCustName", trFillCustomer]].forEach(([sel, fill]) => {
+  bindCustomerAutofill($(sel), fill);
+  attachCustNameInput($(sel), fill);
 });
 attachCustSearch($("#tsCustPick"), (c) => tsSetCustomer(c));
 $("#tsManualPick")?.addEventListener("change", (e) => {
@@ -8511,6 +8564,7 @@ $("#tsBtnDelSigned")?.addEventListener("click", async () => {
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !tsModal || tsModal.classList.contains("hidden")) return;
   if (e.target.id === "tsSearch") return;
+  if (document.querySelector(".cust-search-drop:not(.hidden)")) return; // 펼친 거래처 목록만 닫는다(attachCustSearch)
   e.stopImmediatePropagation();
   if (!$("#tsPreviewPane").classList.contains("hidden")) showTsEdit();
   else closeTsEditor();
