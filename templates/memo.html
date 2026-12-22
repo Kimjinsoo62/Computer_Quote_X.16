@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/css/style.css?v={{ asset_v("css/style.css") }}" />
+  <script src="/static/js/pastel.js?v={{ asset_v("js/pastel.js") }}"></script>
 </head>
 <body class="memo-page">
   <!-- 🗒️ 메모장: 왼쪽 목록(검색 · 📌 고정) | 오른쪽 작성(제목 · 내용 · 그림). 그림은 Ctrl+V 붙여넣기 · 끌어놓기 · 파일 선택 -->
@@ -20,6 +21,7 @@
           <input type="text" id="memoSearch" class="tr-inp" placeholder="🔍 제목 · 내용 검색" autocomplete="off" />
           <span id="memoCount" class="memo-count" title="메모 수"></span>
           <button type="button" id="memoBtnNew" class="btn btn-outline btn-sm" title="빈 메모를 새로 씁니다">➕ 새 메모</button>
+          <button type="button" class="pastel-btn" aria-label="창 색 바꾸기" title="창 색 바꾸기"></button>
         </div>
         <ul id="memoList" class="memo-list"></ul>
       </aside>

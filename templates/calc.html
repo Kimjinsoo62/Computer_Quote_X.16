@@ -13,11 +13,13 @@
   <!-- 🌓 화면 테마: 계산기 창은 전용 프로필이라 메인 창이 ?theme= 로 넘겨 준다 -->
   <script>try { var t = new URLSearchParams(location.search).get("theme"); if (t === "light" || t === "dark") localStorage.setItem("appTheme", t); if (localStorage.getItem("appTheme") !== "dark") document.documentElement.dataset.theme = "light"; } catch (_) {}</script>
   <link rel="stylesheet" href="/static/css/style.css?v={{ asset_v("css/style.css") }}" />
+  <script src="/static/js/pastel.js?v={{ asset_v("js/pastel.js") }}"></script>
 </head>
 <body>
   <div id="calcPanel" class="calc-panel calc-window" role="application" aria-label="계산기">
     <!-- 머리줄 없음: 창 제목 표시줄이 '계산기'를 보여 주고, 닫기는 제목 표시줄 ✕ 또는 Esc -->
     <div class="calc-display">
+      <button type="button" tabindex="-1" class="pastel-btn" aria-label="창 색 바꾸기" title="창 색 바꾸기"></button>
       <div class="calc-expr" id="calcExpr">&nbsp;</div>
       <div class="calc-value" id="calcValue">0</div>
     </div>

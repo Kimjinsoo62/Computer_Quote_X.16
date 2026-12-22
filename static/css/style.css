@@ -3196,3 +3196,61 @@ html[data-theme="light"] .summary-card.is-apple .btn:not(.btn-excel-one):not(.is
 html[data-theme="light"] .btn-outline-danger { background: linear-gradient(180deg, #ffffff, #fdeaea); color: #dc2626; border-color: #ef9a9a; }
 html[data-theme="light"] .btn-apple { background: linear-gradient(180deg, #ffffff, #e9eef5); border-color: #b6c2d2; }
 .btn-apple.apple-cat-btn.active, html[data-theme="light"] .btn-apple.apple-cat-btn.active { background: linear-gradient(180deg, #f43f5e, #be123c); color: #fff; border-color: #9f1239; outline: none; }
+
+/* ── 🎨 메모장 · 계산기 창 색(static/js/pastel.js 가 html[data-pastel] 을 정함) + 둥근 입체 틀 ── */
+html[data-pastel="1"], html[data-pastel="1"] body.memo-page { --bg: #fff1f5; --bg2: #fffafc; --card: #ffe4ee; --card2: #ffe0eb; --border: #f6c6d6; --text: #5a3442; --muted: #a8798a; --primary: #f08fb0; --primary2: #e77aa1; --accent: #e2618f; }
+html[data-pastel="2"], html[data-pastel="2"] body.memo-page { --bg: #fff5ea; --bg2: #fffdf9; --card: #ffecd6; --card2: #ffe6ca; --border: #f3d0a8; --text: #5b4128; --muted: #94714c; --primary: #e79a56; --primary2: #d98842; --accent: #b8641c; }
+html[data-pastel="3"], html[data-pastel="3"] body.memo-page { --bg: #ecfaf3; --bg2: #fafffc; --card: #d9f4e6; --card2: #d0f0e0; --border: #aeddc6; --text: #21493a; --muted: #55806e; --primary: #4fb58c; --primary2: #3fa27a; --accent: #217a57; }
+html[data-pastel="4"], html[data-pastel="4"] body.memo-page { --bg: #edf6ff; --bg2: #fafdff; --card: #dcedff; --card2: #d2e7fd; --border: #b0d1f1; --text: #23405c; --muted: #587693; --primary: #5ba2e0; --primary2: #478fd0; --accent: #2468a6; }
+html[data-pastel="5"], html[data-pastel="5"] body.memo-page { --bg: #f5f0ff; --bg2: #fdfbff; --card: #eae1ff; --card2: #e3d8fd; --border: #cdbcf0; --text: #40325e; --muted: #776796; --primary: #9a7fdc; --primary2: #876bcd; --accent: #6847b5; }
+html[data-pastel] { --b3-hi: rgba(255, 255, 255, 0.7); --b3-lo: rgba(15, 23, 42, 0.15); --b3-drop: rgba(15, 23, 42, 0.2); --red: #d6455d; color-scheme: light; }
+.pastel-btn {
+  flex: none; align-self: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 2px solid #fff; background: conic-gradient(#ffb3cd 0 20%, #ffcf9a 0 40%, #a5e3c6 0 60%, #a9d3fb 0 80%, #cdb9f7 0);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8), inset 0 -2px 2px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.18), 0 2px 4px rgba(15, 23, 42, 0.35);
+  transition: transform 0.12s;
+}
+.pastel-btn:hover { transform: translateY(-1px) rotate(36deg); }
+.pastel-btn:active { transform: translateY(1px) rotate(72deg); box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.35), 0 0 0 1px rgba(15, 23, 42, 0.2); }
+/* 메모장 틀 */
+body.memo-page { background: color-mix(in srgb, var(--primary) 30%, var(--bg)); }
+.memo-window {
+  margin: 6px; height: calc(100vh - 12px); border-radius: 16px; overflow: hidden; background: var(--bg); border: 1px solid var(--border);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.9), inset 0 -3px 0 rgba(15, 23, 42, 0.08), 0 3px 7px rgba(15, 23, 42, 0.28);
+}
+.memo-window .memo-body { padding: 8px 9px 10px; }
+.memo-window .tr-inp { border-radius: 9px; box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.1); }
+.memo-window .memo-images { border-radius: 11px; }
+html[data-pastel] body.memo-page { accent-color: var(--primary2); }
+html[data-pastel] body.memo-page .tr-inp::placeholder { color: color-mix(in srgb, var(--muted) 75%, var(--bg2)); }
+html[data-pastel] body.memo-page .memo-item.is-active { background: color-mix(in srgb, var(--primary) 30%, var(--bg2)); }
+html[data-pastel] body.memo-page .memo-images.is-over { background: color-mix(in srgb, var(--primary) 14%, transparent); }
+html[data-pastel] body.memo-page .btn-outline { background: var(--bg2); border-color: var(--border); }
+html[data-pastel] body.memo-page .btn-outline:hover { background: var(--card); }
+html[data-pastel] body.memo-page .memo-viewer { background: color-mix(in srgb, var(--text) 88%, transparent); }
+html[data-pastel] body.memo-page .memo-viewer-name { color: var(--card); }
+html[data-pastel] body.memo-page ::-webkit-scrollbar-thumb { background: var(--border); }
+/* 계산기 틀: 창 크기는 calc.js 가 .calc-panel 크기로 맞추므로 틀은 그 안쪽(::before)에 그린다 */
+html.calc-html, html.calc-html body { background: color-mix(in srgb, var(--primary) 30%, var(--bg)); }
+.calc-panel.calc-window { position: relative; padding: 7px 7px 10px; background: transparent; }
+.calc-panel.calc-window::before {
+  content: ""; position: absolute; inset: 5px 5px 8px; border-radius: 16px; background: var(--card); border: 1px solid var(--border);
+  box-shadow: inset 0 2px 0 var(--b3-hi), inset 0 -3px 0 var(--b3-lo), 0 3px 6px var(--b3-drop);
+}
+.calc-window > * { position: relative; }
+.calc-window .calc-display { margin: 3px 3px 0; padding-left: 34px; border: 0; border-radius: 12px; box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.22); }
+.calc-window .calc-display .pastel-btn { position: absolute; left: 8px; top: 50%; margin-top: -10px; }
+.calc-window .calc-keys { padding-bottom: 8px; }
+.calc-window .calc-key { border-radius: 10px; }
+.calc-window .calc-vat-btn { border-radius: 10px; box-shadow: inset 0 1px 0 var(--b3-hi), inset 0 -2px 0 var(--b3-lo), 0 2px 4px var(--b3-drop); }
+.calc-window .calc-vat-btn:active { transform: translateY(1px); box-shadow: inset 0 2px 4px var(--b3-lo); }
+html[data-pastel].calc-html .calc-display { background: var(--bg2); }
+html[data-pastel].calc-html .calc-vat-btn { background: var(--bg2); border-color: var(--border); }
+html[data-pastel].calc-html .calc-key { background: var(--bg2); }
+html[data-pastel].calc-html .calc-op { background: var(--card2); color: var(--accent); }
+html[data-pastel].calc-html .calc-eq { background: linear-gradient(180deg, var(--primary2), var(--accent)); color: #fff; }
+html[data-pastel].calc-html .calc-key:hover { filter: brightness(0.95); }
+html[data-pastel].calc-html .calc-key:active, html[data-pastel].calc-html .calc-key.calc-key-hit { filter: brightness(0.88); }
+.calc-window .calc-expr { height: 1.25em; line-height: 1.25; }
+.memo-window .memo-close { padding: 4px 11px 5px !important; border-radius: 7px !important; box-shadow: inset 0 1px 0 var(--b3-hi), inset 0 -2px 0 var(--b3-lo), 0 2px 4px var(--b3-drop) !important; }
+@media (max-width: 640px) { .memo-window .memo-side { border-right: 0; padding-right: 0; } }
