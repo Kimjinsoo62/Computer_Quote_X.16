@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>사용설명서 — 컴퓨존 견적 자동화 Ver 16.55</title>
+  <title>사용설명서 — 컴퓨존 견적 자동화 Ver 16.56</title>
   <link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg" />
   <link rel="icon" type="image/png" sizes="256x256" href="/static/img/favicon.png" />
   <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png" />
@@ -114,7 +114,7 @@
       <div class="nav-brand">
         <a href="/" class="logo">
           <span class="logo-icon">⚡</span>
-          <span>컴퓨존 <strong>견적 자동화 Ver 16.55</strong></span>
+          <span>컴퓨존 <strong>견적 자동화 Ver 16.56</strong></span>
         </a>
       </div>
       <div class="nav-links">
@@ -127,10 +127,19 @@
   <div class="manual-wrap">
     <div class="manual-head">
       <h1>📖 사용설명서</h1>
-      <p>컴퓨존(Compuzone) 조립PC 및 Apple Store 공식몰의 실시간 견적을 자동 수집하고, 단가 조절 · 부가세 계산 · 중고 시세 검색 · 네트워크 다중 접속 · 작업내역서 작성 · 8종 Excel 견적서 발행을 지원하는 통합 업무 솔루션입니다. <strong>Ver 16.55</strong></p>
+      <p>컴퓨존(Compuzone) 조립PC 및 Apple Store 공식몰의 실시간 견적을 자동 수집하고, 단가 조절 · 부가세 계산 · 중고 시세 검색 · 네트워크 다중 접속 · 작업내역서 작성 · 8종 Excel 견적서 발행을 지원하는 통합 업무 솔루션입니다. <strong>Ver 16.56</strong></p>
 
       <div class="manual-note">
-        <strong>🆕 Ver 16.55 주요 변경 — 작업내역서 행 줄이기, 찜 바로 보기, 모니터 여러 개, 메모리 타입</strong>
+        <strong>🆕 Ver 16.56 주요 변경 — 거래처 상세정보 · 수정, 견적서 한 목록, 표시 통일</strong>
+        <ul>
+          <li><strong>📒 거래처 상세정보 · 수정</strong>: 거래처 탭 위쪽에 고른 거래처의 상세정보(메모 포함)가 나와 바로 고칠 수 있고, 목록은 아래에 한 줄씩 전체 폭으로 나옵니다. 상호를 바꾸면 이름 변경인지 새 거래처인지 묻습니다(예전에는 거래처가 하나 더 생김).</li>
+          <li><strong>📝 거래처 메모 유지</strong>: 견적처를 저장할 때 엑셀로 가져온 거래처의 메모가 지워지던 문제를 고쳤습니다.</li>
+          <li><strong>🗂️ 견적서 한 목록</strong>: 견적서 목록의 페이지 나누기를 없애 모든 견적서를 한 목록에서 스크롤해 봅니다.</li>
+          <li><strong>👁️ 보기 버튼 통일</strong>: 거래명세서 · 작업내역서 목록의 열기 버튼을 찜 · 견적바구니와 같은 👁️ 보기로 맞췄습니다.</li>
+          <li><strong>✅ 처리상태 표시</strong>: 작업내역서 목록의 처리상태를 거래명세서와 같은 배지로 보여 줍니다(완료 · 인도완료 ✅ 초록, 진행 중 ⏳ 주황).</li>
+          <li>프로그램 폴더 이름은 앱을 끈 뒤 <code>rename_folder.bat</code>으로 <code>Computer_Quote_16.56</code>로 바뀝니다.</li>
+        </ul>
+        <strong>Ver 16.55 주요 변경 — 작업내역서 행 줄이기, 찜 바로 보기, 모니터 여러 개, 메모리 타입</strong>
         <ul>
           <li><strong>📋 작업내역서 행 줄이기</strong>: 진단 및 작업 내역을 기본 5행보다 적게(1행까지) 줄일 수 있습니다. 증상이 길어 한 장을 넘을 때 쓰지 않는 행을 ✕ 로 지우세요. 줄인 행 수는 저장 · 인쇄 · Excel 에 그대로 적용됩니다(<a href="#s13">13장</a>).</li>
           <li><strong>🪟 창 바깥을 눌러도 닫히지 않음</strong>: 열린 창과 프로그램 사이 빈 곳을 눌러 창이 사라지던 문제를 고쳤습니다. 창은 <strong>✕ 닫기</strong>나 <span class="manual-key">Esc</span>로만 닫히고, Esc 는 맨 위 창 하나만 닫습니다(메일 발송 창은 적던 내용이 사라지지 않게 ✕ 닫기로만).</li>
@@ -1440,7 +1449,7 @@
     </section>
 
     <div class="manual-footer">
-      <p>컴퓨존 견적 자동화 Ver 16.55 · 개발 애플아저씨 · 기술 지원 및 문의 <a href="mailto:jskimjskim@gmail.com">jskimjskim@gmail.com</a></p>
+      <p>컴퓨존 견적 자동화 Ver 16.56 · 개발 애플아저씨 · 기술 지원 및 문의 <a href="mailto:jskimjskim@gmail.com">jskimjskim@gmail.com</a></p>
       <p>본 프로그램은 컴퓨존 및 Apple 공식 스토어의 실시간 정보를 바탕으로 작동하며, 가격 및 프로모션은 공식 홈페이지 기준에 따릅니다.</p>
     </div>
   </div>
