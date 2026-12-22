@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko" class="sales-html">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- 창 제목은 app/calc_window.py 의 SALES_TITLE 과 같아야 한다 -->
+  <title>판매관리</title>
+  <script>try { var t = new URLSearchParams(location.search).get("theme"); if (t === "light" || t === "dark") localStorage.setItem("appTheme", t); if (localStorage.getItem("appTheme") !== "dark") document.documentElement.dataset.theme = "light"; } catch (_) {}</script>
+  <link rel="stylesheet" href="/static/css/style.css?v={{ asset_v("css/style.css") }}" />
+  <link rel="stylesheet" href="/static/css/sales.css?v={{ asset_v("css/sales.css") }}" />
+</head>
+<body class="sales-page">
+  <div id="slBusy" class="sl-busy" role="progressbar" aria-label="처리 중"></div>
+  <header class="sl-head">
+    <strong class="sl-title">판매관리</strong>
+    <nav id="slTabs" class="sl-tabs" aria-label="메뉴">
+      <button type="button" data-tab="home">홈</button>
+      <button type="button" data-tab="sales">매출</button>
+      <button type="button" data-tab="cash">입출금</button>
+      <button type="button" data-tab="purchases">매입</button>
+      <button type="button" data-tab="partners">거래처 잔액</button>
+      <button type="button" data-tab="assets">보증 대장</button>
+      <button type="button" data-tab="tickets">AS</button>
+      <button type="button" data-tab="report">보고서</button>
+      <button type="button" data-tab="setup">설정</button>
+    </nav>
+    <span class="sl-gap"></span>
+    <button type="button" id="slTheme" class="btn btn-outline btn-sm">밝게 · 어둡게</button>
+    <a href="/manual#sales" target="_blank" rel="noopener" class="btn btn-outline btn-sm">설명서</a>
+    <button type="button" id="slLock" class="btn btn-outline btn-sm">잠그기</button>
+  </header>
+  <main id="slMain" class="sl-main"></main>
+  <div id="slToast" class="sl-toast" role="status" aria-live="polite"></div>
+  <script src="/static/js/sales/core.js?v={{ asset_v("js/sales/core.js") }}"></script>
+  <script src="/static/js/sales/money.js?v={{ asset_v("js/sales/money.js") }}"></script>
+  <script src="/static/js/sales/service.js?v={{ asset_v("js/sales/service.js") }}"></script>
+  <script>SL.boot();</script>
+</body>
+</html>

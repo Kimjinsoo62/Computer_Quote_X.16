@@ -11,6 +11,7 @@
       quote_archive/              index.json + 보관한 견적서 xlsx
       cache/                      Apple · 컴퓨존 수집 스냅샷(지워도 다시 받음)
       memos/                      memos.json(🗒️ 메모장) + images/(메모에 붙인 그림)
+      sales/                      sales.db(판매관리 장부) + backup/(하루 한 번 자동 백업)
 
 예전 버전은 이 파일들을 프로젝트 폴더 바로 아래에 두었다. 이 모듈을 처음 불러올 때(서버 시작) 옛 위치에만 있는
 항목을 새 위치로 옮긴다. 두 곳에 다 있으면 아무것도 지우지 않고 새 위치를 쓰며 경고를 찍는다. 옮기다 실패하면
@@ -29,7 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 
 _SUBDIRS = ("settings", "customers", "trade_statements", "task_reports", "manual_quotes", "quote_archive", "cache", "memos",
-            "basket")
+            "basket", "sales")
 
 README_TEXT = """컴퓨존 견적 자동화 — 데이터 폴더
 
@@ -48,6 +49,8 @@ README_TEXT = """컴퓨존 견적 자동화 — 데이터 폴더
   memos\\memos.json                  🗒️ 메모장 (글)
   memos\\images\\                    🗒️ 메모에 붙인 그림
   basket\\wish_basket.json           ⭐ 찜 목록 · 📦 견적 바구니
+  sales\\sales.db                   판매관리 장부 (매출 · 수금 · 매입 · 경비 · 보증 · AS)
+  sales\\backup\\                    판매관리 자동 백업 (하루 한 개, 최근 30개)
   cache\\                            Apple · 컴퓨존 수집 스냅샷 (지워도 다음 수집 때 다시 만들어짐)
   AI-PC-Quote-Compuzone\\            🧺 컴퓨존 장바구니 담기용 Edge 프로필 (컴퓨존 로그인 상태가 들어 있음 — 다른 사람에게 넘길 때는 지우세요)
 
@@ -148,6 +151,9 @@ MEMOS_FILE: Path = DATA_DIR / "memos" / "memos.json"
 MEMO_IMAGE_DIR: Path = DATA_DIR / "memos" / "images"
 # ⭐ 찜 · 📦 견적 바구니 (새 기능 — 옛 위치 없음)
 WISH_BASKET_FILE: Path = DATA_DIR / "basket" / "wish_basket.json"
+# 판매관리 장부 (새 기능 — 옛 위치 없음)
+SALES_DB_FILE: Path = DATA_DIR / "sales" / "sales.db"
+SALES_BACKUP_DIR: Path = DATA_DIR / "sales" / "backup"
 # 🛒 컴퓨존 장바구니 담기용 앱 전용 Edge 프로필(로그인 상태 유지). 폴더 이름이 종료 정리의 표식이므로 바꾸지 않는다.
 COMPUZONE_PROFILE_DIR: Path = DATA_DIR / "AI-PC-Quote-Compuzone"
 

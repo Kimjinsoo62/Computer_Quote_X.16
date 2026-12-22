@@ -219,3 +219,31 @@ def open_memo_window(
     )
     bring_to_front(MEMO_TITLE)  # 서버가 띄운 창은 메인 창 뒤에 뜨므로 앞으로 가져온다
     return {"ok": True, "already": False}
+
+
+# ---------------------------------------------------------------------------
+# 판매관리 창(/sales) — 전용 프로필 AI-PC-Quote-Sales. 프로필 폴더 이름은 종료 정리(shutdown_service · stop.bat)의 표식이다.
+# ---------------------------------------------------------------------------
+SALES_TITLE = "판매관리"  # templates/sales.html 의 <title> 과 같아야 한다
+_sales_proc: subprocess.Popen | None = None
+
+
+def open_sales_window(url: str) -> dict:
+    """이미 열려 있으면 앞으로 가져오고, 없으면 최대 크기 --app 창을 연다."""
+    global _sales_proc
+    if _sales_proc is not None and _sales_proc.poll() is None:
+        bring_to_front(SALES_TITLE, 3)
+        return {"ok": True, "already": True}
+    browser = _browser()
+    if browser is None:
+        return {"ok": False, "reason": "browser"}
+    profile = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "AI-PC-Quote-Sales"
+    profile.mkdir(parents=True, exist_ok=True)
+    _sales_proc = subprocess.Popen(
+        [str(browser), f"--app={url}", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--start-maximized"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=_no_window(),
+    )
+    bring_to_front(SALES_TITLE)
+    return {"ok": True, "already": False}

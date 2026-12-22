@@ -4257,7 +4257,7 @@ async function custDelete(id) {
   if (!confirm(`거래처 '${c?.name || id}'을(를) 목록에서 삭제할까요?\n(현재 견적정보와 보관된 견적서는 그대로 남습니다)`)) return;
   try {
     const res = await fetch(`/api/customers/${encodeURIComponent(id)}`, { method: "DELETE" });
-    if (!res.ok) throw new Error("삭제에 실패했습니다.");
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "삭제에 실패했습니다.");
   } catch (e) {
     alert(e.message);
   }
@@ -8185,6 +8185,19 @@ function closeMemoPopup() {
 
 $("#btnOpenMemo")?.addEventListener("click", openMemoWindow);
 
+// 판매관리(/sales): 서버 PC 에서는 서버가 전용 창을 띄우고, 다른 PC 에서는 그 PC 의 새 창으로 연다
+$("#btnNavSales")?.addEventListener("click", async () => {
+  if (["127.0.0.1", "localhost"].includes(location.hostname)) {
+    try {
+      const res = await fetch("/api/sales-window/open", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ theme: currentTheme() }),
+      });
+      if (res.ok) return;
+    } catch (_) {}
+  }
+  if (!window.open("/sales", "aiPcQuoteSales")) alert("판매관리 창이 차단되었습니다. 브라우저에서 이 사이트의 팝업을 허용해 주세요.");
+});
+
 
 // ===================================================================
 // 🧾 거래명세서 (app/trade_statement.py)
@@ -8294,7 +8307,7 @@ $("#tsTbody")?.addEventListener("click", async (e) => {
   else if (act === "del") {
     if (!confirm(`거래명세서 ${rec.doc_no || ""} (${rec.customer || "-"})를 삭제할까요?${rec.signed_file ? "\n보관된 서명본 파일도 함께 지워집니다." : ""}`)) return;
     const res = await fetch(`/api/trade-statements/${encodeURIComponent(rec.id)}`, { method: "DELETE" });
-    if (!res.ok) alert("삭제하지 못했습니다.");
+    if (!res.ok) alert((await res.json().catch(() => ({}))).detail || "삭제하지 못했습니다.");
     loadTsList();
   }
 });

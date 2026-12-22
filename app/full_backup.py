@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+import tempfile
 import threading
 import time
 import uuid
@@ -19,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from app.data_paths import DATA_DIR, ROOT
+from app.data_paths import DATA_DIR, ROOT, SALES_BACKUP_DIR, SALES_DB_FILE
 
 # (키, 화면 이름, data/ 아래 폴더, 기본 선택, 설명)
 ITEMS: list[tuple[str, str, str, bool, str]] = [
@@ -31,6 +33,7 @@ ITEMS: list[tuple[str, str, str, bool, str]] = [
     ("trade_statements", "🧾 거래명세서", "trade_statements", True, "거래명세서와 서명받은 명세서 파일"),
     ("memos", "🗒️ 메모장", "memos", True, "메모와 붙인 그림"),
     ("basket", "⭐ 찜 · 📦 견적 바구니", "basket", True, "찜한 상품과 견적 바구니에 담아 둔 품목"),
+    ("sales", "판매관리 장부", "sales", True, "매출 · 수금 · 매입 · 경비 · 보증 · AS"),
     ("cache", "🗃️ 수집 캐시", "cache", False, "Apple · 컴퓨존 수집 스냅샷(지워도 다시 받음 — 보통은 뺌)"),
 ]
 EXCLUDED = ("AI-PC-Quote-Compuzone",)  # 넣지 않는 폴더(설명용)
@@ -44,7 +47,19 @@ def _files(sub: str) -> list[Path]:
     base = DATA_DIR / sub
     if not base.is_dir():
         return []
-    return sorted(p for p in base.rglob("*") if p.is_file() and not p.name.endswith((".tmp", ".part")))
+    return sorted(p for p in base.rglob("*") if p.is_file() and not p.name.endswith((".tmp", ".part", "-journal")) and SALES_BACKUP_DIR not in p.parents)
+
+
+def _content(p: Path) -> bytes:
+    """파일 내용. 장부 DB 는 쓰는 중에 그냥 읽으면 깨진 사본이 되므로 SQLite 백업으로 뜬 사본을 읽는다."""
+    if p != SALES_DB_FILE:
+        return p.read_bytes()
+    from app.sales import db
+
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "sales.db"
+        db.snapshot(copy)
+        return copy.read_bytes()
 
 
 def info() -> list[dict[str, Any]]:
@@ -145,9 +160,9 @@ def _run(job_id: str, target: Path, chosen: list[tuple[str, str, str, bool, str]
                 rel = p.relative_to(ROOT).as_posix()
                 _set(job_id, current=rel)
                 try:
-                    zf.writestr(rel, p.read_bytes())  # 읽기만 한다(앱이 쓰는 중이어도 그 순간의 내용)
-                except OSError as e:
-                    skipped.append(f"{rel} ({e.strerror or e})")
+                    zf.writestr(rel, _content(p))  # 읽기만 한다(앱이 쓰는 중이어도 그 순간의 내용)
+                except (OSError, sqlite3.Error) as e:
+                    skipped.append(f"{rel} ({getattr(e, 'strerror', None) or e})")
                 done_bytes += sizes.get(p, 0)
                 _set(job_id, done=n, done_bytes=done_bytes, skipped=list(skipped))
             readme = DATA_DIR / "README.txt"

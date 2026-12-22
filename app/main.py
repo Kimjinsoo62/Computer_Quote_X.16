@@ -64,9 +64,11 @@ from app.quote_engine import (
     margin_kind_label,
     today_quotes_to_dict,
 )
-from app.calc_window import close_calc_window, open_calc_window, open_memo_window
+from app.calc_window import close_calc_window, open_calc_window, open_memo_window, open_sales_window
 from app import customer_book, mail_send, manual_quote, memo_book, pdf_export, quote_archive, trade_statement, wish_basket
 from app import compuzone_extras, doc_csv
+from app.sales import auth as sales_auth, money as sales_money
+from app.sales.router import api as sales_api, open_api as sales_open_api
 from app.shutdown_service import schedule_full_shutdown
 from app.update_service import apply_update, check_update, schedule_restart
 from app.task_report import (
@@ -168,6 +170,10 @@ def asset_v(rel_path: str) -> str:
 
 
 templates.env.globals["asset_v"] = asset_v
+
+# 판매관리(app/sales/): 장부 · 보증 · AS. 로그인(PIN)이 필요한 API 는 모두 sales_api 쪽에 있다.
+app.include_router(sales_open_api)
+app.include_router(sales_api)
 
 
 def get_lan_ip() -> str:
@@ -306,6 +312,25 @@ def api_calc_open(request: Request, payload: dict = Body(default={})):
 def memo_page(request: Request):
     """🗒️ 메모장 — 계산기처럼 독립 창으로 띄운다(크기 조절 가능)."""
     return templates.TemplateResponse(request, "memo.html", {})
+
+
+@app.get("/sales", response_class=HTMLResponse)
+def sales_page(request: Request):
+    """판매관리 화면. 자료는 PIN 을 넣어야 /api/sales/* 에서 받는다."""
+    return templates.TemplateResponse(request, "sales.html", {})
+
+
+@app.post("/api/sales-window/open")
+def api_sales_window_open(request: Request, payload: dict = Body(default={})):
+    """서버 PC 에서 누르면 별도 창으로 연다. 다른 PC 에서 누르면 409 → 화면이 그 PC 의 새 창으로 /sales 를 연다."""
+    sales_auth.check_origin(request)
+    if not sales_auth.is_local(request):
+        raise HTTPException(status_code=409, detail="다른 PC")
+    # 주소를 127.0.0.1 로 고정해야 종료 정리(--app=http://127.0.0.1:8090)가 이 창을 찾는다
+    theme = "dark" if payload.get("theme") == "dark" else "light"  # 창마다 브라우저 프로필이 달라 테마를 주소로 넘긴다
+    if not open_sales_window(f"http://127.0.0.1:{request.url.port or 8090}/sales?theme={theme}").get("ok"):
+        raise HTTPException(status_code=400, detail="창을 열 브라우저를 찾지 못했습니다.")
+    return {"ok": True}
 
 
 @app.post("/api/memo/open")
@@ -574,6 +599,8 @@ def api_customers_import(payload: dict = Body(...)):
 
 @app.delete("/api/customers/{customer_id}")
 def api_customers_delete(customer_id: str):
+    if sales_money.customer_in_use(customer_id):
+        raise HTTPException(status_code=409, detail="판매관리 장부에 거래 · 잔액 · 보증 · AS 기록이 있는 거래처라 삭제할 수 없습니다.")
     if not customer_book.delete_customer(customer_id):
         raise HTTPException(status_code=404, detail="거래처를 찾을 수 없습니다.")
     return {"ok": True}
@@ -2426,6 +2453,8 @@ def api_trade_statement_from_quote(data: dict = Body(...)):
 
 @app.delete("/api/trade-statements/{stmt_id}")
 def api_delete_trade_statement(stmt_id: str):
+    if sales_money.statement_in_use(stmt_id):
+        raise HTTPException(status_code=409, detail="매출로 확정한 거래명세서입니다. 판매관리에서 매출을 먼저 취소해 주세요.")
     if not trade_statement.delete_statement(stmt_id):
         raise HTTPException(status_code=404, detail="거래명세서를 찾을 수 없습니다.")
     return {"status": "ok"}

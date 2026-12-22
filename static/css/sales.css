@@ -1,0 +1,95 @@
+/* 판매관리(/sales) 전용. 색 변수와 .btn 은 style.css 것을 쓴다. 기준 10pt · 1920×1080, 표만 안에서 스크롤한다. */
+html.sales-html { font-size: 10pt; }
+body.sales-page { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+.sales-page .hidden { display: none !important; }
+.sl-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--card); border-bottom: 1px solid var(--border); }
+.sl-title { font-size: 1.2rem; margin-right: 6px; white-space: nowrap; }
+.sl-tabs { display: flex; gap: 2px; }
+.sl-tabs button { padding: 6px 13px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.sl-tabs button:hover { color: var(--text); background: var(--card2); }
+.sl-tabs button.active { background: var(--primary); color: #fff; }
+.sl-gap { flex: 1; }
+.sl-main { flex: 1; min-height: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+.sl-busy { position: fixed; z-index: 500; top: 0; left: 0; right: 0; height: 3px; opacity: 0; background: linear-gradient(90deg, transparent, var(--primary), transparent); background-size: 40% 100%; background-repeat: no-repeat; }
+.sl-busy.on { opacity: 1; animation: slbusy 1s linear infinite; }
+@keyframes slbusy { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+.sl-toast { position: fixed; z-index: 400; bottom: 18px; left: 50%; transform: translateX(-50%); padding: 9px 16px; border-radius: 8px; background: #0f172a; color: #fff; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.sl-toast.on { opacity: 1; }
+
+/* 도구 줄 · 입력 */
+.sl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sl-bar h2 { font-size: 1.1rem; margin-right: 6px; }
+.sales-page input:not([type=checkbox]):not([type=radio]), .sales-page select, .sales-page textarea {
+  font: inherit; color: var(--text); background: var(--bg2); border: 1px solid var(--border); border-radius: 5px; padding: 4px 7px; min-height: 28px; }
+html[data-theme="light"] .sales-page :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { background: #fff; border-color: #b6c2d2; }
+html[data-theme="light"] .sales-page :is(input, select, textarea):disabled { background: var(--card2); }
+html.sales-html:not([data-theme="light"]) { color-scheme: dark; }
+.sales-page :is(input, select, textarea, button, a):focus-visible { outline: 2px solid #60a5fa; outline-offset: 1px; }
+.sales-page input.num { text-align: right; }
+.sl-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.sl-seg button { border: 0; background: var(--card); color: var(--muted); font: inherit; padding: 4px 11px; cursor: pointer; }
+.sl-seg button.active { background: var(--primary); color: #fff; }
+
+/* 표 */
+.sl-box { background: var(--card); border: 1px solid var(--border); border-radius: 8px; min-width: 0; }
+.sl-box > h3 { font-size: 1rem; padding: 7px 10px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
+.sl-scroll { overflow: auto; }
+.sl-fill { flex: 1; min-height: 160px; overflow: auto; }
+.sl-table { width: 100%; border-collapse: collapse; }
+.sl-table th { position: sticky; top: 0; z-index: 1; background: var(--card2); color: var(--muted); font-weight: 600; text-align: left; white-space: nowrap; padding: 5px 8px; }
+.sl-table td { padding: 4px 8px; border-top: 1px solid var(--border); vertical-align: middle; }
+.sl-table tbody tr:hover { background: color-mix(in srgb, var(--primary) 7%, transparent); }
+.sl-table .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sl-table .n { white-space: nowrap; }
+.sl-table .t { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-table tr.off td { color: var(--muted); text-decoration: line-through; }
+.sl-table tr.off td:last-child { text-decoration: none; }
+.sl-empty { padding: 18px; color: var(--muted); text-align: center; }
+.sales-page .btn-sm { padding: 3px 10px 4px; font-size: 1rem; white-space: nowrap; }
+.sales-page td .btn-sm { padding: 1px 8px 2px; }
+.sl-link { border: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; padding: 0; text-align: left; }
+.sl-link:hover { text-decoration: underline; }
+.sl-tag { display: inline-block; padding: 0 7px; border-radius: 9px; font-weight: 600; white-space: nowrap; background: var(--card2); color: var(--muted); border: 1px solid var(--border); }
+.sl-tag.good { color: var(--green); border-color: currentColor; } .sl-tag.warn { color: var(--warn-text); border-color: currentColor; } .sl-tag.bad { color: var(--red); border-color: currentColor; }
+.sl-red { color: var(--red); } .sl-mut { color: var(--muted); }
+.sl-note { padding: 7px 10px; border-radius: 6px; border: 1px solid var(--warn-text); color: var(--warn-text); }
+
+/* 홈 */
+.sl-kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.sl-kpi { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; }
+.sl-kpi span { color: var(--muted); } .sl-kpi b { display: block; font-size: 1.45rem; font-variant-numeric: tabular-nums; } .sl-kpi small { color: var(--muted); font-size: 1rem; }
+.sl-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sl-cols > .sl-box { display: flex; flex-direction: column; min-height: 0; } .sl-cols .sl-scroll { flex: 1; }
+.sl-cols.two { grid-template-columns: 1fr 1fr; }
+
+/* 창 */
+.sl-modal { position: fixed; inset: 0; z-index: 200; background: rgba(2, 6, 23, .55); display: flex; align-items: center; justify-content: center; }
+.sl-dialog { background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); width: 720px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); display: flex; flex-direction: column; }
+.sl-dialog.wide { width: 1080px; } .sl-dialog.small { width: 420px; }
+.sl-dialog > header, .sl-dialog > footer { display: flex; align-items: center; gap: 8px; padding: 9px 14px; }
+.sl-dialog > header { border-bottom: 1px solid var(--border); } .sl-dialog > header h2 { font-size: 1.15rem; flex: 1; }
+.sl-dialog > footer { border-top: 1px solid var(--border); justify-content: flex-end; }
+.sl-dialog > footer .sl-err { flex: 1; color: var(--red); white-space: pre-line; }
+.sl-body { padding: 12px 14px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.sl-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 10px; }
+.sl-grid label, .sl-f { display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
+.sl-grid .w2 { grid-column: span 2; } .sl-grid .w4 { grid-column: 1 / -1; } .sl-grid .w3 { grid-column: span 3; }
+.sl-check { flex-direction: row !important; align-items: center; gap: 5px !important; color: var(--text) !important; }
+.sl-sec { font-weight: 700; border-bottom: 1px solid var(--border); padding-bottom: 3px; display: flex; align-items: center; gap: 8px; }
+.sl-sec small { font-weight: 400; color: var(--muted); font-size: 1rem; }
+.sl-items input { width: 100%; } .sl-items td { padding: 2px 3px; border: 0; }
+.sl-asset { display: grid; grid-template-columns: auto 1fr 70px 80px 1.1fr; gap: 6px 8px; align-items: end; padding: 7px 0; border-top: 1px solid var(--border); }
+.sl-asset .parts { grid-column: 2 / -1; color: var(--muted); } .sl-asset .on { align-self: center; } .sl-asset.off > :not(.on) { opacity: .45; }
+.sl-drop { position: fixed; z-index: 300; background: var(--card); border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow); max-height: 260px; overflow: auto; }
+.sl-drop button { display: flex; justify-content: space-between; gap: 14px; width: 100%; padding: 5px 9px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sl-drop button:hover, .sl-drop button.on { background: var(--card2); } .sl-drop span { color: var(--muted); }
+.sl-lock { margin: auto; width: 340px; padding: 22px; display: flex; flex-direction: column; gap: 10px; }
+.sl-lock h2 { font-size: 1.25rem; } .sl-lock input { font-size: 1.4rem !important; text-align: center; letter-spacing: .3em; }
+.sl-log { color: var(--muted); max-height: 110px; overflow: auto; }
+.sl-set { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; } .sl-set .sl-in { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 1500px) { .sl-kpis { grid-template-columns: repeat(3, 1fr); } .sl-tabs button { padding: 6px 9px; } }
+@media (max-width: 1000px) {
+  .sl-head { flex-wrap: wrap; } .sl-tabs { order: 5; width: 100%; overflow-x: auto; } .sl-cols, .sl-cols.two, .sl-set { grid-template-columns: 1fr; } .sl-cols > .sl-box { min-height: 180px; }
+  .sl-grid { grid-template-columns: 1fr 1fr; } .sl-grid .w3 { grid-column: 1 / -1; } .sl-asset { grid-template-columns: auto 1fr 1fr; } .sl-kpis { grid-template-columns: 1fr 1fr; } .sl-fill { flex: none; max-height: 70vh; }
+}
+@media (prefers-reduced-motion: reduce) { .sl-busy.on { animation: none; background: var(--primary); } }
