@@ -100,6 +100,13 @@ def file_path(fid: str):
     return path if path.is_file() else None
 
 
+def find_by_file(fid: str) -> dict[str, Any]:
+    """이 견적서 파일을 담은 찜 · 바구니 줄(이름 · 품목 · 파일 이름). 없으면 빈 dict."""
+    data = _load()
+    rows = [*(data["basket"].get("rows") or []), *((w.get("row") or {}) for w in data["wish"])]
+    return next((r for r in rows if r.get("file") == fid), {})
+
+
 def _gc_files(data: dict[str, Any]) -> None:
     """찜 · 바구니 어디에도 없는 견적서 파일을 지운다(열려 있어 못 지우면 다음에)."""
     if not FILES_DIR.is_dir():

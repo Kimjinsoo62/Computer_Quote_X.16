@@ -659,7 +659,7 @@
             <div class="hub-filter" role="group" aria-label="구분">
               <button type="button" class="btn btn-sm btn-primary hub-filter-btn" data-kind="all">🗃️ 전체 <span data-hub-count="all">0</span></button>
               <button type="button" class="btn btn-sm btn-outline hub-filter-btn" data-kind="manual" title="📝 새 견적 만들기로 직접 작성해 저장한 견적 (다시 열어 고칠 수 있음)">📝 작성본 <span data-hub-count="manual">0</span></button>
-              <button type="button" class="btn btn-sm btn-outline hub-filter-btn" data-kind="archive" title="📥 Excel 다운로드 · 이메일로 만든 견적서 파일 사본 (quote_archive 폴더)">📥 보관 파일 <span data-hub-count="archive">0</span></button>
+              <button type="button" class="btn btn-sm btn-outline hub-filter-btn" data-kind="archive" title="📥 Excel 내려받기 · 이메일로 만든 견적서 파일 사본 (quote_archive 폴더)">📥 보관 파일 <span data-hub-count="archive">0</span></button>
             </div>
             <span id="qaStats" class="qa-stats"></span>
             <div class="qa-toolbar-right">
@@ -802,8 +802,8 @@
             <button type="button" id="mqBtnNew" class="btn btn-outline btn-sm" title="지금 서식으로 빈 견적을 새로 씁니다">➕ 새로 작성</button>
             <button type="button" id="mqBtnSave" class="btn btn-primary btn-sm">💾 저장하기</button>
             <button type="button" id="mqBtnPreview" class="btn btn-accent btn-sm" title="고른 서식으로 만든 견적서를 이 창에서 미리 봅니다(PDF). 미리보기에서 인쇄할 수 있습니다">👁️ 미리보기</button>
-            <button type="button" id="mqBtnExcel" class="btn btn-outline btn-sm" title="Excel 파일로 받고 견적서 보관함에도 보관합니다">📥 Excel 다운로드</button>
-            <button type="button" id="mqBtnEmail" class="btn btn-outline btn-sm" title="견적서(기본 PDF, Excel 선택 가능)를 첨부한 메일 작성 창을 엽니다">✉️ 이메일</button>
+            <button type="button" id="mqBtnDownload" class="btn btn-outline btn-sm" title="PDF · Excel · CSV 중 골라 받습니다(Excel 은 견적서 보관함에도 보관)">📥 내려받기</button>
+            <button type="button" id="mqBtnEmail" class="btn btn-outline btn-sm" title="견적서(기본 PDF, Excel · CSV 선택 가능)를 첨부한 메일 작성 창을 엽니다">✉️ 이메일</button>
           </div>
         </div>
 
@@ -860,7 +860,8 @@
             <button type="button" id="tsBtnBlank" class="btn btn-outline btn-sm" title="빈 거래명세표를 새로 씁니다">➕ 새로 작성</button>
             <button type="button" id="tsBtnSave" class="btn btn-primary btn-sm" title="거래명세서 목록에 저장합니다 (번호는 처음 저장할 때 자동으로 붙습니다)">💾 저장하기</button>
             <button type="button" id="tsBtnPreview" class="btn btn-accent btn-sm" title="위아래 두 벌로 찍힌 실제 거래명세표를 미리 봅니다(PDF). 미리보기 화면에서 바로 인쇄할 수 있습니다">🖨️ 미리보기 · 인쇄</button>
-            <button type="button" id="tsBtnExcel" class="btn btn-outline btn-sm" title="거래명세표를 Excel 파일로 받습니다">📥 Excel 다운로드</button>
+            <button type="button" id="tsBtnDownload" class="btn btn-outline btn-sm" title="거래명세표를 PDF · Excel · CSV 중 골라 받습니다">📥 내려받기</button>
+            <button type="button" id="tsBtnMail" class="btn btn-outline btn-sm" title="거래명세표(기본 PDF, Excel · CSV 선택 가능)를 첨부한 메일 작성 창을 엽니다">✉️ 이메일</button>
           </div>
         </div>
 
@@ -1040,7 +1041,7 @@
     </div>
   </div>
 
-  <!-- 견적서 메일 발송 창 (Gmail 로 보냄, app/mail_send.py) -->
+  <!-- 견적서 · 거래명세서 · 작업내역서 메일 발송 창 (Gmail 로 보냄, app/mail_send.py) -->
   <div id="mailModal" class="modal-overlay hidden" aria-hidden="true">
     <div class="modal mail-modal" role="dialog" aria-labelledby="mailTitle">
       <div class="modal-header">
@@ -1073,6 +1074,7 @@
           <div id="mailAttach" class="mail-attach">
             <label><input type="checkbox" id="mailAttachPdf" checked /> 📄 PDF <span id="mailAttachPdfName" class="mail-attach-name">-</span></label>
             <label><input type="checkbox" id="mailAttachXlsx" /> 📊 Excel 도 함께 <span id="mailAttachXlsxName" class="mail-attach-name">-</span></label>
+            <label title="품목을 표로 담은 텍스트 파일입니다. 받는 분이 다른 프로그램에서 다시 가공할 때 씁니다"><input type="checkbox" id="mailAttachCsv" /> 📝 CSV 도 함께 <span id="mailAttachCsvName" class="mail-attach-name">-</span></label>
           </div>
           <label for="mailBody">본문</label><textarea id="mailBody" rows="13"></textarea>
         </div>
@@ -1288,7 +1290,7 @@
             <span class="wb-total">합계 <b id="wbTotal">0원</b></span>
             <button type="button" id="wbToManual" class="btn btn-primary btn-sm" title="바구니 품목으로 📝 작성본을 만들어 작성 창을 엽니다. 거기서 📥 Excel · ✉️ 이메일 · 🧾 명세서로 이어집니다">📝 작성본으로 만들기</button>
           </div>
-          <p class="wb-hint">견적 카드는 📄 견적서 만들기와 같은 <b>견적서 그대로</b>(품목마다 마진 · 올림 적용 단가, 할인 줄 포함 — 👁️ 보기로 확인 · 엑셀 다운로드) 한 줄로 담깁니다. <b>펼치기</b> ☑ 면 작성본에 그 품목들이 그대로, 끄면 본체 1줄(견적 합계)로 들어갑니다. 수량을 2 로 하면 품목 수량이 모두 2배가 됩니다. 작성본은 최대 20줄이라 넘으면 몇 개 견적의 펼치기를 끄세요. 빈 줄은 구분 · 품명 · 수량 · 단가(할인은 음수)를 적고, 고친 내용은 바로 저장됩니다.</p>
+          <p class="wb-hint">견적 카드는 📄 견적서 만들기와 같은 <b>견적서 그대로</b>(품목마다 마진 · 올림 적용 단가, 할인 줄 포함 — 👁️ 보기로 확인 · 내려받기) 한 줄로 담깁니다. <b>펼치기</b> ☑ 면 작성본에 그 품목들이 그대로, 끄면 본체 1줄(견적 합계)로 들어갑니다. 수량을 2 로 하면 품목 수량이 모두 2배가 됩니다. 작성본은 최대 20줄이라 넘으면 몇 개 견적의 펼치기를 끄세요. 빈 줄은 구분 · 품명 · 수량 · 단가(할인은 음수)를 적고, 고친 내용은 바로 저장됩니다.</p>
         </section>
       </div>
     </div>
@@ -1300,8 +1302,8 @@
       <div class="modal-header">
         <h3 id="wbViewTitle">👁️ 견적서 보기</h3>
         <div class="wb-view-actions">
-          <button type="button" id="wbViewDownload" class="btn btn-primary btn-sm" data-ib-skip title="이 견적서를 Excel 파일로 내려받습니다">📥 엑셀 다운로드</button>
-          <button type="button" id="wbViewMail" class="btn btn-outline btn-sm" data-ib-skip title="이 견적서를 첨부한 메일 작성 창을 엽니다(기본 PDF, Excel 선택 가능)">✉️ 이메일</button>
+          <button type="button" id="wbViewDownload" class="btn btn-primary btn-sm" data-ib-skip title="이 견적서를 PDF · Excel · CSV 중 골라 받습니다">📥 내려받기</button>
+          <button type="button" id="wbViewMail" class="btn btn-outline btn-sm" data-ib-skip title="이 견적서를 첨부한 메일 작성 창을 엽니다(기본 PDF, Excel · CSV 선택 가능)">✉️ 이메일</button>
           <button type="button" id="wbViewExcel" class="btn btn-outline btn-sm" data-ib-skip title="프로그램이 켜져 있는 PC 의 Excel 로 바로 엽니다">📊 Excel 로 열기</button>
           <button type="button" class="modal-close btn-modal-close" id="wbViewClose" aria-label="닫기">✕ 닫기</button>
         </div>
@@ -1380,7 +1382,8 @@
               <button type="button" id="trBtnBackup" class="btn btn-outline btn-sm" title="저장된 작업내역서 전체를 백업 폴더에 ZIP 한 파일로 저장합니다. 폴더가 없으면 먼저 고릅니다">💽 백업</button>
               <button type="button" id="trBtnSave" class="btn btn-primary btn-sm">💾 저장하기</button>
               <button type="button" id="trBtnPrint" class="btn btn-accent btn-sm">🖨️ 종이 인쇄 / PDF 출력</button>
-              <button type="button" id="trBtnExcel" class="btn btn-outline btn-sm">📥 Excel 다운로드</button>
+              <button type="button" id="trBtnDownload" class="btn btn-outline btn-sm" title="작업내역서를 PDF · Excel · CSV 중 골라 받습니다">📥 내려받기</button>
+              <button type="button" id="trBtnMail" class="btn btn-outline btn-sm" title="작업내역서(기본 PDF, Excel · CSV 선택 가능)를 첨부한 메일 작성 창을 엽니다">✉️ 이메일</button>
             </div>
           </div>
 

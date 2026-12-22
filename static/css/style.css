@@ -2757,6 +2757,11 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 .cust-search-box > input { width: 100%; box-sizing: border-box; }
 .cust-search-drop { width: 100%; min-width: 300px; z-index: 1200; }
 /* 값을 적는 거래처명 칸(상호명 · 공급받는자 · 고객명 · 견적서 종이)의 목록: body 에 띄워 창 · 표 안에서 잘리지 않게 */
+.fmt-menu { position: fixed; z-index: 5000; min-width: 190px; padding: 4px; display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+.fmt-menu button { padding: 6px 8px; border: 0; border-radius: 5px; background: none; color: var(--muted); font: inherit; text-align: left; cursor: pointer; }
+.fmt-menu button b { display: inline-block; width: 44px; color: var(--text); }
+.fmt-menu button:hover, .fmt-menu button:focus-visible { background: var(--primary); color: #fff; outline: none; }
+.fmt-menu button:hover b, .fmt-menu button:focus-visible b { color: #fff; }
 .cust-float-drop { position: fixed; min-width: 0; z-index: 5000; }
 .ncr-modal { max-width: 520px; }
 .ncr-lead { color: var(--muted); margin: 0 0 8px; }

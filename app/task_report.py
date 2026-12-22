@@ -22,7 +22,6 @@ from app.phone_format import format_phone
 from app.quote_info import bank_account_line, load_quote_info
 
 from app.data_paths import TASK_REPORTS_FILE as DATA_FILE  # data/task_reports/task_reports.json
-TEMPLATE_FILE = Path(__file__).resolve().parent.parent / "컴퓨터_작업내역서.xlsx"
 # 작업 내역 기본 행 수. 화면에서 ✕ 로 줄이면 그 행 수(task_rows)를 저장해 화면 · Excel 이 같은 행 수로 나온다.
 DEFAULT_TASK_ROWS = 5
 MAX_TASK_ROWS = 100
@@ -213,119 +212,157 @@ def delete_task_report(report_id: str) -> bool:
     return False
 
 
+REPORT_COL_WIDTHS = {"A": 6, "B": 7, "C": 35, "D": 12, "E": 12, "F": 16}  # 합 88 (A4 세로 폭)
+REPORT_ONE_PAGE_ROWS = 20  # 작업 행이 이보다 많으면 글자가 너무 작아지지 않게 여러 장으로 나눈다
+REPORT_NOTICES = (  # templates/index.html 의 유의사항과 같은 문구
+    "접수 후 최대 30일 까지 물품은 보관처리 하며, 이후 제품은 관련 법령에 따라 처리될 수 있습니다.",
+    "진단 결과에 따라 최종 수리 비용은 변경될 수 있으며, 사전 안내 후 진행합니다.",
+    "데이터 백업은 고객 책임이며, 당사는 저장 데이터의 손실에 대해 책임지지 않습니다.",
+)
+
+
+def _checks(options: tuple[str, ...], picked: Any) -> str:
+    chosen = picked if isinstance(picked, (list, tuple)) else [picked]
+    return "   ".join(f"{'■' if o in chosen else '□'} {o}" for o in options)
+
+
 def build_task_report_excel(report: dict[str, Any]) -> BytesIO:
-    """작업내역서 엑셀 파일을 생성하여 BytesIO로 반환한다."""
-    if TEMPLATE_FILE.exists():
-        wb = openpyxl.load_workbook(TEMPLATE_FILE)
-        ws = wb.active
-    else:
-        wb = openpyxl.Workbook()
-        ws = wb.active
-        ws.title = "작업내역서"
+    """작업내역서 Excel(A4 세로). 화면의 작업내역서 종이와 같은 칸 · 순서로 그린다."""
+    from app.excel_export import _apply_page_setup, _auto_fit_row_heights
 
-    # 1. 헤더 영역
-    comp_name = report.get("company_name", "0000 ")
-    ws["A1"] = f"{comp_name} 컴퓨터 판매·수리센터"
-    ws["A3"] = f"주소 : {report.get('company_address', '')}"
-    ws["A4"] = f"전화 : {format_phone(report.get('company_phone', ''))}  |   사업자등록번호: {report.get('business_number', '')}"
-    
-    ws["E3"] = f"접수번호 : {report.get('doc_no', '')}"
-    r_date = report.get("receipt_date", "")
-    ws["E4"] = f"접수일자 : {r_date}"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "작업내역서"
+    for col, width in REPORT_COL_WIDTHS.items():
+        ws.column_dimensions[col].width = width
+    line = Side(style="thin", color="64748B")
+    box = Border(left=line, right=line, top=line, bottom=line)
+    gray = PatternFill("solid", fgColor="F1F5F9")
+    navy = PatternFill("solid", fgColor="1F4E79")
 
-    # 2. 고객 정보
-    ws["B7"] = report.get("customer_name", "")
-    ws["E7"] = format_phone(report.get("customer_phone", ""))
-    ws["B8"] = report.get("customer_address", "")
-    ws["B9"] = report.get("customer_email", "")
+    def put(r: int, c1: str, c2: str, value: Any, *, size: float = 10, bold: bool = False, color: str = "111827",
+            align: str = "left", fill=None, border: bool = True, valign: str = "center"):
+        for col in range(ord(c1), ord(c2) + 1):
+            cell = ws[f"{chr(col)}{r}"]
+            if border:
+                cell.border = box
+            if fill:
+                cell.fill = fill
+        if c1 != c2:
+            ws.merge_cells(f"{c1}{r}:{c2}{r}")
+        cell = ws[f"{c1}{r}"]
+        cell.value = value if value not in (None, "") else None
+        if isinstance(value, str) and value:
+            cell.data_type = "s"  # '=' 로 시작하는 글자를 수식으로 만들지 않는다
+        cell.font = Font(name="맑은 고딕", size=size, bold=bold, color=color)
+        cell.alignment = Alignment(horizontal=align, vertical=valign, wrap_text=True)
+        return cell
 
-    contact_m = report.get("contact_method", "전화")
-    ws["E9"] = f"{'■' if contact_m == '전화' else '□'} 전화   {'■' if contact_m == '문자' else '□'} 문자   {'■' if contact_m == '이메일' else '□'} 이메일"
+    def label(r: int, c1: str, c2: str, text: str) -> None:
+        put(r, c1, c2, text, bold=True, align="center", fill=gray)
 
-    # 3. 장비 정보
-    dev_t = report.get("device_type", "데스크탑")
-    ws["B11"] = f"{'■' if dev_t == '데스크탑' else '□'} 데스크탑   {'■' if dev_t == '노트북' else '□'} 노트북   {'■' if dev_t == '서버' else '□'} 서버   {'■' if dev_t == '기타' else '□'} 기타"
-    ws["E11"] = report.get("device_model", "")
-    ws["B12"] = report.get("serial_number", "")
-    ws["E12"] = report.get("purchase_date", "")
+    def section(r: int, text: str) -> None:
+        put(r, "A", "F", text, bold=True, color="FFFFFF", fill=navy)
+        ws.row_dimensions[r].height = 18
 
-    acc_list = report.get("accessories", [])
-    acc_str = (
-        f"{'■' if '충전기' in acc_list else '□'} 충전기   "
-        f"{'■' if '마우스' in acc_list else '□'} 마우스   "
-        f"{'■' if '케이블' in acc_list else '□'} 케이블   "
-        f"{'■' if '가방' in acc_list else '□'} 가방   "
-        f"{'■' if report.get('accessories_custom') else '□'} 기타 : {report.get('accessories_custom', '')}"
-    )
-    ws["B13"] = acc_str
+    def pair(r: int, l1: str, v1: Any, l2: str, v2: Any) -> None:
+        label(r, "A", "B", l1)
+        put(r, "C", "C", v1)
+        label(r, "D", "D", l2)
+        put(r, "E", "F", v2)
+        ws.row_dimensions[r].height = 19
 
-    # 4. 증상 / 요청 사항
-    ws["A15"] = report.get("symptoms", "")
+    def wide(r: int, l1: str, v1: Any) -> None:
+        label(r, "A", "B", l1)
+        put(r, "C", "F", v1)
+        ws.row_dimensions[r].height = 19
 
-    # 5. 진단 및 작업 내역: 20행부터 행 수만큼(화면에서 정한 task_rows, 예전 내역서는 5). 뒤 항목은 행 수에 따라 밀린다.
-    tasks = report.get("tasks", [])
+    g = lambda k, d="": report.get(k) or d  # noqa: E731
+    # 머리: 왼쪽 업체, 오른쪽 제목 · 접수번호 · 접수일자
+    put(1, "A", "C", str(g("company_name")).strip(), size=16, bold=True, color="1F4E79", border=False)
+    put(1, "D", "F", "작업 내역서", size=18, bold=True, align="center", border=False)
+    ws.row_dimensions[1].height = 30
+    put(2, "A", "C", "컴퓨터 판매·수리센터", border=False)
+    label(2, "D", "D", "접수번호")
+    put(2, "E", "F", g("doc_no"))
+    put(3, "A", "C", f"주소 : {g('company_address')}", border=False)
+    label(3, "D", "D", "접수일자")
+    put(3, "E", "F", g("receipt_date"))
+    biz = f"   사업자번호 : {g('business_number')}" if g("business_number") else ""
+    put(4, "A", "F", f"전화 : {format_phone(g('company_phone'))}{biz}", border=False)
+    for r in (2, 3, 4):
+        ws.row_dimensions[r].height = 18
+
+    section(6, "1. 고객 정보")
+    pair(7, "고객명", g("customer_name"), "연락처", format_phone(g("customer_phone")))
+    wide(8, "주소", g("customer_address"))
+    pair(9, "이메일", g("customer_email"), "선호 연락", _checks(("전화", "문자", "이메일"), g("contact_method", "전화")))
+
+    section(11, "2. 장비 정보")
+    pair(12, "장비 종류", _checks(("데스크탑", "노트북", "서버", "기타"), g("device_type", "데스크탑")), "모델명", g("device_model"))
+    pair(13, "일련번호", g("serial_number"), "구입일자", g("purchase_date"))
+    other = g("accessories_custom")
+    wide(14, "부품 인수", _checks(("충전기", "마우스", "케이블", "가방"), g("accessories", [])) + f"   {'■' if other else '□'} 기타 : {other}")
+
+    section(16, "3. 증상 / 요청 사항")
+    put(17, "A", "F", g("symptoms"), valign="top")
+    ws.row_dimensions[17].height = 34
+
+    section(19, "4. 진단 및 작업 내역")
+    label(20, "A", "A", "번호")
+    label(20, "B", "C", "작업 내용")
+    label(20, "D", "E", "부품 / 자재")
+    label(20, "F", "F", "비용 (원)")
+    ws.row_dimensions[20].height = 18
+    # 화면에서 정한 행 수(task_rows, 예전 내역서는 5)만큼 빈 행까지 그린다. 번호는 사용자가 직접 적는다
+    tasks = g("tasks", [])
     n_rows = max(clean_task_rows(report.get("task_rows")), len(tasks))
+    r = 21
     for idx in range(n_rows):
-        row_num = 20 + idx
-        # 번호는 사용자가 직접 적는다(이어 쓴 행은 비워 둠). 빈 행은 번호도 비운다.
-        ws[f"A{row_num}"] = ""
-        if idx < len(tasks):
-            t = tasks[idx]
-            no = str(t.get("no", "") or "").strip()
-            ws[f"A{row_num}"] = int(no) if no.isdigit() else no
-            ws[f"B{row_num}"] = t.get("description", "")
-            ws[f"D{row_num}"] = t.get("parts", "")
-            cost_val = int(t.get("cost", 0) or 0)
-            ws[f"F{row_num}"] = cost_val if cost_val > 0 else ""
-            if cost_val > 0:
-                ws[f"F{row_num}"].number_format = "#,##0"
-        else:
-            ws[f"B{row_num}"] = ""
-            ws[f"D{row_num}"] = ""
-            ws[f"F{row_num}"] = ""
+        t = tasks[idx] if idx < len(tasks) else {}
+        no = str(t.get("no", "") or "").strip()
+        cost = int(t.get("cost", 0) or 0)
+        put(r, "A", "A", int(no) if no.isdigit() else no, align="center")
+        put(r, "B", "C", t.get("description", ""))
+        put(r, "D", "E", t.get("parts", ""))
+        put(r, "F", "F", cost or "", align="right").number_format = "#,##0"
+        ws.row_dimensions[r].height = 19
+        r += 1
+    label(r, "A", "E", "합계 금액 (부가세 포함)")
+    put(r, "F", "F", int(report.get("total_cost", 0) or 0), bold=True, size=11, align="right").number_format = "#,##0"
+    ws.row_dimensions[r].height = 21
 
-    total_row = 20 + n_rows  # 행이 3개였을 때의 23행과 같은 간격
-    ws[f"F{total_row}"] = int(report.get("total_cost", 0) or 0)
-    ws[f"F{total_row}"].number_format = "#,##0"
+    r += 2
+    section(r, "5. 처리 현황")
+    wide(r + 1, "처리 상태", _checks(("접수", "진단중", "수리중", "완료", "인도완료"), g("status", "완료")))
+    pair(r + 2, "담당 기술자", g("technician"), "예상/완료일", g("expected_date"))
+    wide(r + 3, "보증 기간", g("warranty_period"))
 
-    # 6. 처리 현황
-    status_val = report.get("status", "완료")
-    status_str = (
-        f"{'■' if status_val == '접수' else '□'} 접수   "
-        f"{'■' if status_val == '진단중' else '□'} 진단중   "
-        f"{'■' if status_val == '수리중' else '□'} 수리중   "
-        f"{'■' if status_val == '완료' else '□'} 완료   "
-        f"{'■' if status_val == '인도완료' else '□'} 인도완료"
-    )
-    ws[f"B{total_row + 2}"] = status_str
-    ws[f"E{total_row + 2}"] = report.get("expected_date", "")
-    ws[f"B{total_row + 3}"] = report.get("technician", "김대건")
-    ws[f"E{total_row + 3}"] = report.get("warranty_period", "3개월")
-
-    # 7. 확인 및 서명: 그린 서명은 그림으로, 예전 글자 서명은 글자로 넣는다
-    sign_row = total_row + 6
-    for col, label, text_key, img_key in (
-        ("A", "고객 서명 (또는 인)", "customer_sign", "customer_sign_img"),
-        ("D", "담당자 서명 (또는 인)", "technician_sign", "technician_sign_img"),
+    r += 5
+    section(r, "6. 확인 및 서명")
+    ws.row_dimensions[r + 2].height = 58
+    for c1, c2, text, text_key, img_key in (
+        ("A", "C", "고객 서명 (또는 인)", "customer_sign", "customer_sign_img"),
+        ("D", "F", "담당자 서명 (또는 인)", "technician_sign", "technician_sign_img"),
     ):
-        sign_img = _sign_image_for_excel(report.get(img_key, ""))
+        # 그린 서명은 그림으로, 예전 글자 서명은 글자로 넣는다
+        sign_img = _sign_image_for_excel(report.get(img_key, ""), max_w=250, max_h=66)
+        label(r + 1, c1, c2, text)
+        put(r + 2, c1, c2, "" if sign_img is not None else g(text_key), size=12, align="center")
         if sign_img is not None:
-            if not ws[f"{col}{sign_row - 1}"].value:
-                ws[f"{col}{sign_row - 1}"] = label
-                ws[f"{col}{sign_row - 1}"].font = Font(bold=True)
-            ws.add_image(sign_img, f"{col}{sign_row}")
-            # 그림 높이(px) → 행 높이(pt) 로 맞춰 아래 내용과 겹치지 않게
-            need_pt = sign_img.height * 0.75 + 4
-            if (ws.row_dimensions[sign_row].height or 15) < need_pt:
-                ws.row_dimensions[sign_row].height = need_pt
-        elif report.get(text_key):
-            ws[f"{col}{sign_row}"] = f"서명: {report.get(text_key)}"
+            ws.add_image(sign_img, f"{c1}{r + 2}")
 
-    # 8. 입금 계좌 (견적 정보에서 가져옴, 계좌번호가 없으면 생략)
-    bank_line = bank_account_line(load_quote_info())
+    r += 4
+    bank_line = bank_account_line(load_quote_info())  # 계좌번호가 없으면 생략
     if bank_line:
-        ws[f"A{total_row + 8}"] = bank_line
-        ws[f"A{total_row + 8}"].font = Font(bold=True, color="1F4E79")
+        put(r, "A", "F", bank_line, bold=True, color="1F4E79", border=False)
+        r += 1
+    put(r, "A", "F", "유의사항", bold=True, size=9, border=False)
+    for i, text in enumerate(REPORT_NOTICES, 1):
+        put(r + i, "A", "F", f"{i}. {text}", size=8.5, color="475569", border=False)
+    ws.print_area = f"A1:F{r + len(REPORT_NOTICES)}"
+    _apply_page_setup(ws, one_page=n_rows <= REPORT_ONE_PAGE_ROWS)
+    _auto_fit_row_heights(ws)
 
     buf = BytesIO()
     wb.save(buf)

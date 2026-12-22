@@ -66,10 +66,11 @@ from app.quote_engine import (
 )
 from app.calc_window import close_calc_window, open_calc_window, open_memo_window
 from app import customer_book, mail_send, manual_quote, memo_book, pdf_export, quote_archive, trade_statement, wish_basket
-from app import compuzone_extras
+from app import compuzone_extras, doc_csv
 from app.shutdown_service import schedule_full_shutdown
 from app.update_service import apply_update, check_update, schedule_restart
 from app.task_report import (
+    _report_stem,
     backup_all_task_reports,
     build_task_report_excel,
     choose_backup_dir_dialog,
@@ -997,6 +998,7 @@ def download_excel(
     archive: int = 0,
     email: int = 0,
     pdf: int = 0,
+    csv: int = 0,
     thumb: int = 0,
     save: int = 0,
     stash: int = 0,
@@ -1187,7 +1189,7 @@ def download_excel(
     # 같은 카드 · 같은 서식 · 같은 견적정보면 PDF 를 다시 만들지 않는다(썸네일 → 크게 보기 → 메일 PDF 첨부 재사용)
     base_key = [
         sorted(
-            (k, v) for k, v in request.query_params.items() if k not in ("archive", "email", "pdf", "thumb", "forms")
+            (k, v) for k, v in request.query_params.items() if k not in ("archive", "email", "pdf", "csv", "thumb", "forms")
         ),
         info,
         # 수집 가격 · 구성이 바뀌면 다른 키 → 예전 PDF 를 보여 주거나 첨부하지 않는다.
@@ -1213,9 +1215,26 @@ def download_excel(
         archive=archive or save,
         email=email,
         pdf=pdf,
+        csv=csv,
         thumb=thumb,
         save_only=save,
         stash=stash,
+    )
+
+
+FILE_TYPES = {
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "pdf": "application/pdf",
+    "csv": "text/csv; charset=utf-8",
+}
+
+
+def _file_response(data: bytes, filename: str) -> Response:
+    ext = filename.rsplit(".", 1)[-1]
+    return Response(
+        content=data,
+        media_type=FILE_TYPES[ext],
+        headers={"Content-Disposition": f"attachment; filename=\"document.{ext}\"; filename*=UTF-8''{quote(filename)}"},
     )
 
 
@@ -1234,6 +1253,7 @@ def _deliver_quote_excel(
     archive: int = 0,
     email: int = 0,
     pdf: int = 0,
+    csv: int = 0,
     thumb: int = 0,
     quote_date: str = "",
     info_override: dict | None = None,
@@ -1251,6 +1271,20 @@ def _deliver_quote_excel(
     """
     info = {**load_quote_info(), **(info_override or {})}
     single_title = SINGLE_SHEET_TITLE if len(selected_forms) == 1 else ""
+
+    def _csv() -> bytes:
+        return doc_csv.items_csv(
+            "견적서",
+            customer={k: info.get(f"customer_{k}") for k in manual_quote.CUSTOMER_FIELDS},
+            items=[asdict(p) for p in picked.parts],
+            total=picked.total,
+            date=result.quote_date,
+            title=picked.model or mail_model,
+            show_prices=not hide_prices,
+        )
+
+    if csv:
+        return _file_response(_csv(), display_name[: -len(".xlsx")] + ".csv")
 
     def _pdf_key(form_list) -> str:
         return json.dumps([*base_key, list(form_list)], ensure_ascii=False, sort_keys=True, default=str)
@@ -1395,9 +1429,9 @@ def _deliver_quote_excel(
         data = buf.getvalue()
         return {
             "ok": True,
-            "draft_id": mail_send.add_draft(data, display_name, pdf_key),
+            "draft_id": mail_send.add_draft(data, display_name, pdf_key, csv_bytes=_csv()),
+            "label": "견적서",
             "filename": display_name,
-            "pdf_filename": display_name[: -len(".xlsx")] + ".pdf",
             "size": len(data),
             "pdf_available": pdf_export.excel_available(),
             "account": mail_send.get_account(),
@@ -1449,10 +1483,47 @@ def _name_from_filename(filename: str) -> str:
     return max(hits, key=len, default="")
 
 
-@app.post("/api/mail/draft")
-def api_mail_draft(payload: dict = Body(...)):
-    """이미 만든 견적서 파일로 메일 초안을 만든다. kind=archive(견적서 목록 보관 파일) | basket(찜 · 바구니 견적서)."""
+def _resolve_doc(payload: dict) -> dict:
+    """이미 만든 서류 한 건을 파일 · 메일 내용으로 바꾼다. 메일 초안과 📥 내려받기가 같이 쓴다.
+
+    kind=archive(견적서 목록 보관 파일, id) | basket(찜 · 바구니 견적서, id) |
+         statement(거래명세서, record) | report(작업내역서, id 또는 작성 중인 record).
+    """
     kind, fid = str(payload.get("kind") or ""), str(payload.get("id") or "")
+    record = payload.get("record") if isinstance(payload.get("record"), dict) else None
+    if kind == "statement":
+        if not record:
+            raise HTTPException(status_code=400, detail="거래명세서 내용이 없습니다.")
+        try:
+            data = trade_statement.build_statement_excel(record).getvalue()
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        clean = trade_statement.clean_record(record)
+        cust, total = trade_statement._customer_info(clean), trade_statement.total_of(clean["items"])
+        return {
+            "label": "거래명세서", "data": data, "stem": _statement_stem(clean), "pdf_key": _statement_pdf_key(clean), "pdf": b"",
+            "csv": lambda: doc_csv.items_csv("거래명세서", customer=cust, items=clean["items"], total=total, date=clean["issue_date"],
+                                             doc_no=clean["doc_no"], title=clean["title"], note=clean["note"],
+                                             show_prices=clean["show_prices"]),
+            "info": _mail_customer(cust["name"], cust), "model": clean["title"], "total": total, "date": clean["issue_date"],
+        }
+    if kind == "report":
+        rep = record or get_task_report(fid)
+        if not rep:
+            raise HTTPException(status_code=404, detail="작업내역서를 찾을 수 없습니다.")
+        info = _mail_customer(rep.get("customer_name") or "", _report_customer(rep))
+        # 서명란에는 그 작업내역서에 적힌 업체를 쓴다
+        info |= {k: v for k, v in (("supplier_name", str(rep.get("company_name") or "").strip()),
+                                   ("supplier_phone", rep.get("company_phone"))) if v}
+        works = [str(t.get("description") or "").strip() for t in rep.get("tasks") or []]
+        works = [w for w in works if w]
+        return {
+            "label": "작업내역서", "data": build_task_report_excel(rep).getvalue(), "stem": _report_stem(rep), "pdf": b"",
+            "pdf_key": json.dumps(["task_report", rep, load_quote_info()], ensure_ascii=False, sort_keys=True, default=str),
+            "csv": lambda: doc_csv.report_csv(rep), "info": info,
+            "model": (works[0][:60] + (f" 외 {len(works) - 1}건" if len(works) > 1 else "")) if works else "",
+            "total": int(rep.get("total_cost") or 0), "date": str(rep.get("receipt_date") or ""),
+        }
     pdf_bytes = b""
     if kind == "archive":
         entry = quote_archive.get_entry(fid)
@@ -1461,42 +1532,79 @@ def api_mail_draft(payload: dict = Body(...)):
         path = quote_archive.entry_path(entry)
         filename, model = entry.get("filename") or "견적서.xlsx", entry.get("model") or "컴퓨터 견적"
         total, quote_date = int(entry.get("total") or 0), str(entry.get("quote_date") or "")
-        customer = _mail_customer(entry.get("customer") or "", entry.get("customer_info"))
+        info = _mail_customer(entry.get("customer") or "", entry.get("customer_info"))
+        items, show_prices = entry.get("items") or [], entry.get("show_prices") is not False
         src_pdf = quote_archive.source_pdf_path(entry)
         if src_pdf:
             pdf_bytes = src_pdf.read_bytes()
     elif kind == "basket":
         path = _wb_file(fid)
-        filename = quote_archive.safe_filename_part(str(payload.get("filename") or "")) or "견적서.xlsx"
-        model = str(payload.get("model") or "").strip()[:200] or "컴퓨터 견적"
-        try:
-            total = int(payload.get("total") or 0)
-        except (TypeError, ValueError):
-            total = 0
+        row = wish_basket.find_by_file(fid)
+        filename, model = quote_archive.safe_filename_part(row.get("filename") or "") or "견적서.xlsx", row.get("name") or "컴퓨터 견적"
+        items, show_prices = row.get("items") or [], "_단가미표시" not in filename
+        total = sum(int(it.get("qty") or 1) * int(it.get("unit_price") or 0) for it in items)
         found = re.search(r"(\d{4}-\d{2}-\d{2})(?=\.xlsx$)", filename)
         quote_date = found.group(1) if found else ""
-        customer = _mail_customer(_name_from_filename(filename))
+        info = _mail_customer(_name_from_filename(filename))
     else:
-        raise HTTPException(status_code=400, detail="메일로 보낼 견적서 종류를 알 수 없습니다.")
-    if not filename.lower().endswith(".xlsx"):
-        filename += ".xlsx"
+        raise HTTPException(status_code=400, detail="서류 종류를 알 수 없습니다.")
     try:
-        # Excel 에서 고쳐 저장했으면 다시 변환하도록 수정 시각을 키에 넣는다
         stat = path.stat()
-        data = mail_send.strip_part_links(path.read_bytes())
+        raw = path.read_bytes()
+        data = mail_send.strip_part_links(raw)
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail="보관 파일이 없습니다(폴더에서 지워졌거나 옮겨짐).") from e
     except (OSError, zipfile.BadZipFile) as e:
         raise HTTPException(status_code=409, detail="견적서 파일을 읽지 못했습니다. Excel 에서 열려 있으면 닫고 다시 눌러 주세요.") from e
+
+    def _csv() -> bytes:
+        # Excel 에서 고친 파일은 남겨 둔 품목과 내용이 다를 수 있고, 올린 파일은 품목 자료가 없다 → 시트의 글자를 그대로 옮긴다
+        if not items or doc_csv.edited_outside(raw):
+            return doc_csv.sheet_csv(raw)
+        customer = {k: info[f"customer_{k}"] for k in manual_quote.CUSTOMER_FIELDS}
+        return doc_csv.items_csv("견적서", customer=customer, items=items, total=total, date=quote_date, title=model, show_prices=show_prices)
+
+    return {
+        "label": "견적서", "data": data, "stem": re.sub(r"\.xlsx$", "", filename, flags=re.I), "pdf": pdf_bytes, "csv": _csv,
+        # Excel 에서 고쳐 저장했으면 다시 변환하도록 수정 시각을 키에 넣는다
+        "pdf_key": f"mail|{kind}|{fid}|{stat.st_mtime_ns}|{stat.st_size}",
+        "info": info, "model": model, "total": total, "date": quote_date,
+    }
+
+
+@app.post("/api/doc/download")
+def api_doc_download(payload: dict = Body(...)):
+    """📥 내려받기: 서류 한 건을 fmt=pdf | xlsx | csv 로 준다(kind 는 _resolve_doc)."""
+    fmt = str(payload.get("fmt") or "")
+    if fmt not in FILE_TYPES:
+        raise HTTPException(status_code=400, detail="파일 형식은 PDF · Excel · CSV 중 하나입니다.")
+    doc = _resolve_doc(payload)
+    if fmt == "csv":
+        data = doc["csv"]()
+    elif fmt == "xlsx":
+        data = doc["data"]
+    else:
+        try:
+            data = doc["pdf"] or pdf_export.cached_pdf(doc["pdf_key"], lambda: doc["data"])
+        except RuntimeError as e:
+            raise HTTPException(status_code=503, detail=str(e)) from e
+    return _file_response(data, f"{doc['stem']}.{fmt}")
+
+
+@app.post("/api/mail/draft")
+def api_mail_draft(payload: dict = Body(...)):
+    """이미 만든 서류로 메일 초안을 만든다(kind 는 _resolve_doc)."""
+    doc = _resolve_doc(payload)
+    filename = doc["stem"] + ".xlsx"
     return {
         "ok": True,
-        "draft_id": mail_send.add_draft(data, filename, f"mail|{kind}|{fid}|{stat.st_mtime_ns}|{stat.st_size}", pdf_bytes),
+        "draft_id": mail_send.add_draft(doc["data"], filename, doc["pdf_key"], doc["pdf"], doc["csv"]()),
+        "label": doc["label"],
         "filename": filename,
-        "pdf_filename": filename[: -len(".xlsx")] + ".pdf",
-        "size": len(data),
-        "pdf_available": bool(pdf_bytes) or pdf_export.excel_available(),
+        "size": len(doc["data"]),
+        "pdf_available": bool(doc["pdf"]) or pdf_export.excel_available(),
         "account": mail_send.get_account(),
-        **mail_send.compose_fields({**load_quote_info(), **customer}, model, total, quote_date),
+        **mail_send.compose_fields({**load_quote_info(), **doc["info"]}, doc["model"], doc["total"], doc["date"], doc["label"]),
     }
 
 
@@ -2120,6 +2228,7 @@ def api_manual_quote_excel(payload: dict = Body(...)):
         archive=int(bool(payload.get("archive"))),
         email=int(bool(payload.get("email"))),
         pdf=int(bool(payload.get("pdf"))),
+        csv=int(bool(payload.get("csv"))),
         quote_date=record["quote_date"],
         info_override=override,
         min_item_rows=manual_quote.MIN_ITEM_ROWS,
@@ -2322,33 +2431,32 @@ def api_delete_trade_statement(stmt_id: str):
     return {"status": "ok"}
 
 
-@app.post("/api/trade-statements/excel")
-def api_trade_statement_excel(payload: dict = Body(...)):
-    """작성 중(또는 저장된) 명세서(payload.statement)를 Excel 로, pdf=1 이면 PDF(미리보기 · 인쇄용)로 준다."""
+def _statement_stem(clean: dict) -> str:
+    cust = quote_archive.safe_filename_part(trade_statement._customer_info(clean)["name"], 40) or "거래처미지정"
+    return "_".join(x for x in ("거래명세표", cust, quote_archive.safe_filename_part(clean["doc_no"], 40) or clean["issue_date"]) if x)
+
+
+def _statement_pdf_key(clean: dict) -> str:
+    return json.dumps(["trade_statement", clean, load_quote_info()], ensure_ascii=False, sort_keys=True, default=str)
+
+
+@app.post("/api/trade-statements/preview")
+def api_trade_statement_preview(payload: dict = Body(...)):
+    """작성 중인 명세서(payload.statement)의 PDF 미리보기 · 인쇄용. 파일로 받기는 POST /api/doc/download."""
     rec = payload.get("statement") or {}
     try:
         buf = trade_statement.build_statement_excel(rec)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     clean = trade_statement.clean_record(rec)
-    cust = quote_archive.safe_filename_part(trade_statement._customer_info(clean)["name"], 40) or "거래처미지정"
-    doc_no = quote_archive.safe_filename_part(str(rec.get("doc_no") or ""), 40)
-    stem = "_".join(x for x in ("거래명세표", cust, doc_no or clean["issue_date"]) if x)
-    if payload.get("pdf"):
-        key = json.dumps(["trade_statement", clean, rec.get("doc_no"), load_quote_info()], ensure_ascii=False, sort_keys=True, default=str)
-        try:
-            pdf_bytes = pdf_export.cached_pdf(key, buf.getvalue)
-        except RuntimeError as e:
-            raise HTTPException(status_code=503, detail=str(e)) from e
-        return Response(
-            content=pdf_bytes,
-            media_type="application/pdf",
-            headers={"Content-Disposition": f'inline; filename="trade_statement.pdf"; filename*=UTF-8\'\'{quote(stem + ".pdf")}'},
-        )
+    try:
+        pdf_bytes = pdf_export.cached_pdf(_statement_pdf_key(clean), buf.getvalue)
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
     return Response(
-        content=buf.getvalue(),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="trade_statement.xlsx"; filename*=UTF-8\'\'{quote(stem + ".xlsx")}'},
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="trade_statement.pdf"; filename*=UTF-8\'\'{quote(_statement_stem(clean) + ".pdf")}'},
     )
 
 
@@ -2422,41 +2530,3 @@ def api_trade_statement_detach(stmt_id: str):
     if not rec:
         raise HTTPException(status_code=404, detail="거래명세서를 찾을 수 없습니다.")
     return {"status": "ok", "statement": rec}
-
-
-@app.post("/api/task-reports/download/excel")
-def api_download_task_report_excel(data: dict = Body(...)):
-    """현재 작성 중인 작업내역서 데이터로 즉시 엑셀 파일 생성 다운로드"""
-    buf = build_task_report_excel(data)
-    cust_name = data.get("customer_name") or "고객"
-    doc_no = data.get("doc_no") or date.today().strftime("%Y%m%d")
-    filename = f"작업내역서_{cust_name}_{doc_no}.xlsx"
-    utf_name = quote(filename)
-    return Response(
-        content=buf.getvalue(),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={
-            "Content-Disposition": f'attachment; filename="task_report.xlsx"; filename*=UTF-8\'\'{utf_name}',
-        },
-    )
-
-
-@app.get("/api/task-reports/{report_id}/download/excel")
-def api_download_saved_task_report_excel(report_id: str):
-    """저장된 작업내역서 ID로 엑셀 파일 다운로드"""
-    report = get_task_report(report_id)
-    if not report:
-        raise HTTPException(status_code=404, detail="작업내역서를 찾을 수 없습니다.")
-    buf = build_task_report_excel(report)
-    cust_name = report.get("customer_name") or "고객"
-    doc_no = report.get("doc_no") or report_id
-    filename = f"작업내역서_{cust_name}_{doc_no}.xlsx"
-    utf_name = quote(filename)
-    return Response(
-        content=buf.getvalue(),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={
-            "Content-Disposition": f'attachment; filename="task_report_{report_id}.xlsx"; filename*=UTF-8\'\'{utf_name}',
-        },
-    )
-

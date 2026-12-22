@@ -119,7 +119,8 @@ def set_account(user: str, password: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # 초안 (첨부 Excel 을 발송할 때까지 잠시 보관)
 # ---------------------------------------------------------------------------
-def compose_fields(info: dict[str, Any], model: str, total: int, quote_date: str) -> dict[str, str]:
+def compose_fields(info: dict[str, Any], model: str, total: int, quote_date: str,
+                   label: str = "견적서") -> dict[str, str]:
     """받는 사람 = 견적처 이메일, 참조 = 공급자(나) 이메일. 제목 · 본문은 견적정보로 채운다(모르는 금액 · 견적일 줄은 뺀다)."""
     from app.excel_export import distinct_manager  # 담당자가 상호와 같으면 한 번만 쓴다
 
@@ -130,6 +131,11 @@ def compose_fields(info: dict[str, Any], model: str, total: int, quote_date: str
     cc_addr = (info.get("supplier_email") or "").strip()
     if cc_addr.lower() == to_addr.lower():
         cc_addr = ""
+    # 서류 종류별 본문 줄 이름 (제목, 금액, 날짜)
+    title_name, total_name, date_name = {
+        "거래명세서": ("내용", "합계 금액", "발행일"),
+        "작업내역서": ("작업", "합계 금액", "접수일"),
+    }.get(label, ("모델", "견적 금액", "견적일"))
     greet = " ".join(x for x in (customer, manager) if x) or "고객"
     signature = "\n".join(
         x
@@ -141,10 +147,10 @@ def compose_fields(info: dict[str, Any], model: str, total: int, quote_date: str
     )
     body = (
         f"{greet}님 안녕하세요.\n\n"
-        "요청하신 견적서를 첨부해 드립니다.\n\n"
-        f"- 모델: {model}\n"
-        + (f"- 견적 금액: {total:,}원 (VAT 포함)\n" if total else "")
-        + (f"- 견적일: {quote_date}\n" if quote_date else "")
+        f"요청하신 {label}를 첨부해 드립니다.\n\n"
+        + (f"- {title_name}: {model}\n" if model else "")
+        + (f"- {total_name}: {total:,}원 (VAT 포함)\n" if total else "")
+        + (f"- {date_name}: {quote_date}\n" if quote_date else "")
         + "\n"
         "검토하신 뒤 궁금한 점이 있으시면 편하게 연락 주세요.\n감사합니다.\n"
     )
@@ -153,19 +159,19 @@ def compose_fields(info: dict[str, Any], model: str, total: int, quote_date: str
     return {
         "to": to_addr,
         "cc": cc_addr,
-        "subject": f"[견적서] {model} 견적 안내" + (f" - {supplier}" if supplier else ""),
+        "subject": f"[{label}] " + (f"{model} 견적 안내" if label == "견적서" else f"{model or customer} 안내") + (f" - {supplier}" if supplier else ""),
         "body": body,
     }
 
 
-def add_draft(xlsx_bytes: bytes, filename: str, pdf_key: str = "", pdf_bytes: bytes = b"") -> str:
+def add_draft(xlsx_bytes: bytes, filename: str, pdf_key: str = "", pdf_bytes: bytes = b"", csv_bytes: bytes = b"") -> str:
     """pdf_bytes 를 주면(📤 PDF 로 올린 견적서의 원본) 변환하지 않고 그 PDF 를 첨부한다."""
     now = time.time()
     draft_id = uuid.uuid4().hex
     with _drafts_lock:
         for key in [k for k, d in _drafts.items() if now - d["at"] > DRAFT_TTL_SEC]:
             _drafts.pop(key, None)
-        _drafts[draft_id] = {"at": now, "data": xlsx_bytes, "filename": filename, "pdf_key": pdf_key, "pdf": pdf_bytes}
+        _drafts[draft_id] = {"at": now, "data": xlsx_bytes, "filename": filename, "pdf_key": pdf_key, "pdf": pdf_bytes, "csv": csv_bytes}
     return draft_id
 
 
@@ -210,20 +216,20 @@ def _split_addrs(text: str) -> list[str]:
 
 
 def send_draft(draft_id: str, to: str, cc: str, subject: str, body: str, attach: list[str]) -> dict[str, Any]:
-    """attach: 첨부 형식 목록 ("xlsx", "pdf"). 하나 이상 골라야 한다."""
+    """attach: 첨부 형식 목록 ("pdf", "xlsx", "csv"). 하나 이상 골라야 한다."""
     with _drafts_lock:
         draft = _drafts.get(draft_id)
     if not draft:
-        raise LookupError("첨부할 견적서가 만료되었습니다. 견적서의 [이메일]을 다시 눌러 주세요.")
+        raise LookupError("첨부할 서류가 만료되었습니다. [이메일]을 다시 눌러 주세요.")
     account = get_account()
     if not account["configured"]:
         raise PermissionError("보내는 Gmail 계정이 설정되어 있지 않습니다.")
     to_list, cc_list = _split_addrs(to), _split_addrs(cc)
     if not to_list:
         raise ValueError("받는 사람 이메일을 입력해 주세요.")
-    kinds = [k for k in ("xlsx", "pdf") if k in (attach or [])]
+    kinds = [k for k in ("pdf", "xlsx", "csv") if k in (attach or [])]
     if not kinds:
-        raise ValueError("첨부 형식(Excel · PDF)을 하나 이상 골라 주세요.")
+        raise ValueError("첨부 형식(PDF · Excel · CSV)을 하나 이상 골라 주세요.")
     pdf_bytes = b""
     if "pdf" in kinds:
         # 계정 확인 뒤에 만든다: Excel 변환은 몇 초 걸린다. 변환 실패는 RuntimeError 로 그대로 올린다.
@@ -234,7 +240,7 @@ def send_draft(draft_id: str, to: str, cc: str, subject: str, body: str, attach:
     msg["To"] = ", ".join(to_list)
     if cc_list:
         msg["Cc"] = ", ".join(cc_list)
-    msg["Subject"] = (subject or "").strip() or "견적서"
+    msg["Subject"] = (subject or "").strip() or draft["filename"].rsplit(".", 1)[0]
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid()
     msg.set_content(body or "")
@@ -252,6 +258,9 @@ def send_draft(draft_id: str, to: str, cc: str, subject: str, body: str, attach:
             subtype="pdf",
             filename=draft["filename"].rsplit(".", 1)[0] + ".pdf",
         )
+    if "csv" in kinds:
+        # 글자 그대로(BOM 포함) 보내려고 text 가 아닌 바이트로 붙인다
+        msg.add_attachment(draft["csv"], maintype="text", subtype="csv", filename=draft["filename"].rsplit(".", 1)[0] + ".csv")
     smtp = _login(account["user"], _password())
     try:
         smtp.send_message(msg)
