@@ -43,7 +43,7 @@
           <button type="button" id="btnNavExtraOpt" class="btn btn-outline btn-sm" title="모니터 · 키.마 · RAM · 세팅비 · 단가표시 · 마진 · 사용자 추가 품목을 정합니다. 메인창 ③ 줄에는 고른 것만 표시됩니다">
             ➕ 추가옵션
           </button>
-          <button type="button" id="btnNavWish" class="btn btn-outline btn-sm" title="견적 카드 · 모니터/키.마 목록에서 ☆ 로 찜한 상품. 찜할 때 가격과 지금 컴퓨존 가격을 비교하고 📦 견적 바구니에 담습니다">
+          <button type="button" id="btnNavWish" class="btn btn-outline btn-sm" title="견적 카드 · 모니터/키.마 목록에서 [찜]으로 고른 상품. 찜할 때 가격과 지금 컴퓨존 가격을 비교하고 📦 견적 바구니에 담습니다">
             ⭐ 찜 <span id="wishCount" class="archive-count hidden">0</span>
           </button>
           <button type="button" id="btnNavBasket" class="btn btn-outline btn-sm" title="여러 상품을 모아 📝 작성본(견적서 한 장)으로 만드는 견적 바구니">
@@ -56,7 +56,7 @@
         <span class="hero-date nav-date" title="견적 기준일"><strong id="quoteDate">{{ today }}</strong></span>
       </div>
       <div class="nav-links">
-        <button type="button" id="btnNetworkShare" class="btn btn-outline btn-sm" data-tip="네트워크 접속 주소" title="다른 컴퓨터에서 접속할 수 있는 네트워크 IP 주소를 확인하고 복사합니다">
+        <button type="button" id="btnNetworkShare" class="btn btn-outline btn-sm" data-short="접속" data-tip="네트워크 접속 주소" title="다른 컴퓨터에서 접속할 수 있는 네트워크 IP 주소를 확인하고 복사합니다">
           🌐 <span id="networkIpText">{{ lan_ip }}:{{ port }}</span>
         </button>
         <button type="button" id="btnOpenCalc" class="btn btn-outline btn-sm" title="견적 창 밖에 작은 계산기를 띄웁니다. 다른 모니터로도 옮길 수 있습니다">
@@ -181,7 +181,7 @@
         <button class="btn btn-apple btn-lg apple-cat-btn" data-cat="apple_all">
           <span class="btn-icon">🌟</span> Apple 전제품 통합
         </button>
-        <button id="btnAppleRefresh" class="btn btn-outline-danger btn-lg" title="애플 공식 홈페이지 실시간 크롤링 및 이전 데이터 완전 초기화" style="border-color: #ff4d4f; color: #ff7875;">
+        <button id="btnAppleRefresh" class="btn btn-outline-danger btn-lg" title="애플 공식 홈페이지 실시간 크롤링 및 이전 데이터 완전 초기화">
           <span class="btn-icon">🔄</span> 공홈 실시간 새로고침
         </button>
       </div>
@@ -199,7 +199,7 @@
 
       <div id="error" class="error-box hidden"></div>
       <div id="catalogWarn" class="catalog-warn hidden" role="status">
-        <button type="button" id="catalogWarnClose" class="catalog-warn-close" aria-label="경고 닫기">✕</button>
+        <button type="button" id="catalogWarnClose" class="catalog-warn-close" aria-label="경고 닫기">✕ 닫기</button>
         <strong>⚠️ Apple 공식몰 수집 상태 점검</strong>
         <ul id="catalogWarnList"></ul>
       </div>
@@ -476,7 +476,7 @@
             </div>
             <button type="button" class="btn btn-sm btn-outline settings-tab" data-tab="extraopt" role="tab" title="모니터 · 키.마 · RAM · 세팅비 · 단가표시 · 마진 · 사용자 추가 품목을 정합니다(맨 위 ➕ 추가옵션 창과 같음)">➕ 추가옵션</button>
           </div>
-          <!-- 지금 보고 있는 탭 이름. 탭 버튼은 이모지만 보이므로 여기 글자로 크게 보여 준다 (switchSettingsTab 이 바꿈) -->
+          <!-- 지금 보고 있는 탭 이름. 여기 글자로 크게 보여 준다 (switchSettingsTab 이 바꿈) -->
           <div id="settingsCurrent" class="settings-current" aria-live="polite">
             <strong id="settingsCurrentTitle"></strong>
             <span id="settingsCurrentDesc" class="settings-current-desc"></span>
@@ -609,7 +609,7 @@
               <span id="custCount" class="qa-stats"></span>
               <div class="set-search">
                 <input type="text" id="custSearch" class="tr-inp qa-search" placeholder="상호 · 담당자 · 연락처 · 주소 검색" autocomplete="off" />
-                <button type="button" class="btn btn-primary btn-sm set-search-go" data-for="custSearch" title="입력한 단어로 목록을 걸러 봅니다 (Enter)">🔍 검색</button><button type="button" class="btn btn-outline btn-sm set-search-clear" data-for="custSearch" title="검색어를 지우고 전체 목록을 봅니다">✕</button>
+                <button type="button" class="btn btn-primary btn-sm set-search-go" data-for="custSearch" title="입력한 단어로 목록을 걸러 봅니다 (Enter)">🔍 검색</button><button type="button" class="btn btn-outline btn-sm set-search-clear" data-for="custSearch" title="검색어를 지우고 전체 목록을 봅니다">✕ 지움</button>
               </div>
               <div class="cust-book-head-right">
                 <button type="button" id="custBtnImport" class="btn btn-outline btn-sm" title="정리된 거래처 목록 Excel(.xlsx) · CSV 파일을 올려 상호 · 담당자 · 연락처 · 이메일 · 주소를 뽑아 한 번에 등록합니다 (같은 상호는 갱신)">📤 엑셀 가져오기</button>
@@ -621,7 +621,7 @@
             <div class="tr-list-table-wrap cust-table-wrap">
               <table class="tr-list-table cust-table">
                 <thead>
-                  <tr><th style="width: 20%;">상호명</th><th style="width: 11%;">담당자</th><th style="width: 12%;">연락처</th><th style="width: 18%;">이메일</th><th>주소</th><th style="width: 110px;">관리</th></tr>
+                  <tr><th style="width: 20%;">상호명</th><th style="width: 11%;">담당자</th><th style="width: 12%;">연락처</th><th style="width: 18%;">이메일</th><th>주소</th><th style="width: 140px;">관리</th></tr>
                 </thead>
                 <tbody id="custTbody"></tbody>
               </table>
@@ -636,7 +636,7 @@
             <button type="button" id="mqBtnToggleForms" class="btn btn-primary btn-sm" aria-expanded="false" title="폼1~8 중 하나를 골라 빈 견적에 품목을 직접 적어 견적서를 만듭니다">➕ 새 견적 만들기</button>
             <div class="set-search">
               <input type="text" id="qaSearch" class="tr-inp qa-search" placeholder="거래처 · 제목 · 모델 · 파일명 검색" />
-              <button type="button" class="btn btn-primary btn-sm set-search-go" data-for="qaSearch" title="입력한 단어로 목록을 걸러 봅니다 (Enter)">🔍 검색</button><button type="button" class="btn btn-outline btn-sm set-search-clear" data-for="qaSearch" title="검색어를 지우고 전체 목록을 봅니다">✕</button>
+              <button type="button" class="btn btn-primary btn-sm set-search-go" data-for="qaSearch" title="입력한 단어로 목록을 걸러 봅니다 (Enter)">🔍 검색</button><button type="button" class="btn btn-outline btn-sm set-search-clear" data-for="qaSearch" title="검색어를 지우고 전체 목록을 봅니다">✕ 지움</button>
             </div>
             <div class="hub-filter" role="group" aria-label="구분">
               <button type="button" class="btn btn-sm btn-primary hub-filter-btn" data-kind="all">🗃️ 전체 <span data-hub-count="all">0</span></button>
@@ -684,7 +684,7 @@
           <div class="tr-list-toolbar">
             <div class="tr-list-search">
               <input type="text" id="trSearchInput" class="tr-inp" placeholder="고객명, 연락처, 접수번호 검색..." />
-              <button type="button" class="btn btn-primary btn-sm set-search-go" data-for="trSearchInput" title="입력한 단어로 목록을 걸러 봅니다 (Enter)">🔍 검색</button><button type="button" class="btn btn-outline btn-sm set-search-clear" data-for="trSearchInput" title="검색어를 지우고 전체 목록을 봅니다">✕</button>
+              <button type="button" class="btn btn-primary btn-sm set-search-go" data-for="trSearchInput" title="입력한 단어로 목록을 걸러 봅니다 (Enter)">🔍 검색</button><button type="button" class="btn btn-outline btn-sm set-search-clear" data-for="trSearchInput" title="검색어를 지우고 전체 목록을 봅니다">✕ 지움</button>
             </div>
             <span id="trListStats" class="qa-stats"></span>
             <div class="qa-toolbar-right">
@@ -722,7 +722,7 @@
             <button type="button" id="tsBtnNew" class="btn btn-primary btn-sm" title="빈 거래명세표를 새로 작성합니다 (견적 카드의 🧾 버튼이나 작성 창의 📝 작성본 불러오기로 품목을 가져올 수 있습니다)">➕ 새 거래명세서</button>
             <div class="set-search">
               <input type="text" id="tsSearch" class="tr-inp qa-search" placeholder="번호 · 거래처 · 제목 · 인수자 검색" />
-              <button type="button" class="btn btn-primary btn-sm" id="tsSearchGo" title="입력한 단어로 목록을 걸러 봅니다 (Enter)">🔍 검색</button><button type="button" class="btn btn-outline btn-sm" id="tsSearchClear" title="검색어를 지우고 전체 목록을 봅니다">✕</button>
+              <button type="button" class="btn btn-primary btn-sm" id="tsSearchGo" title="입력한 단어로 목록을 걸러 봅니다 (Enter)">🔍 검색</button><button type="button" class="btn btn-outline btn-sm" id="tsSearchClear" title="검색어를 지우고 전체 목록을 봅니다">✕ 지움</button>
             </div>
             <div class="hub-filter" role="group" aria-label="서명 상태">
               <button type="button" class="btn btn-sm btn-primary ts-filter-btn" data-ts-filter="all" title="모든 거래명세서">🗃️ 전체 <span class="archive-count" data-ts-count="all">0</span></button>

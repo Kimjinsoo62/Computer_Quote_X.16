@@ -97,7 +97,7 @@ function renderMemoList() {
     const n = m.images?.length || 0;
     return `<li class="memo-item${memoCur?.id === m.id ? " is-active" : ""}" data-id="${escapeHtml(m.id)}">
       <div class="memo-item-top">
-        <button type="button" class="memo-item-pin${m.pinned ? " on" : ""}" data-pin="${escapeHtml(m.id)}" title="${m.pinned ? "고정 풀기" : "맨 위에 고정"}">📌</button>
+        <button type="button" class="memo-item-pin${m.pinned ? " on" : ""}" data-pin="${escapeHtml(m.id)}" title="${m.pinned ? "고정 풀기" : "맨 위에 고정"}">📌 고정</button>
         <span class="memo-item-title">${escapeHtml(memoLabel(m))}</span>
         ${n ? `<span class="memo-item-img" title="그림 ${n}장">🖼️${n}</span>` : ""}
       </div>
@@ -112,7 +112,7 @@ function renderMemoImages() {
   box.innerHTML = memoImgs.map((img, i) => `
     <figure class="memo-thumb${img.data ? " is-new" : ""}" data-idx="${i}" title="${escapeHtml(img.name || "")} — 클릭하면 크게 봅니다">
       <img src="${escapeHtml(memoImgSrc(img))}" alt="" loading="lazy" />
-      <button type="button" class="memo-thumb-x" data-del="${i}" title="이 그림 빼기">✕</button>
+      <button type="button" class="memo-thumb-x" data-del="${i}" title="이 그림 빼기">✕ 빼기</button>
       <figcaption>${escapeHtml(img.name || "")}</figcaption>
     </figure>`).join("");
   $("#memoImgHint")?.classList.toggle("hidden", memoImgs.length > 0);

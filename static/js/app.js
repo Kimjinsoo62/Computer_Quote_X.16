@@ -564,7 +564,7 @@ function summaryCardHtml(q, i) {
         : (q.price_source === "apple_cto" ? "● Apple 공식몰 + CTO" : "● Apple 공식몰 현재 판매가"))
       : "● 기본가/캐시");
   return `
-    <div class="summary-card ${i === activeTab ? "active" : ""}" data-index="${i}">
+    <div class="summary-card ${apple ? "is-apple" : ""} ${i === activeTab ? "active" : ""}" data-index="${i}">
       <span class="tier-badge ${badgeClass(q.tier_key)}">${q.tab_label || q.tier}</span>
       <h3>${escapeHtml(q.model)}</h3>
       <p class="model">${escapeHtml(q.description)}</p>
@@ -652,7 +652,7 @@ function compuzoneCardActionsHtml(q, i) {
   if (!CARD_MORE_COLLAPSED) return `<div class="card-actions">${main}${more}</div>`;
   return `
       <div class="card-actions card-actions-main">${main}
-        <button type="button" class="btn btn-sm btn-outline btn-card-more" data-ib-skip aria-expanded="false" title="⋯ 더보기 — 상품상세 · 다나와 · 쿠팡 · 번개장터 · 중고나라 · 거래명세서 버튼 줄을 펼치고 접습니다">⋯</button>
+        <button type="button" class="btn btn-sm btn-outline btn-card-more" data-ib-skip aria-expanded="false" title="⋯ 더보기 — 상품상세 · 다나와 · 쿠팡 · 번개장터 · 중고나라 · 거래명세서 버튼 줄을 펼치고 접습니다">⋯ 더보기</button>
       </div>
       <div class="card-actions card-more hidden">${more}
       </div>`;
@@ -822,20 +822,20 @@ function wbWished(key) {
 
 function wbCardButtonsHtml(q, i) {
   return `
-        <button type="button" class="btn btn-sm btn-outline btn-wish" data-index="${i}" data-ib-skip title="☆ 찜 — 이 상품을 지금 화면 가격 · 사양으로 ⭐ 찜 목록에 남깁니다(다시 누르면 빠짐)">☆</button>
-        <button type="button" class="btn btn-sm btn-outline btn-basket-add" data-index="${i}" data-ib-skip title="📦 견적 바구니에 담기 — 본체 1줄(화면 가격) + 사양 줄. 바구니에서 여러 상품을 모아 작성본 한 장으로 만듭니다">📦</button>`;
+        <button type="button" class="btn btn-sm btn-outline btn-wish" data-index="${i}" data-ib-skip title="☆ 찜 — 이 상품을 지금 화면 가격 · 사양으로 ⭐ 찜 목록에 남깁니다(다시 누르면 빠짐)">☆ 찜</button>
+        <button type="button" class="btn btn-sm btn-outline btn-basket-add" data-index="${i}" data-ib-skip title="📦 견적 바구니에 담기 — 본체 1줄(화면 가격) + 사양 줄. 바구니에서 여러 상품을 모아 작성본 한 장으로 만듭니다">📦 담기</button>`;
 }
 
 /** 화면의 ☆ 버튼들(카드 · 고르기 목록)을 지금 찜 목록에 맞춘다 */
 function wbSyncWishButtons() {
   document.querySelectorAll(".btn-wish[data-index]").forEach((b) => {
     const on = wbWished(wbFromCard(Number(b.dataset.index))?.key);
-    b.textContent = on ? "★" : "☆";
+    b.textContent = on ? "★ 찜" : "☆ 찜";
     b.classList.toggle("is-wished", on);
   });
   document.querySelectorAll(".cx-wish[data-pno]").forEach((b) => {
     const on = wbWished(`cz:${b.dataset.pno}`);
-    b.textContent = on ? "★" : "☆";
+    b.textContent = on ? "★ 찜" : "☆ 찜";
     b.classList.toggle("is-wished", on);
   });
 }
@@ -914,7 +914,7 @@ async function addToBasket(rows, btn, cardIndex) {
   try {
     if (cardIndex != null) rows = [(await wbStashCard(cardIndex, wbFromCard(cardIndex))).row];
     wbApply(await wbCall("/api/basket/add", "POST", { rows }));
-    wbFlash(btn, btn && btn.textContent.trim().length <= 2 ? "✔" : "✔ 담음");
+    wbFlash(btn, "✔ 담음");
   } catch (e) {
     if (btn) btn.disabled = false;
     alert("⚠️ 견적 바구니에 담지 못했습니다: " + e.message);
@@ -962,7 +962,7 @@ function renderWbWish() {
   const tb = $("#wbWishRows");
   if (!tb) return;
   if (!wbState.wish.length) {
-    tb.innerHTML = `<tr><td colspan="7" class="wb-empty">찜한 상품이 없습니다. 견적 카드나 모니터 · 키.마 · RAM 고르기 목록의 ☆ 를 눌러 보세요.</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="7" class="wb-empty">찜한 상품이 없습니다. 견적 카드나 모니터 · 키.마 · RAM 고르기 목록의 [찜] 버튼을 눌러 보세요.</td></tr>`;
     return;
   }
   tb.innerHTML = wbState.wish.map((w) => {
@@ -978,7 +978,7 @@ function renderWbWish() {
         <td><input type="text" class="wb-note" data-id="${id}" value="${escapeHtml(w.note || "")}" maxlength="300" placeholder="메모 (예: ○○사 관심)" /></td>
         <td class="wb-act">${wbViewButton(w.row, `data-id="${id}"`)}
           <button type="button" class="btn btn-primary btn-xs" data-wb="put" data-id="${id}" title="이 상품을 📦 견적 바구니에 담습니다(찜할 때 가격)">📦 담기</button>
-          <button type="button" class="btn btn-shutdown btn-xs" data-wb="unwish" data-id="${id}" title="찜 목록에서 뺍니다">✕</button>
+          <button type="button" class="btn btn-shutdown btn-xs" data-wb="unwish" data-id="${id}" title="찜 목록에서 뺍니다">✕ 빼기</button>
         </td>
       </tr>`;
   }).join("");
@@ -1015,9 +1015,9 @@ function renderWbBasket() {
         <td class="wb-num" data-amt="${i}">${fmt((r.qty || 1) * (r.unit_price || 0))}</td>
         <td title="${escapeHtml(quote ? wbItemsText(items) : "한 줄 품목")}">${quote ? `<label class="wb-spec"><input type="checkbox" data-k="expand" data-i="${i}" ${r.expand !== false ? "checked" : ""} /> ${items.length}줄</label>` : `<span class="wb-muted">-</span>`}</td>
         <td class="wb-act">${wbViewButton(r, `data-i="${i}"`)}
-          <button type="button" class="btn btn-outline btn-xs" data-wb="up" data-i="${i}" ${i ? "" : "disabled"} title="위로">▲</button>
-          <button type="button" class="btn btn-outline btn-xs" data-wb="down" data-i="${i}" ${i < rows.length - 1 ? "" : "disabled"} title="아래로">▼</button>
-          <button type="button" class="btn btn-shutdown btn-xs" data-wb="del" data-i="${i}" title="이 줄 빼기">✕</button>
+          <button type="button" class="btn btn-outline btn-xs" data-wb="up" data-i="${i}" ${i ? "" : "disabled"} title="위로">▲ 위</button>
+          <button type="button" class="btn btn-outline btn-xs" data-wb="down" data-i="${i}" ${i < rows.length - 1 ? "" : "disabled"} title="아래로">▼ 아래</button>
+          <button type="button" class="btn btn-shutdown btn-xs" data-wb="del" data-i="${i}" title="이 줄 빼기">✕ 빼기</button>
         </td>
       </tr>`;
     }).join("");
@@ -2288,7 +2288,7 @@ function hubRowHtml(r) {
           ${origin}
           ${cart}
           ${e.source_pdf ? `<button type="button" class="btn btn-xs btn-outline" data-act="srcpdf" data-kind="archive" data-id="${id}" title="올린 원본 PDF(${escapeHtml(e.source_file || "")})를 새 탭으로 엽니다">📄 PDF</button>` : ""}
-          <button type="button" class="btn btn-xs btn-outline" data-act="dir" data-kind="archive" data-id="${id}" ${dis} title="서버 PC 탐색기에서 이 파일을 선택해 보여 줍니다">📂</button>
+          <button type="button" class="btn btn-xs btn-outline" data-act="dir" data-kind="archive" data-id="${id}" ${dis} title="서버 PC 탐색기에서 이 파일을 선택해 보여 줍니다">📂 폴더</button>
           ${HUB_STMT_BTN("archive", id, e.missing && !e.items?.length && !src ? "disabled" : "")}
           <button type="button" class="btn btn-xs btn-shutdown" data-act="del" data-kind="archive" data-id="${id}" title="보관 파일 삭제">✕ 삭제</button>
         </div>
@@ -3122,7 +3122,7 @@ function monitorRowsHtml() {
       <a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(it.pno)}" target="_blank" rel="noopener" title="${escapeHtml(it.name)}">${escapeHtml(it.name)}</a>
       <span class="mon-price"><b>${fmt(separateMarginUnit(it.price, m))}</b> <span class="xo-hint">(컴퓨존 ${fmt(it.price)} + M,K ${m}%)</span></span>
       <select class="mon-qty" data-pno="${it.pno}" title="수량">${Array.from({ length: XP_MONITOR_MAX_QTY }, (_, i) => i + 1).map((n) => `<option value="${n}"${n === it.qty ? " selected" : ""}>${n}대</option>`).join("")}</select>
-      <button type="button" class="btn btn-outline btn-xs mon-del" data-pno="${it.pno}" data-ib-skip title="이 모니터만 뺍니다">✕</button>
+      <button type="button" class="btn btn-outline btn-xs mon-del" data-pno="${it.pno}" data-ib-skip title="이 모니터만 뺍니다">✕ 빼기</button>
     </div>`).join("");
 }
 
@@ -3216,7 +3216,7 @@ function renderXoCustomRows() {
       <td><input type="text" class="xo-c-name" data-i="${i}" value="${escapeHtml(r.name || "")}" maxlength="200" placeholder="품명 (예: 무선 공유기)" /></td>
       <td><input type="number" class="xo-c-price" data-i="${i}" value="${escapeHtml(String(r.price ?? ""))}" step="1000" placeholder="0" /></td>
       <td><input type="number" class="xo-c-qty" data-i="${i}" value="${escapeHtml(String(r.qty || 1))}" min="1" max="99" /></td>
-      <td><button type="button" class="btn btn-outline btn-sm xo-c-del" data-i="${i}" title="이 줄 지우기">✕</button></td>
+      <td><button type="button" class="btn btn-outline btn-sm xo-c-del" data-i="${i}" title="이 줄 지우기">✕ 삭제</button></td>
     </tr>`).join("");
   $("#xoCustomAdd").disabled = xoCustomDraft.length >= XO_CUSTOM_MAX;
 }
@@ -4070,7 +4070,7 @@ function renderCustomers() {
       <td>
         <div class="qa-actions">
           <button type="button" class="btn btn-sm btn-primary cust-apply" data-id="${escapeHtml(c.id)}" title="불러온 뒤 바로 저장해 견적서에 적용합니다">✔ 적용</button>
-          <button type="button" class="btn btn-sm btn-outline cust-del" data-id="${escapeHtml(c.id)}" title="거래처 목록에서 삭제">✕</button>
+          <button type="button" class="btn btn-sm btn-outline cust-del" data-id="${escapeHtml(c.id)}" title="거래처 목록에서 삭제">✕ 삭제</button>
         </div>
       </td>
     </tr>`).join("");
@@ -6153,7 +6153,7 @@ function renderTrTaskRows(tasks = [], minRows = 1) {
       <td><input type="text" class="tr-inp tr-task-desc" value="${escapeHtml(task.description || '')}" placeholder="작업 내용" /></td>
       <td><input type="text" class="tr-inp tr-task-parts" value="${escapeHtml(task.parts || '')}" placeholder="부품 / 자재" /></td>
       <td class="tr-col-cost"><input type="text" inputmode="numeric" class="tr-inp tr-task-cost" style="text-align:right;" value="${task.cost ? Number(task.cost).toLocaleString("ko-KR") : ''}" placeholder="0" oninput="formatTrCostInput(this)" /></td>
-      <td class="tr-col-act no-print"><button type="button" class="tr-task-del-btn" title="이 행 삭제" onclick="deleteTrTaskRow(${idx})"${items.length <= 1 ? " disabled" : ""}>✕</button></td>
+      <td class="tr-col-act no-print"><button type="button" class="tr-task-del-btn" title="이 행 삭제" onclick="deleteTrTaskRow(${idx})"${items.length <= 1 ? " disabled" : ""}>삭제</button></td>
     `;
     tbody.appendChild(tr);
   });
@@ -7061,7 +7061,7 @@ function renderExtraList(data) {
       <td class="cx-name"><a href="${escapeHtml(it.url)}" target="_blank" rel="noopener" title="컴퓨존 상품 페이지 열기">${escapeHtml(it.name)}</a><div class="cx-spec">${escapeHtml(it.spec || "")}</div></td>
       <td class="cx-price">${priceCell(it)}</td>
       <td class="cx-act"><button type="button" class="btn btn-primary btn-sm cx-pick" data-pno="${it.pno}" data-ib-skip${kind === "monitor" && curPnos.has(String(it.pno)) ? " disabled" : ""}>${curPnos.has(String(it.pno)) ? "✔ 선택됨" : "선택"}</button>
-        <div class="cx-wb"><button type="button" class="btn btn-outline btn-xs cx-wish" data-pno="${it.pno}" data-ib-skip title="☆ 찜 — 이 상품을 지금 단가로 ⭐ 찜 목록에 남깁니다(다시 누르면 빠짐)">☆</button><button type="button" class="btn btn-outline btn-xs cx-basket" data-pno="${it.pno}" data-ib-skip title="📦 견적 바구니에 이 단가로 한 줄 담습니다(견적 카드에는 넣지 않음)">📦</button></div></td>
+        <div class="cx-wb"><button type="button" class="btn btn-outline btn-xs cx-wish" data-pno="${it.pno}" data-ib-skip title="☆ 찜 — 이 상품을 지금 단가로 ⭐ 찜 목록에 남깁니다(다시 누르면 빠짐)">☆ 찜</button><button type="button" class="btn btn-outline btn-xs cx-basket" data-pno="${it.pno}" data-ib-skip title="📦 견적 바구니에 이 단가로 한 줄 담습니다(견적 카드에는 넣지 않음)">📦 담기</button></div></td>
     </tr>`).join("") || `<tr><td colspan="4" class="cx-empty">상품이 없습니다. 검색어나 분류를 바꿔 보세요.</td></tr>`;
   $("#cxList").querySelectorAll(".cx-pick").forEach((b) => {
     const it = data.items.find((x) => String(x.pno) === b.dataset.pno);
@@ -7648,7 +7648,7 @@ function renderMqRows(items = []) {
     }
   };
   tbody.innerHTML = rows.slice(0, MQ_MAX_ROWS).map((it, idx) =>
-    `<tr class="mq-row">${cfg.cols.map((k) => cell(k, it, idx)).join("")}<td class="mqp-x"><button type="button" class="mqp-del" data-idx="${idx}" title="이 행 삭제">✕</button></td></tr>`).join("");
+    `<tr class="mq-row">${cfg.cols.map((k) => cell(k, it, idx)).join("")}<td class="mqp-x"><button type="button" class="mqp-del" data-idx="${idx}" title="이 행 삭제">삭제</button></td></tr>`).join("");
   const addBtn = $("#mqBtnAddRow");
   if (addBtn) addBtn.disabled = rows.length >= MQ_MAX_ROWS;
   calcMqTotal();
@@ -8153,7 +8153,7 @@ function renderTsList() {
       ? `<span class="ts-badge ts-badge-ok">✅ 서명완료</span> ${escapeHtml(s.signer || "")}${s.signed_date ? ` <small>${escapeHtml(s.signed_date)}</small>` : ""}`
       : `<span class="ts-badge ts-badge-wait">⏳ 미서명</span>`;
     const file = s.signed_file
-      ? `<button type="button" class="btn btn-xs btn-outline" data-ts-act="view" data-id="${id}" title="보관된 서명본(${escapeHtml(s.signed_file_orig || s.signed_file)})을 새 탭으로 엽니다">📎</button>`
+      ? `<button type="button" class="btn btn-xs btn-outline" data-ts-act="view" data-id="${id}" title="보관된 서명본(${escapeHtml(s.signed_file_orig || s.signed_file)})을 새 탭으로 엽니다">📎 서명본</button>`
       : "";
     return `<tr data-id="${id}">
       <td>${escapeHtml(s.issue_date || "")}</td>
@@ -8232,7 +8232,7 @@ function tsRowHtml(it, idx) {
     <td><input type="text" class="tr-inp num" data-k="qty" inputmode="numeric" value="${it?.qty ?? ""}" /></td>
     <td><input type="text" class="tr-inp num" data-k="unit_price" inputmode="numeric" value="${unit}" /></td>
     <td class="num ts-amount">0</td>
-    <td><button type="button" class="tr-task-del-btn ts-del" data-idx="${idx}" title="이 행 삭제">✕</button></td>
+    <td><button type="button" class="tr-task-del-btn ts-del" data-idx="${idx}" title="이 행 삭제">삭제</button></td>
   </tr>`;
 }
 

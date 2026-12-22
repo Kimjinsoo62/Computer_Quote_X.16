@@ -1,12 +1,12 @@
-/* 아이콘 메뉴 — 이모지로 시작하는 메뉴 버튼의 한글 글자를 숨기고 이모지만 보여 준다.
- * 마우스를 올리면 한글 제목(+ 원래 title 설명)을 작은 말풍선으로 바로 보여 준다.
+/* 메뉴 버튼 짧은 이름 — 이모지로 시작하는 메뉴 버튼을 최소한의 단어로 보여 준다(예: "📋 작업내역서" → 작업내역).
+ * 마우스를 올리면 원래 한글 제목(+ title 설명)을 작은 말풍선으로 바로 보여 준다.
  *
  * - 대상: button, a.btn, .store-tab 중 글자가 이모지로 시작하는 것 (화면 전체, 나중에 생긴 버튼 포함)
- * - 한글 글자는 지우지 않고 <span class="ib-label">로 감싸 CSS 로 숨긴다. 그래서 app.js 가
- *   라벨 span(#monitorToggleLabel 등)이나 버튼 textContent 를 바꿔도 그대로 동작하고,
- *   말풍선은 마우스를 올린 그 순간의 글자를 읽는다.
+ * - 원래 글자는 지우지 않고 <span class="ib-label">로 감싸 CSS 로 숨기고, 짧은 이름은 data-ib-short 에 넣어
+ *   CSS ::after 로 그린다. 그래서 app.js 가 라벨 span(#networkIpText 등)이나 버튼 textContent 를 읽고 바꿔도 그대로 동작한다.
+ * - 짧은 이름: 버튼의 data-short → 아래 SHORT 표 → 원래 글자 그대로. 긴 이름의 버튼을 새로 만들면 SHORT 에 한 줄 더한다.
+ * - 앞의 이모지는 글자가 같이 있으면 숨기고(.ib-ico, stripIcon — 아래 제외 대상 버튼도 포함), 이모지만 있는 버튼은 그대로 보인다.
  * - 데이터 표시(마진 · 건수 배지 · 포함/제외 토글 상태)는 IB_KEEP 으로 계속 보이게 둔다.
- *   📇 거래처명 · 🌐 IP 주소는 숨기고 말풍선에 보여 준다.
  * - 제외: 게임/해상도 카드 · 서식 카드 · 견적 탭 · 폼 탭 등 내용 카드, 견적 카테고리 줄(.hero-actions),
  *   ⚙️ 설정 창(#settingsModal) 안의 탭 · 도구 · 목록 버튼(IB_SKIP), 또는 data-ib-skip.
  * - data-tip="제목" 을 주면 그 글자를 말풍선 제목으로 쓰고, 숨긴 글자가 있으면 뒤에 붙인다(예: "네트워크 접속 주소 192.168.0.13:8090").
@@ -15,11 +15,33 @@
   "use strict";
 
   const IB_CANDIDATE = "button, a.btn, .store-tab";
-  // #settingsModal: 설정 창은 탭 · 도구 · 목록 버튼이 많아 이모지만으로는 알아보기 어려워 한글을 그대로 보인다
+  // #settingsModal 등: 원래 글자를 줄이지 않고 그대로 보이는 곳
   const IB_SKIP = ".game-card, .resolution-card, .mq-form-card, .tab-btn, .fg-tab, .game-step-tab, .game-chip-x, .cq-preset-btn, .cq-chip, .custom-quote-panel button, .hero-actions button, .cq-swap-open, .cq-swap-panel button, #settingsModal button, #fullBackupModal button, #extraOptModal button, #wishBasketModal button, [data-ib-skip]";
   const IB_KEEP = ".ib-keep, #marginCycleLabel, .archive-count, [data-hub-count]";
   // 맨 앞 이모지(변형 선택자 · ZWJ 결합 포함) + 메뉴에 쓰는 기호
-  const LEAD_RE = /^\s*((?:\p{Extended_Pictographic}|[✕×↺⬅＋←])(?:️|‍(?:\p{Extended_Pictographic}))*)/u;
+  const LEAD_RE = /^\s*((?:\p{Extended_Pictographic}|[✕×↺⬅＋←☆★⋯▲▼])(?:️|‍(?:\p{Extended_Pictographic}))*)/u;
+
+  // 원래 글자 → 버튼에 보일 최소한의 단어 (여기 없으면 원래 글자를 그대로 보인다)
+  const SHORT = {
+    "라이트 모드": "라이트", "다크 모드": "다크",
+    "작업내역서": "작업내역", "거래명세서": "명세서", "추가옵션": "옵션", "견적바구니": "바구니", "사용설명서": "설명서",
+    "컴퓨존 조립PC": "컴퓨존", "Apple Store (애플스토어)": "Apple",
+    "리스트로보기": "리스트", "카드로보기": "카드",
+    "견적서 만들기": "견적서", "엑셀 견적서": "견적서", "상품상세": "상세", "구입하기": "구입", "사양 CTO 수정": "CTO", "쿠팡검색": "쿠팡",
+    "새로 작성": "새로", "저장하기": "저장", "Excel 다운로드": "Excel", "저장 (로그인 확인)": "저장",
+    "내역서 작성 / 수정": "작성", "저장된 내역 목록 (설정)": "목록", "폴더 지정": "폴더지정", "폴더 열기": "폴더", "종이 인쇄 / PDF 출력": "인쇄",
+    "기본 견적처": "기본", "거래처 목록에 저장": "거래처 저장", "편집으로": "편집", "미리보기 · 인쇄": "미리보기",
+    "서명본 올리기": "서명본", "서명본 보기": "보기", "서명본 삭제": "삭제",
+    "서식 목록": "목록", "크게 보기": "크게", "기본 사양 복원": "복원", "CTO 구성 적용": "적용",
+    "앱 비밀번호 가져오는 법": "도움말", "2단계 인증 설정 열기": "2단계 인증", "앱 비밀번호 만들기 열기": "비밀번호 만들기",
+  };
+
+  /** 버튼에 보일 짧은 이름 */
+  function shortLabel(btn) {
+    if (btn.dataset.short) return btn.dataset.short;
+    const full = hiddenLabel(btn).replace(/\s*↗$/, "");
+    return SHORT[full] || full;
+  }
 
   function leadingIcon(text) {
     const m = LEAD_RE.exec(text || "");
@@ -40,6 +62,7 @@
     if (!leadingIcon(text)) {
       // "저장 중…" 처럼 잠깐 이모지 없는 글자가 들어오면 그대로 보여 준다
       btn.classList.remove("ib");
+      btn.removeAttribute("data-ib-short");
       return;
     }
     let iconDone = false;
@@ -71,6 +94,9 @@
       }
     }
     btn.classList.add("ib");
+    const short = shortLabel(btn);
+    if (short) btn.setAttribute("data-ib-short", short);
+    else btn.removeAttribute("data-ib-short");
     // 숨긴 글자는 화면낭독기도 못 읽으므로 aria-label 로 넘긴다 (원래 있던 aria-label 은 그대로, 라벨이 바뀌면 갱신)
     if (!btn.getAttribute("aria-label") || btn.dataset.ibAria === "1") {
       const tip = tipTitle(btn);
@@ -78,21 +104,50 @@
     }
   }
 
-  function tipTitle(btn) {
-    const hidden = Array.from(btn.querySelectorAll(".ib-label"))
+  /** 글자가 같이 있는 버튼은 맨 앞 이모지를 숨긴다(지우지 않으므로 textContent 는 그대로). 이모지뿐이면 그대로 둔다. */
+  function stripIcon(btn) {
+    const text = (btn.textContent || "").trim();
+    const icon = leadingIcon(text);
+    if (!icon || !/[\p{L}\p{N}]/u.test(text.slice(icon.length))) {
+      btn.querySelectorAll(".ib-ico").forEach((el) => el.classList.remove("ib-ico"));
+      return;
+    }
+    const walker = document.createTreeWalker(btn, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node && !node.nodeValue.trim()) node = walker.nextNode();
+    if (!node || node.parentElement.closest(".ib-ico") || !leadingIcon(node.nodeValue)) return;
+    const t = node.nodeValue.trim();
+    if (t === icon && node.parentElement !== btn && node.parentElement.textContent.trim() === icon) {
+      node.parentElement.classList.add("ib-ico");
+      return;
+    }
+    const s = document.createElement("span");
+    s.className = "ib-ico";
+    s.textContent = t === icon ? icon : `${icon} `;
+    node.nodeValue = t.slice(icon.length).trimStart();
+    node.before(s);
+  }
+
+  function hiddenLabel(btn) {
+    return Array.from(btn.querySelectorAll(".ib-label"))
       .map((el) => el.textContent.trim())
       .filter(Boolean)
       .join(" ")
       .replace(/\s+/g, " ")
       .trim();
+  }
+
+  function tipTitle(btn) {
+    const hidden = hiddenLabel(btn);
     if (btn.dataset.tip) return hidden ? `${btn.dataset.tip} ${hidden}` : btn.dataset.tip;
     return hidden;
   }
 
   function scan(root) {
     if (!root || root.nodeType !== 1) return;
-    if (root.matches(IB_CANDIDATE)) iconify(root);
-    root.querySelectorAll(IB_CANDIDATE).forEach(iconify);
+    const run = (btn) => { iconify(btn); stripIcon(btn); };
+    if (root.matches(IB_CANDIDATE)) run(root);
+    root.querySelectorAll(IB_CANDIDATE).forEach(run);
   }
 
   // ── 말풍선 ──────────────────────────────────────────
@@ -113,7 +168,7 @@
     // 원래 title(긴 설명)은 브라우저 기본 툴팁과 겹치지 않게 잠시 옮겨 둔다
     if (btn.title) { btn.dataset.ibDesc = btn.title; btn.title = ""; }
     const desc = btn.dataset.ibDesc || "";
-    if (!title && !desc) return;
+    if (!desc && (!title || title === btn.dataset.ibShort)) return; // 보이는 글자와 같은 말풍선은 띄우지 않는다
     const el = ensureTip();
     el.innerHTML = "";
     if (title) {
