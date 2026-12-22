@@ -88,7 +88,7 @@ from app.task_report import (
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-app = FastAPI(title="AI PC & Apple Store 견적 추출기", version="20.01")
+app = FastAPI(title="AI PC & Apple Store 견적 추출기", version="20.02")
 
 app.add_middleware(
     CORSMiddleware,
