@@ -3,7 +3,7 @@
 
     data/basket/wish_basket.json
       {"wish":   [찜 항목 …],                       최근 찜이 앞
-       "basket": {"rows": [바구니 줄 …], "form": 1, "title": ""}}
+       "basket": {"rows": [바구니 줄 …], "form": 1, "title": "", "newest_first": true}}  나중에 담은 줄이 앞
 
 - 찜: 견적 카드 · 모니터/키.마/RAM 고르기 목록의 한 상품을 찜할 때의 모습(화면 가격 = 마진 적용가)으로 남긴다.
   컴퓨존 상품 번호(cz_pno)가 있으면 🔄 가격 확인 때 지금 컴퓨존 판매가를 다시 읽어 찜할 때 판매가(cz_price)와 비교한다.
@@ -54,7 +54,7 @@ def _s(v: Any, limit: int = 200) -> str:
 
 
 def _empty() -> dict[str, Any]:
-    return {"wish": [], "basket": {"rows": [], "form": 1, "title": ""}}
+    return {"wish": [], "basket": {"rows": [], "form": 1, "title": "", "newest_first": True}}
 
 
 def _load() -> dict[str, Any]:
@@ -67,6 +67,8 @@ def _load() -> dict[str, Any]:
                     data["wish"] = [w for w in raw["wish"] if isinstance(w, dict) and w.get("id")]
                 if isinstance(raw.get("basket"), dict):
                     data["basket"] = {**data["basket"], **raw["basket"]}
+                    if not raw["basket"].get("newest_first"):  # 20.03 까지는 나중에 담은 줄이 뒤였다 → 한 번 뒤집는다
+                        data["basket"]["rows"] = list(reversed(raw["basket"].get("rows") or []))
         except (json.JSONDecodeError, OSError):
             pass
     return data
@@ -170,7 +172,7 @@ def basket_add(rows: Any) -> dict[str, Any]:
             raise ValueError("담을 품목이 없습니다.")
         for c in new:
             c["id"] = uuid.uuid4().hex[:10]
-        data["basket"]["rows"] = _clean_rows(list(data["basket"].get("rows") or []) + new)
+        data["basket"]["rows"] = _clean_rows(new + list(data["basket"].get("rows") or []))  # 찜처럼 최근 것이 위
         data["basket"]["updated_at"] = _now()
         _save(data)
         return data
@@ -183,7 +185,7 @@ def basket_save(basket: Any) -> dict[str, Any]:
         data = _load()
         form = _int(b.get("form"), 1, 1, 8)
         data["basket"] = {"rows": _clean_rows(b.get("rows")), "form": form, "title": _s(b.get("title")),
-                          "updated_at": _now()}
+                          "newest_first": True, "updated_at": _now()}
         _save(data)
         _gc_files(data)
         return data

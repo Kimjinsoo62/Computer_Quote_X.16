@@ -1270,7 +1270,7 @@
           </div>
           <div class="wb-table-wrap">
             <table class="wb-table">
-              <thead><tr><th style="width:120px">찜한 날</th><th style="width:130px">분류</th><th>상품</th><th style="width:110px">찜할 때 가격</th><th style="width:150px">컴퓨존가 변동</th><th style="width:170px">메모</th><th style="width:170px">관리</th></tr></thead>
+              <thead><tr><th style="width:120px">찜한 날</th><th style="width:130px">분류</th><th class="wb-col-name">상품</th><th style="width:110px">찜할 때 가격</th><th style="width:150px">컴퓨존가 변동</th><th style="width:170px">메모</th><th style="width:170px">관리</th></tr></thead>
               <tbody id="wbWishRows"></tbody>
             </table>
           </div>
@@ -1285,7 +1285,7 @@
           </div>
           <div class="wb-table-wrap">
             <table class="wb-table wb-basket-table">
-              <thead><tr><th style="width:110px">구분</th><th>품명</th><th style="width:60px">수량</th><th style="width:110px">단가(원)</th><th style="width:110px">금액</th><th style="width:70px" title="견적 카드 줄: ☑ = 견적서 품목 그대로 펼침, 끄면 본체 1줄(합계)">펼치기</th><th style="width:140px"></th></tr></thead>
+              <thead><tr><th style="width:90px">구분</th><th class="wb-col-name">품명</th><th style="width:60px">수량</th><th style="width:110px">단가(원)</th><th style="width:110px">금액</th><th style="width:70px" title="견적 카드 줄: ☑ = 견적서 품목 그대로 펼침, 끄면 본체 1줄(합계)">펼치기</th><th style="width:140px"></th></tr></thead>
               <tbody id="wbBasketRows"></tbody>
             </table>
           </div>
@@ -1296,7 +1296,7 @@
             <span class="wb-total">합계 <b id="wbTotal">0원</b></span>
             <button type="button" id="wbToManual" class="btn btn-primary btn-sm" title="바구니 품목으로 📝 작성본을 만들어 작성 창을 엽니다. 거기서 📥 Excel · ✉️ 이메일 · 🧾 명세서로 이어집니다">📝 작성본으로 만들기</button>
           </div>
-          <p class="wb-hint">견적 카드는 📄 견적서 만들기와 같은 <b>견적서 그대로</b>(품목마다 마진 · 올림 적용 단가, 할인 줄 포함 — 👁️ 보기로 확인 · 내려받기) 한 줄로 담깁니다. <b>펼치기</b> ☑ 면 작성본에 그 품목들이 그대로, 끄면 본체 1줄(견적 합계)로 들어갑니다. 수량을 2 로 하면 품목 수량이 모두 2배가 됩니다. 작성본은 최대 20줄이라 넘으면 몇 개 견적의 펼치기를 끄세요. 빈 줄은 구분 · 품명 · 수량 · 단가(할인은 음수)를 적고, 고친 내용은 바로 저장됩니다.</p>
+          <p class="wb-hint">견적 카드는 📄 견적서 만들기와 같은 <b>견적서 그대로</b>(품목마다 마진 · 올림 적용 단가, 할인 줄 포함 — 👁️ 보기로 확인 · 내려받기) 한 줄로 담깁니다. <b>펼치기</b> ☑ 면 작성본에 그 품목들이 그대로, 끄면 본체 1줄(견적 합계)로 들어갑니다. 수량을 2 로 하면 품목 수량이 모두 2배가 됩니다. 작성본은 최대 20줄이라 넘으면 몇 개 견적의 펼치기를 끄세요. 나중에 담은 상품이 위에 오고, 작성본에는 이 순서대로 들어갑니다(▲ 위 · ▼ 아래로 바꿈). 빈 줄은 맨 아래에 생기며 구분 · 품명 · 수량 · 단가(할인은 음수)를 적고, 고친 내용은 바로 저장됩니다.</p>
         </section>
       </div>
     </div>
