@@ -5351,6 +5351,25 @@ function revealCustomDetail() {
   window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
 }
 
+/** 사무용 두 용도에서만 [그래픽 없음 · 8GB 고정 · 250GB 고정]을 보이고, 다른 용도로 바꾸면 그 선택을 자동으로 되돌린다.
+ *  그래픽카드를 넣지 않는 용도(최저가사무용)는 의미 없는 NVIDIA · AMD 선택지를 숨긴다. (서버 limit_office_options 와 같은 규칙) */
+function syncCustomOfficeOptions(preset) {
+  const office = Boolean(preset?.office_opts);
+  const noGpu = Boolean(preset?.no_gpu);
+  const setVisible = (opt, on) => {
+    opt.hidden = !on;
+    opt.disabled = !on;
+  };
+  document.querySelectorAll("#customQuoteBar option[data-office-only]").forEach((opt) => setVisible(opt, office));
+  document.querySelectorAll('#cqGpuVendor option[value="nvidia"], #cqGpuVendor option[value="amd"]').forEach((opt) => setVisible(opt, !noGpu));
+  if (!office) {
+    if (customState.gpu_vendor === "none") customState.gpu_vendor = "auto";
+    if (customState.ram_gb === 8) customState.ram_gb = 0;
+    if (customState.ssd_gb === 250) customState.ssd_gb = 0;
+  }
+  if (noGpu && ["nvidia", "amd"].includes(customState.gpu_vendor)) customState.gpu_vendor = "auto";
+}
+
 function renderCustomWizardUI() {
   if (!customBuilderMeta) return;
   const presets = customBuilderMeta.presets || [];
@@ -5434,6 +5453,7 @@ function renderCustomWizardUI() {
     aBox.querySelectorAll(".cq-chip").forEach((chip) => chip.addEventListener("click", () => toggleApp(chip.dataset.aid)));
   }
 
+  syncCustomOfficeOptions(curPreset);
   if ($("#cqResolution")) $("#cqResolution").value = customState.resolution || "FHD";
   if ($("#cqTargetFps")) $("#cqTargetFps").value = String(customState.target_fps || 144);
   if ($("#cqBoost")) $("#cqBoost").checked = Boolean(customState.boost);

@@ -276,6 +276,7 @@
             <span>그래픽카드 선호</span>
             <select id="cqGpuVendor">
               <option value="auto">자동 (용도별 최적)</option>
+              <option value="none" data-office-only>그래픽 없음 (내장그래픽)</option>
               <option value="nvidia">NVIDIA 지포스 우선</option>
               <option value="amd">AMD 라데온 우선</option>
             </select>
@@ -284,6 +285,7 @@
             <span>메모리(RAM)</span>
             <select id="cqRamGb">
               <option value="0">용도별 자동 (8~64GB)</option>
+              <option value="8" data-office-only>8GB 고정</option>
               <option value="16">16GB 고정</option>
               <option value="32">32GB 고정</option>
               <option value="64">64GB 고정</option>
@@ -301,6 +303,7 @@
             <span>저장장치(SSD)</span>
             <select id="cqSsdGb">
               <option value="0">용도별 자동 (256GB~4TB)</option>
+              <option value="250" data-office-only>250(240)GB 고정</option>
               <option value="500">500GB 고정</option>
               <option value="1000">1TB 고정</option>
               <option value="2000">2TB 고정</option>

@@ -63,6 +63,7 @@ USAGE_PRESETS: list[dict[str, Any]] = [
         "desc": "문서 · 인터넷 · 전표 입력 등 가벼운 사무 (그래픽카드 없음 · 램 8GB · 본체 50~100만원)",
         "need_gpu": False,
         "no_gpu": True,
+        "office_opts": True,  # 사무용 전용 선택지(그래픽 없음 · 8GB 고정 · 250GB 고정)를 보인다
         "budget_range": (500_000, 1_000_000),
         "default_res": "FHD",
         "default_fps": 60,
@@ -84,6 +85,7 @@ USAGE_PRESETS: list[dict[str, Any]] = [
         "short": "사무/인강",
         "desc": "문서·엑셀·웹서핑·유튜브·원격업무 (내장그래픽 중심 실속 구성)",
         "need_gpu": False,
+        "office_opts": True,
         "default_res": "FHD",
         "default_fps": 60,
         "floors": {
@@ -196,6 +198,18 @@ def normalize_usage(usage: str, resolution: str = "") -> tuple[str, str]:
         new_id, res = LEGACY_USAGE[u]
         return new_id, (resolution or res)
     return (u if u in USAGE_PRESET_MAP else "game"), resolution
+
+
+def limit_office_options(usage: str, gpu_vendor: str, ram_gb: int, ssd_gb: int) -> tuple[str, int, int]:
+    """사무용 전용 선택지(그래픽 없음 · 메모리 8GB · SSD 250GB)는 office_opts 용도에서만 받고, 다른 용도면 자동으로 되돌린다."""
+    if USAGE_PRESET_MAP[normalize_usage(usage)[0]].get("office_opts"):
+        return gpu_vendor, ram_gb, ssd_gb
+    return (
+        "auto" if gpu_vendor == "none" else gpu_vendor,
+        0 if 0 < ram_gb <= 8 else ram_gb,
+        0 if 0 < ssd_gb <= 256 else ssd_gb,
+    )
+
 
 # 해상도 메타데이터 (405.kr resInfo 대응)
 # 용도별로 하단 세부 선택에 보일 것: 게임(+ 해상도 · 주사율) 칸을 보일지, 어떤 작업 프로그램을 보일지.
@@ -318,8 +332,9 @@ def _parse_cpu_meta(name: str, spec: str, price: int) -> dict[str, Any] | None:
     x3d = bool(re.search(r"X3D", name, re.I))
     apu = bool(re.search(r"5500GT|5600G|5700G|8500G|8600G|8700G|세잔", full, re.I))
     # 내장그래픽 유무: F 시리즈(7500F, 14400F, 8400F 등)와 버미어(5600, 5600X3D)는 내장 없음
-    no_igpu_model = bool(re.search(r"\b\d{4,5}F\b|5600\b|5600X\b|5600X3D|5700X\b|5700X3D|5800X", name, re.I))
-    if "내장그래픽 무" in full or "내장그래픽: 무" in full or no_igpu_model:
+    # 사양에 '내장그래픽: 미포함 · 미지원 · 무 · 없음'이 있으면 그대로 따른다(KF 를 내장그래픽 있음으로 읽으면 화면이 안 나오는 견적이 된다)
+    no_igpu_model = bool(re.search(r"\b\d{3,5}K?F\b|5600\b|5600X\b|5600X3D|5700X\b|5700X3D|5800X", name, re.I))
+    if re.search(r"내장\s*그래픽\s*[:：]?\s*(?:무|미포함|미지원|미탑재|없음)", full) or no_igpu_model:
         igpu = False
     elif "내장그래픽 유" in full or apu or socket in ("AM5", "LGA1851") or not no_igpu_model:
         igpu = True
@@ -413,6 +428,7 @@ def _parse_mb_meta(name: str, spec: str, price: int) -> dict[str, Any] | None:
     else:
         vrm_phases = {1: 6, 2: 8, 3: 12, 4: 16}.get(chipset_rank, 8)
 
+    m_slot = re.search(r"\[메모리\]\s*DDR\d\s*(\d)\s*개", full)
     wifi = bool(re.search(r"WIFI|Wi-Fi|와이파이", full, re.I))
     heatsink = chipset_rank >= 2 or bool(re.search(r"TUF|AORUS|박격포|토마호크|PRO-A|GAMING|FORCE", name, re.I))
     return {
@@ -420,6 +436,7 @@ def _parse_mb_meta(name: str, spec: str, price: int) -> dict[str, Any] | None:
         "chipset": chipset,
         "chipset_rank": chipset_rank,
         "mem_type": mem_type,
+        "mem_slots": int(m_slot.group(1)) if m_slot else 2,
         "form_factor": form_factor,
         "vrm_phases": vrm_phases,
         "wifi": wifi,
@@ -430,7 +447,8 @@ def _parse_mb_meta(name: str, spec: str, price: int) -> dict[str, Any] | None:
 
 def _parse_ram_meta(name: str, spec: str, price: int) -> dict[str, Any] | None:
     full = f"{name} {spec}"
-    if re.search(r"ECC|REG|서버용|노트북용|SO-DIMM|23년도 이전", full, re.I):
+    # '온다이ECC'는 일반 DDR5 의 기본 기능이라 서버용 ECC 로 보지 않는다. CUDIMM 은 인텔 코어 울트라 전용에 가까워 뺀다
+    if re.search(r"ECC|REG|서버용|노트북용|SO-?DIMM|CUDIMM|\d{2}년도\s*이전", re.sub(r"온다이\s*ECC", "", full, flags=re.I), re.I):
         return None
     mem_type = "DDR4" if "DDR4" in full.upper() else "DDR5"
     gb = 16
@@ -446,7 +464,7 @@ def _parse_ram_meta(name: str, spec: str, price: int) -> dict[str, Any] | None:
     if m_clk:
         clock = int(m_clk.group(1) or m_clk.group(2))
 
-    amd_only = "인텔 15세대 에로우레이크 호환 불가" in full or "AMD 전용" in full
+    amd_only = bool(re.search(r"인텔\s*15세대[^/]*호환\s*불가|AMD\s*전용", full, re.I))
     tier1 = bool(re.search(r"삼성전자|SK\s*hynix|하이닉스|마이크론|Crucial|에센코어|KLEVV|CORSAIR|Team\s*Group|ADATA", name, re.I))
     heatsink = "방열판 무" not in spec or bool(re.search(r"CRAS|BOLT|FIT|VENGEANCE|EXPERT|RGB", name, re.I))
     return {
@@ -532,11 +550,14 @@ def _parse_gpu_meta(name: str, spec: str, price: int) -> dict[str, Any] | None:
 
 def _parse_ssd_meta(name: str, spec: str, price: int) -> dict[str, Any] | None:
     full = f"{name} {spec}"
-    if "M.2" not in full and "NVMe" not in full:
+    # NVMe 만 쓴다. M.2 SATA 는 메인보드(H610M-E · H810 등 M.2 가 PCIe 전용인 보드)에 따라 인식되지 않는다
+    if not re.search(r"NVMe", full, re.I) or re.search(r"M\.2\s*\(?\s*SATA", full, re.I):
         return None
     gb = 1000
-    m_tb = re.search(r"\[(\d+)\s*TB\]|\b(\d+)\s*TB\b", full, re.I)
-    m_gb = re.search(r"\[(\d+)\s*GB\]|\b(\d+)\s*GB\b", full, re.I)
+    # 용량은 상품 이름을 먼저 본다(사양 칸에는 '2560GB' 같은 오타나 다른 용량이 섞여 있다)
+    src = name if re.search(r"\d\s*[TG]B\b", name, re.I) else full
+    m_tb = re.search(r"\[(\d+)\s*TB\]|\b(\d+)\s*TB\b", src, re.I)
+    m_gb = re.search(r"\[(\d+)\s*GB\]|\b(\d+)\s*GB\b", src, re.I)
     if m_tb:
         gb = int(m_tb.group(1) or m_tb.group(2)) * 1000
     elif m_gb:
@@ -658,7 +679,35 @@ _META_PARSERS = {
 }
 
 
-def _fetch_online_page(mid: str, page: int) -> str:
+def ssd_class(gb: int) -> int:
+    """SSD 표기 용량 → 같은 용량대(240 · 250 · 256 → 250, 480 · 500 · 512 → 500, 960 · 1000 · 1024 → 1000 …)."""
+    for size in (120, 250, 500, 1000, 2000, 4000, 8000):
+        if size * 0.93 <= gb <= size * 1.07:
+            return size
+    return gb
+
+
+# 추천순 목록에 거의 없는 사무용 용량을 검색어로 더 모은다: 부품군 → (검색어들, 쪽 수, 이 용량만 받는 조건).
+# 추천순에 240~256GB SSD 가 하나도 없어서, 이것이 없으면 '250GB 고정'이 500GB 이상으로 바뀐다.
+SUPPLEMENT_SEARCHES: dict[str, tuple[tuple[str, ...], int, Any]] = {
+    "ssd": (("NVMe 256GB", "NVMe 250GB", "NVMe 240GB"), 2, lambda m: ssd_class(m["gb"]) == 250),
+    "ram": (("DDR4 8GB", "DDR5 8GB"), 2, lambda m: m["gb"] == 8 and m["kit"] == 1),
+}
+
+
+def _reparse_parts(parts: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+    """저장해 둔 스냅샷의 사양을 지금 규칙으로 다시 읽는다(예전 규칙으로 잘못 읽은 값이 남지 않게)."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for key, items in parts.items():
+        out[key] = []
+        for it in items:
+            meta = _META_PARSERS[key](it["name"], it.get("spec", ""), it["price"]) if key in _META_PARSERS else it["meta"]
+            if meta is not None:
+                out[key].append({**it, "meta": meta})
+    return out
+
+
+def _fetch_online_page(mid: str, page: int, keyword: str = "") -> str:
     start = (page - 1) * 10
     data = urllib.parse.urlencode(
         {
@@ -671,7 +720,7 @@ def _fetch_online_page(mid: str, page: int) -> str:
             "PageNum": str(page),
             "param": "N|N",
             "SearchBottom": "",
-            "SearchKeyword": "",
+            "SearchKeyword": keyword,
             "MaxCount": "20",
             "IsAroundComAssemble": "N",
         }
@@ -740,29 +789,33 @@ def fetch_compuzone_part_catalog(force_refresh: bool = False) -> dict[str, Any]:
         if not force_refresh and _catalog_mem["parts"] and (now - _catalog_mem["at"] < PART_CATALOG_TTL_SEC):
             return _catalog_mem
 
-    tasks: list[tuple[str, str, str, int]] = []
+    tasks: list[tuple[str, str, int, str]] = []
     for key, info in COMPUZONE_PART_DIVS.items():
         for page in range(1, int(info.get("pages", 3)) + 1):
-            tasks.append((key, info["mid"], info["category"], page))
+            tasks.append((key, info["mid"], page, ""))
+    for key, (keywords, pages, _keep) in SUPPLEMENT_SEARCHES.items():
+        for kw in keywords:
+            for page in range(1, pages + 1):
+                tasks.append((key, COMPUZONE_PART_DIVS[key]["mid"], page, kw))
 
-    raw_pages: dict[tuple[str, int], str] = {}
+    raw_pages: dict[tuple[str, int, str], str] = {}
     with ThreadPoolExecutor(max_workers=12) as pool:
         future_map = {
-            pool.submit(_fetch_online_page, mid, page): (key, cat_label, page)
-            for key, mid, cat_label, page in tasks
+            pool.submit(_fetch_online_page, mid, page, kw): (key, page, kw)
+            for key, mid, page, kw in tasks
         }
-        for fut, (key, _cat_label, page) in future_map.items():
+        for fut, task in future_map.items():
             try:
-                raw_pages[(key, page)] = fut.result()
+                raw_pages[task] = fut.result()
             except (urllib.error.URLError, TimeoutError, OSError):
-                raw_pages[(key, page)] = ""
+                raw_pages[task] = ""
 
     parts_by_key: dict[str, list[dict[str, Any]]] = {k: [] for k in COMPUZONE_PART_DIVS}
     seen_pnos: set[int] = set()
     for key, info in COMPUZONE_PART_DIVS.items():
         rank = 1
         for page in range(1, int(info.get("pages", 3)) + 1):
-            html_chunk = raw_pages.get((key, page), "")
+            html_chunk = raw_pages.get((key, page, ""), "")
             if not html_chunk:
                 continue
             parsed = _parse_online_page_items(key, info["category"], html_chunk, rank)
@@ -773,9 +826,26 @@ def fetch_compuzone_part_catalog(force_refresh: bool = False) -> dict[str, Any]:
                 parts_by_key[key].append(item)
                 rank += 1
 
-    # 필수 부품군이 모두 수집되었는지 점검, 실패 시 로컬 스냅샷 폴백
+    # 필수 부품군이 모두 수집됐는지는 추천순 목록만으로 본다(보충 검색이 실패해도 스냅샷으로 물러나지 않게)
     required_keys = ("cpu", "motherboard", "ram", "gpu", "ssd", "case", "psu", "cooler")
-    if all(len(parts_by_key.get(k, [])) > 0 for k in required_keys):
+    live_ok = all(len(parts_by_key.get(k, [])) > 0 for k in required_keys)
+
+    # 보충 검색: 필요한 용량만, 추천순 부품 뒤 순위로 붙인다(다른 용도의 추천순 선정에 끼어들지 않게)
+    for key, (keywords, pages, keep) in SUPPLEMENT_SEARCHES.items():
+        for kw in keywords:
+            for page in range(1, pages + 1):
+                html_chunk = raw_pages.get((key, page, kw), "")
+                if not html_chunk:
+                    continue
+                for item in _parse_online_page_items(key, COMPUZONE_PART_DIVS[key]["category"], html_chunk, 1):
+                    if item["pno"] in seen_pnos or not keep(item["meta"]):
+                        continue
+                    seen_pnos.add(item["pno"])
+                    item["rec_rank"] = 1000 + len(parts_by_key[key])
+                    parts_by_key[key].append(item)
+
+    # 필수 부품군이 모두 수집되었는지 점검, 실패 시 로컬 스냅샷 폴백
+    if live_ok:
         synced_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         payload = {"at": now, "parts": parts_by_key, "synced_at": synced_at, "source": "live"}
         with _catalog_lock:
@@ -795,7 +865,7 @@ def fetch_compuzone_part_catalog(force_refresh: bool = False) -> dict[str, Any]:
             if saved.get("parts"):
                 payload = {
                     "at": now,
-                    "parts": saved["parts"],
+                    "parts": _reparse_parts(saved["parts"]),
                     "synced_at": saved.get("synced_at", ""),
                     "source": "cache",
                 }
@@ -859,6 +929,7 @@ def calculate_floors(
     resolution: str = "",
     target_fps: int = 0,
     boost: bool = False,
+    no_gpu: bool = False,
 ) -> dict[str, Any]:
     """용도 프리셋 + 선택 게임(해상도·프레임·부스트) + 작업 프로그램으로 최저/추천/최고 하한을 계산한다."""
     usage, resolution = normalize_usage(usage, resolution)
@@ -969,11 +1040,14 @@ def calculate_floors(
 
     # 모든 용도: 모니터 해상도 × 주사율(초당 픽셀 수)이 높으면 화면 출력 · 스크롤 · 영상 재생이 끊기지 않게
     # 외장 그래픽카드 하한을 둔다(빛떨림 · 잔상에 예민한 사용자 — 고주사율 모니터를 제대로 구동)
+    no_gpu = no_gpu or bool(preset.get("no_gpu"))  # 용도가 그렇거나, 사용자가 '그래픽 없음'을 고름
     gpu_display_only = not need_gpu  # 용도 · 작업으로는 그래픽카드가 필요 없고 모니터 구동 때문에만 넣는 경우
-    if preset.get("no_gpu"):
+    if no_gpu:
+        need_gpu = False
         # 그래픽카드를 넣지 않는 용도: 고해상도 · 고주사율을 골라도 하한을 올리지 않고 알리기만 한다
         over = res["mp"] * max(30, fps) / 1_000_000 > DISPLAY_TIERS[0][0]
-        disp_note = f"{res['ko']} {fps}Hz 모니터는 내장그래픽으로 부족할 수 있어 '사무 · 인강 · 매장용'을 권합니다" if over else ""
+        advice = "'사무 · 인강 · 매장용'을" if preset.get("no_gpu") else "그래픽카드 선호 '자동'을"
+        disp_note = f"{res['ko']} {fps}Hz 모니터는 내장그래픽으로 부족할 수 있어 {advice} 권합니다" if over else ""
     else:
         need_gpu, disp_note = _apply_display_floor(res_key, res, fps, need_gpu, base_min, base_rec, base_max)
     gpu_display_only = gpu_display_only and need_gpu
@@ -991,6 +1065,7 @@ def calculate_floors(
         "target_fps": fps,
         "boost": boost,
         "need_gpu": need_gpu,
+        "no_gpu": no_gpu,
         "gpu_display_only": gpu_display_only,
         "prefer_nvidia": prefer_nvidia,
         "budget_range": preset.get("budget_range"),
@@ -1199,6 +1274,20 @@ def _pick_mb_for_cpu(
     return min(high_band, key=lambda m: (m["rec_rank"], -m["meta"]["chipset_rank"]))
 
 
+def _ram_fits(ram_item: dict[str, Any], mb_item: dict[str, Any], cpu_item: dict[str, Any]) -> bool:
+    """메인보드 규격(DDR4 · DDR5)이 같고, AMD 전용 메모리를 인텔 코어 울트라(LGA1851)에 쓰지 않는지."""
+    rm = ram_item["meta"]
+    return rm["mem_type"] == mb_item["meta"]["mem_type"] and not (
+        cpu_item["meta"]["socket"] == "LGA1851" and rm["amd_only"])
+
+
+def _ram_qty(ram_item: dict[str, Any], mb_item: dict[str, Any], total_gb: int) -> int:
+    """직접 고른 메모리로 목표 용량을 채우는 개수. 메인보드 슬롯 수를 넘지 않는다(8GB × 4개를 2슬롯 보드에 넣지 않게)."""
+    rm = ram_item["meta"]
+    slots = mb_item["meta"].get("mem_slots", 2) // max(1, rm["kit"])
+    return max(1, min(total_gb // max(8, rm["gb"]), slots))
+
+
 def _pick_ram_for_mb(
     rams: list[dict[str, Any]],
     mb_item: dict[str, Any],
@@ -1214,16 +1303,16 @@ def _pick_ram_for_mb(
     if not pool:
         pool = list(rams)
 
-    if tier_grade in ("mid", "high"):
-        t1 = [r for r in pool if r["meta"]["tier1"]]
-        if t1:
-            pool = t1
+    # 용량이 먼저, 1군 제조사는 그 안에서만 우선한다(1군에 그 용량이 없다고 다른 용량으로 바뀌지 않게)
+    def sized(gb: int, single: bool = False) -> list[dict[str, Any]]:
+        same = [r for r in pool if r["meta"]["gb"] == gb and (not single or r["meta"]["kit"] == 1)]
+        return ([r for r in same if r["meta"]["tier1"]] or same) if tier_grade in ("mid", "high") else same
 
     # 목표 용량 구성: 예) 32GB -> 16GB×2 또는 32GB×1(또는 32GB 패키지), 16GB -> 16GB×1 또는 8GB×2
     # 컴퓨존 단품 16GB × 2개 듀얼채널 구성이 가격·호환성에서 표준
     if target_gb >= 64:
-        cands_32 = [r for r in pool if r["meta"]["gb"] == 32 and r["meta"]["kit"] == 1]
-        cands_64 = [r for r in pool if r["meta"]["gb"] == 64]
+        cands_32 = sized(32, single=True)
+        cands_64 = sized(64)
         if cands_32:
             picked = min(cands_32, key=lambda r: (r["price"] if tier_grade == "low" else r["rec_rank"]))
             return picked, 2
@@ -1231,8 +1320,8 @@ def _pick_ram_for_mb(
             picked = min(cands_64, key=lambda r: r["price"])
             return picked, 1
     if target_gb >= 32:
-        cands_16 = [r for r in pool if r["meta"]["gb"] == 16 and r["meta"]["kit"] == 1]
-        cands_32kit = [r for r in pool if r["meta"]["gb"] == 32]
+        cands_16 = sized(16, single=True)
+        cands_32kit = sized(32)
         if cands_16:
             picked = min(
                 cands_16,
@@ -1244,11 +1333,11 @@ def _pick_ram_for_mb(
             return picked, 1
 
     if target_gb <= 8:
-        cands_8 = [r for r in pool if r["meta"]["gb"] == 8 and r["meta"]["kit"] == 1]
+        cands_8 = sized(8, single=True)
         if cands_8:
             return min(cands_8, key=lambda r: (r["price"], r["rec_rank"])), 1
 
-    cands_16 = [r for r in pool if r["meta"]["gb"] == 16]
+    cands_16 = sized(16)
     if cands_16:
         picked = min(
             cands_16,
@@ -1259,12 +1348,22 @@ def _pick_ram_for_mb(
     return picked, 1
 
 
+def _ssds_of_fixed_size(ssds: list[dict[str, Any]], target_gb: int) -> list[dict[str, Any]]:
+    """용량 '고정': 그 용량대의 SSD. 하나도 없으면 가장 가까운 용량대(250GB → 500GB)만 남긴다."""
+    want = ssd_class(target_gb)
+    nearest = min((ssd_class(s["meta"]["gb"]) for s in ssds), key=lambda size: (abs(size - want), size))
+    return [s for s in ssds if ssd_class(s["meta"]["gb"]) == nearest]
+
+
 def _pick_ssd(
     ssds: list[dict[str, Any]],
     target_gb: int,
     tier_grade: str,
+    fixed: bool = False,
 ) -> dict[str, Any]:
     pool = [s for s in ssds if s["meta"]["gb"] >= target_gb] or list(ssds)
+    if fixed:  # 용량 '고정': 그 용량대 안에서만 등급을 가린다(등급을 먼저 거르면 1TB 등으로 바뀐다)
+        pool = _ssds_of_fixed_size(ssds, target_gb)
     # 405.kr OS 디스크 등급 강제: 추천가·최고가 또는 1TB 이상에서는 TLC 우선, 추천/최고가는 DRAM 탑재 1군 우선
     if tier_grade in ("mid", "high"):
         tlc_pool = [s for s in pool if s["meta"]["nand"] == "TLC"]
@@ -1279,7 +1378,7 @@ def _pick_ssd(
             pool = dram_pool
 
     # 목표 용량과 동일한 용량대를 우선 선택
-    exact_gb = [s for s in pool if s["meta"]["gb"] == target_gb]
+    exact_gb = [s for s in pool if ssd_class(s["meta"]["gb"]) == ssd_class(target_gb)]
     if exact_gb:
         pool = exact_gb
 
@@ -1719,6 +1818,9 @@ def _build_single_tier_cfg(
         )
         # 고른 제조사 · 메모리 타입에 내장그래픽 CPU 가 없으면(AMD + DDR4 등) 화면이 나오도록 가장 싼 그래픽카드를 넣는다
         if gpu_item is None and not cpu_item["meta"]["igpu"]:
+            if floors_info.get("no_gpu"):
+                raise RuntimeError("고른 CPU 제조사 · 메모리 타입에는 내장그래픽 CPU 구성이 없습니다. "
+                                   "'그래픽 없음'은 내장그래픽 CPU가 필요하므로 둘 중 하나를 '자동'으로 바꿔 주세요.")
             gpu_item = min(parts_pool["gpu"], key=lambda g: g["price"])
 
     # 3) 메인보드 선정 (CPU 소켓에 자동 맞춤; 오버라이드가 있어도 소켓이 다르면 자동 재적합)
@@ -1729,8 +1831,8 @@ def _build_single_tier_cfg(
     # 4) 메모리 선정 (메인보드 DDR4/DDR5 규격에 자동 맞춤)
     target_ram_gb = int(ram_gb_override) if ram_gb_override > 0 else tier_req.get("ram", 16)
     ram_item = _find_by_pno("ram", overrides.get("메모리", 0))
-    if ram_item and ram_item["meta"]["mem_type"] == mb_item["meta"]["mem_type"]:
-        ram_qty = max(1, target_ram_gb // max(8, ram_item["meta"]["gb"]))
+    if ram_item and _ram_fits(ram_item, mb_item, cpu_item):
+        ram_qty = _ram_qty(ram_item, mb_item, target_ram_gb)
     else:
         ram_item, ram_qty = _pick_ram_for_mb(
             parts_pool["ram"], mb_item, cpu_item, target_ram_gb, tier_grade, want_color
@@ -1740,7 +1842,7 @@ def _build_single_tier_cfg(
     target_ssd_gb = int(ssd_gb_override) if ssd_gb_override > 0 else tier_req.get("ssd", 1000)
     ssd_item = _find_by_pno("ssd", overrides.get("SSD", 0))
     if not ssd_item:
-        ssd_item = _pick_ssd(parts_pool["ssd"], target_ssd_gb, tier_grade)
+        ssd_item = _pick_ssd(parts_pool["ssd"], target_ssd_gb, tier_grade, fixed=ssd_gb_override > 0)
 
     # 6) 파워 & 쿨러 자동 지정
     psu_override = _find_by_pno("psu", overrides.get("파워", 0))
@@ -1796,6 +1898,7 @@ def _upgrade_cfg_to_differentiate(
     min_total_exclusive: int,
     budget_limit: int,
     want_color: str,
+    ssd_fixed: bool = False,
 ) -> tuple[dict[str, Any], dict[str, int]]:
     """추천가/최고가가 이전 단계와 동일하거나 금액이 역전되지 않도록 한 단계 상위 부품으로 승급한다."""
     cur = dict(cfg)
@@ -1854,7 +1957,8 @@ def _upgrade_cfg_to_differentiate(
         ups_ssd = [
             s
             for s in parts_pool["ssd"]
-            if s["meta"]["gb"] >= cur["ssd"]["meta"]["gb"]
+            if (ssd_class(s["meta"]["gb"]) == ssd_class(cur["ssd"]["meta"]["gb"]) if ssd_fixed
+                else s["meta"]["gb"] >= cur["ssd"]["meta"]["gb"])
             and s["price"] > cur_ssd_p
             and s["meta"]["nand"] == "TLC"
         ]
@@ -1999,7 +2103,8 @@ def _budget_base_cfg(
     cpus = [c for c in parts_pool["cpu"] if c["meta"]["igpu"] and cpu_vendor in ("auto", "", c["meta"]["vendor"])]
     if "cores" in wishes:
         cpus = [c for c in cpus if c["meta"]["cores"] >= req["cores"]] or cpus
-    best: tuple[int, dict[str, Any]] | None = None
+    want_ram = ram_gb or req["ram"]
+    best: tuple[tuple[bool, int], dict[str, Any]] | None = None
     for cpu in cpus:
         cooler = None if cpu["meta"]["has_cooler"] else _pick_cooler(parts_pool["cooler"], cpu, "low", color)
         boards = [m for m in parts_pool["motherboard"] if m["meta"]["socket"] == cpu["meta"]["socket"]]
@@ -2010,8 +2115,10 @@ def _budget_base_cfg(
             if not rams:
                 continue
             mb = min((m for m in boards if m["meta"]["mem_type"] == mem_type), key=lambda m: (m["price"], m["rec_rank"]))
-            ram, qty = _pick_ram_for_mb(rams, mb, cpu, ram_gb or req["ram"], "mid" if "ram" in wishes else "low", color)
-            cost = cpu["price"] + mb["price"] + ram["price"] * qty + (cooler["price"] if cooler else 0)
+            ram, qty = _pick_ram_for_mb(rams, mb, cpu, want_ram, "mid" if "ram" in wishes else "low", color)
+            # 메모리 용량이 맞는 조합이 먼저, 그 안에서 합계가 가장 싼 것
+            cost = (ram["meta"]["gb"] * qty != want_ram,
+                    cpu["price"] + mb["price"] + ram["price"] * qty + (cooler["price"] if cooler else 0))
             if best is None or cost < best[0]:
                 best = (cost, {"cpu": cpu, "cooler": cooler, "motherboard": mb, "ram": ram, "ram_qty": qty})
     if best is None:
@@ -2021,6 +2128,8 @@ def _budget_base_cfg(
 
     ssd_need = ssd_gb or req["ssd"]
     ssds = [s for s in parts_pool["ssd"] if s["meta"]["gb"] >= ssd_need] or list(parts_pool["ssd"])
+    if ssd_gb:  # 용량 고정
+        ssds = _ssds_of_fixed_size(parts_pool["ssd"], ssd_gb)
     if "ssd" in wishes:
         ssds = [s for s in ssds if s["meta"]["nand"] == "TLC"] or ssds
     cfg["ssd"] = min(ssds, key=lambda s: (s["price"], s["rec_rank"]))
@@ -2032,16 +2141,18 @@ def _budget_base_cfg(
     return cfg
 
 
-def _budget_step_up(cfg: dict[str, Any], parts_pool: dict[str, list[dict[str, Any]]], prev_total: int) -> dict[str, Any]:
+def _budget_step_up(
+    cfg: dict[str, Any], parts_pool: dict[str, list[dict[str, Any]]], prev_total: int, ssd_fixed: bool = False
+) -> dict[str, Any]:
     """고른 조건(SSD 용량 · 색상 등) 때문에 앞 등급과 같아진 구성을, 부품 하나만 올려 앞 등급보다 비싼 것 중 가장 싸게 만든다."""
     ups: list[dict[str, Any]] = []
     for key, same in (
-        ("ssd", lambda a, c: a["gb"] >= c["gb"]),
+        ("ssd", lambda a, c: ssd_class(a["gb"]) == ssd_class(c["gb"]) if ssd_fixed else a["gb"] >= c["gb"]),
         ("psu", lambda a, c: a["eff_rank"] > c["eff_rank"] and a["watts"] >= c["watts"]),
         ("ram", lambda a, c: a["mem_type"] == c["mem_type"] and a["gb"] == c["gb"] and a["kit"] == c["kit"]),
     ):
         ups += [dict(cfg, **{key: p}) for p in parts_pool[key] if p["price"] > cfg[key]["price"] and same(p["meta"], cfg[key]["meta"])]
-    ups = [c for c in ups if _cfg_body_total(c) > prev_total]
+    ups = [c for c in ups if _cfg_body_total(c) > prev_total and _ram_fits(c["ram"], c["motherboard"], c["cpu"])]
     return min(ups, key=_cfg_body_total) if ups else cfg
 
 
@@ -2066,10 +2177,9 @@ def _apply_budget_overrides(
         cfg["motherboard"] = picked["motherboard"]
     elif cfg["motherboard"]["meta"]["socket"] != socket:
         cfg["motherboard"] = _pick_mb_for_cpu(parts_pool["motherboard"], cfg["cpu"], "low", color)
-    mem_type = cfg["motherboard"]["meta"]["mem_type"]
-    if picked["ram"] and picked["ram"]["meta"]["mem_type"] == mem_type:
-        cfg["ram"], cfg["ram_qty"] = picked["ram"], max(1, total_gb // max(8, picked["ram"]["meta"]["gb"]))
-    elif cfg["ram"]["meta"]["mem_type"] != mem_type:
+    if picked["ram"] and _ram_fits(picked["ram"], cfg["motherboard"], cfg["cpu"]):
+        cfg["ram"], cfg["ram_qty"] = picked["ram"], _ram_qty(picked["ram"], cfg["motherboard"], total_gb)
+    elif not _ram_fits(cfg["ram"], cfg["motherboard"], cfg["cpu"]):
         cfg["ram"], cfg["ram_qty"] = _pick_ram_for_mb(
             parts_pool["ram"], cfg["motherboard"], cfg["cpu"], total_gb, "low", color)
     if cfg["motherboard"]["meta"]["form_factor"] == "ATX" and not cfg["case"]["meta"]["supports_atx"] and not picked["case"]:
@@ -2122,7 +2232,7 @@ def _build_budget_tier_cfgs(
         if _cfg_body_total(cfg) <= prev_total:
             cfg = full  # 포기하다 앞 등급과 같아지면 등급 차이를 남긴다(금액은 넘을 수 있음)
         if _cfg_body_total(cfg) <= prev_total:
-            cfg = _budget_step_up(cfg, parts_pool, prev_total)
+            cfg = _budget_step_up(cfg, parts_pool, prev_total, ssd_fixed=ssd_gb > 0)
         over = over or _cfg_body_total(cfg) > limit
         prev_total = _cfg_body_total(cfg)
         cfg = _apply_budget_overrides(cfg, parts_pool, tier_overrides.get(tier_key) or {}, color)
@@ -2168,11 +2278,33 @@ def _build_three_tier_cfgs(
             # 승급도 고른 CPU 제조사 안에서만 한다
             same_vendor = [c for c in parts_pool["cpu"] if c["meta"]["vendor"] == cpu_vendor]
             cfg, psu = _upgrade_cfg_to_differentiate(
-                cfg, {**parts_pool, "cpu": same_vendor or parts_pool["cpu"]}, floors_info, grade, prev_total, budget_won, color
+                cfg, {**parts_pool, "cpu": same_vendor or parts_pool["cpu"]}, floors_info, grade, prev_total, budget_won, color,
+                ssd_fixed=ssd_gb > 0,
             )
         out[tier_key] = (cfg, psu)
         prev_total = _cfg_body_total(cfg)
     return out
+
+
+def _fixed_size_notes(
+    built: dict[str, tuple[dict[str, Any], dict[str, int]]],
+    tier_overrides: dict[str, dict[str, int]],
+    ram_gb: int,
+    ssd_gb: int,
+) -> list[str]:
+    """'고정'으로 고른 용량을 지금 컴퓨존 부품으로 맞추지 못했으면 조용히 바꾸지 않고 알린다(직접 교체한 부품은 제외)."""
+    ram_off = ssd_off = False
+    for tier_key, (cfg, _psu) in built.items():
+        ov = tier_overrides.get(tier_key) or {}
+        ram_off |= bool(ram_gb) and "메모리" not in ov and cfg["ram"]["meta"]["gb"] * cfg["ram_qty"] != ram_gb
+        ssd_off |= bool(ssd_gb) and "SSD" not in ov and ssd_class(cfg["ssd"]["meta"]["gb"]) != ssd_class(ssd_gb)
+    notes = []
+    if ram_off:
+        notes.append(f"⚠️ 조건에 맞는 메모리 {ram_gb}GB 부품이 없어 가까운 용량으로 넣은 견적이 있습니다")
+    if ssd_off:
+        size = f"{ssd_gb // 1000}TB" if ssd_gb >= 1000 else f"{ssd_gb}GB"
+        notes.append(f"⚠️ 조건에 맞는 SSD {size} 부품이 없어 가까운 용량으로 넣은 견적이 있습니다")
+    return notes
 
 
 SWAP_CATS: tuple[tuple[str, str], ...] = (
@@ -2334,6 +2466,7 @@ def build_custom_quotes(
     synced_at = catalog.get("synced_at") or datetime.now().isoformat(timespec="seconds")
     source_kind = catalog.get("source", "live")
 
+    gpu_vendor, ram_gb, ssd_gb = limit_office_options(usage, gpu_vendor, ram_gb, ssd_gb)
     floors_info = calculate_floors(
         usage=usage,
         games=games,
@@ -2341,6 +2474,7 @@ def build_custom_quotes(
         resolution=resolution,
         target_fps=target_fps,
         boost=boost,
+        no_gpu=gpu_vendor == "none",
     )
     budget_won = max(0, int(budget_manwon or 0) * 10_000)
     tier_overrides = overrides or {}
@@ -2357,6 +2491,7 @@ def build_custom_quotes(
     built = _build_three_tier_cfgs(parts_pool, floors_info, tier_overrides, **build_kw)
     # 부품을 교체한 등급이 있으면 교체 전 원래 구성도 같은 조건으로 만들어 차액 · 변경 부품을 비교한다
     base_built = _build_three_tier_cfgs(parts_pool, floors_info, {}, **build_kw) if tier_overrides else built
+    floors_info["why_notes"].extend(_fixed_size_notes(built, tier_overrides, ram_gb, ssd_gb))
     low_cfg, low_psu = built["custom-low"]
     mid_cfg, mid_psu = built["custom-mid"]
     high_cfg, high_psu = built["custom-high"]
@@ -2366,10 +2501,19 @@ def build_custom_quotes(
         "mid": f"병목 없는 권장 사양 · {'DDR4' if mem_type == 'DDR4' else '최신 DDR5'} 플랫폼 + 1군 SSD/파워 표준 조합",
         "high": "상위 체급 GPU·CPU(X3D/다코어) · 골드 풀모듈러 파워 · 고성능 쿨링 하이엔드 조합",
     }
+    if not mid_cfg["ssd"]["meta"]["tier1"]:
+        badges["mid"] = badges["mid"].replace("1군 SSD/파워", "SSD/파워")
+    # 용도 기본 사양보다 작은 용량을 직접 고정했으면 '최소 요구사양 충족'이라고 적지 않는다
+    low_req = floors_info["tiers"]["low"]
+    below_floor = 0 < ram_gb < low_req["ram"] or 0 < ssd_gb < low_req["ssd"]
+    if below_floor:
+        badges["low"] = "직접 고른 용량 기준 · 컴퓨존 추천 부품 가성비 조합"
+    if floors_info.get("no_gpu"):
+        badges["high"] = "그래픽카드 없음 · 코어 수와 메모리 · SSD · 파워 등급을 올린 조합"
     if floors_info.get("budget_range"):
         badges = {
             "low": "그래픽카드 없이 가장 싼 조합 · 문서 · 인터넷용",
-            "mid": "그래픽카드 없음 · SSD 용량과 파워를 올린 실속 조합",
+            "mid": f"그래픽카드 없음 · {'파워 등급을' if ssd_gb else 'SSD 용량과 파워를'} 올린 실속 조합",
             "high": "그래픽카드 없음 · 코어 수와 메모리 · SSD 등급을 올린 조합",
         }
 
@@ -2421,6 +2565,10 @@ def build_custom_quotes(
         synced_at=synced_at,
         source_kind=source_kind,
     )
+
+    if below_floor:
+        meta_low["diff_line"] = "고른 용량으로 맞춘 가성비 최적 조합"
+        q_low.description = f"{badges['low']} | {meta_low['diff_line']}"
 
     for meta in (meta_low, meta_mid, meta_high):
         tk = meta["tier_key"]
@@ -2495,6 +2643,8 @@ def get_custom_builder_options() -> dict[str, Any]:
                 "short": p["short"],
                 "desc": p["desc"],
                 "need_gpu": p["need_gpu"],
+                "no_gpu": bool(p.get("no_gpu")),  # 외장 그래픽카드를 아예 넣지 않는 용도(제조사 선택이 의미 없음)
+                "office_opts": bool(p.get("office_opts")),  # 그래픽 없음 · 8GB 고정 · 250GB 고정을 보일지
                 "default_res": p["default_res"],
                 "default_fps": p["default_fps"],
                 # 하단 세부 선택에 보일 범위(USAGE_DETAIL)
