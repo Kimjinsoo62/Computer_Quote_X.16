@@ -867,14 +867,14 @@ $("#wbViewExcel")?.addEventListener("click", async () => {
 function wbFromExtra(kind, it) {
   if (!it) return null;
   const m = kind === "ram" ? null : extraMarginPercent();
-  const price = m == null ? Number(it.price) || 0 : separateMarginUnit(it.price, m);
+  const price = m == null ? ramQuoteAmount(it.price) : separateMarginUnit(it.price, m); // 목록에 보이는 금액과 같게
   return {
     key: `cz:${it.pno}`,
     kind: "extra",
     source: WB_EXTRA_ICON[kind] || kind,
     name: it.name,
     price,
-    margin: m == null ? "컴퓨존가" : `M,K ${m}%`,
+    margin: `마진 ${m == null ? activeMarginPercent() : m}%`,
     cz_pno: Number(it.pno) || 0,
     cz_price: Number(it.price) || 0,
     url: it.url || "",
@@ -2967,9 +2967,9 @@ function extraPickTitle(kind, label) {
   }
   if (!it) return `${label} X`;
   if (kind === "monitor") {
-    return `${label} ${mark} — ${it.map((m) => `${m.name} · ${fmt(m.price)} × ${m.qty}`).join(" / ")} · M,K 마진 ${extraMarginPercent()}% · ${how}`;
+    return `${label} ${mark} — ${it.map((m) => `${m.name} · ${fmt(separateMarginUnit(m.price, extraMarginPercent()))} × ${m.qty}`).join(" / ")} · ${how}`;
   }
-  return `${label} ${mark} — ${it.name} · ${fmt(it.price)} · M,K 마진 ${extraMarginPercent()}% (상품 번호 ${it.pno}) · ${how}`;
+  return `${label} ${mark} — ${it.name} · ${fmt(separateMarginUnit(it.price, extraMarginPercent()))} · ${how}`;
 }
 
 /** ③ 줄 버튼: ➕ 추가옵션에서 고른 것만 보인다(꺼 둔 것은 흐리게). 고르지 않은 것은 숨긴다. 💰 단가표시 · 💳 마진은 늘 보인다 */
@@ -3190,34 +3190,16 @@ function applyQuoteExtras(extras) {
   includeKeyboard = !!quoteExtras.keyboard && !extraIsOff("keyboard");
   includeRam32 = Object.values(quoteExtras.ram || {}).some((p) => !p.off);
   includeSetup = !!quoteExtras.setup && !extraIsOff("setup");
-  syncExtraMarginUI();
   updateExtrasUI();
 }
 
-/** 모니터 · 키.마 공용 마진율(%) — 메인창 ③ 줄 [M,K] 버튼 */
+/** 모니터 · 키.마 공용 마진율(%) — ➕ 추가옵션 창 #xoMkSeg */
 function extraMarginPercent() {
   return Number(quoteExtras.margin) || 0;
 }
 
-// 💳 전체 마진 버튼처럼 누를 때마다 이 순서대로 순환한다
+// ➕ 추가옵션 창의 모니터 · 키.마 마진 단추
 const EXTRA_MARGIN_CYCLE = [30, 25, 20, 15, 10, 0];
-
-function nextExtraMargin() {
-  const at = EXTRA_MARGIN_CYCLE.indexOf(extraMarginPercent());
-  return EXTRA_MARGIN_CYCLE[(at + 1) % EXTRA_MARGIN_CYCLE.length];
-}
-
-function syncExtraMarginUI() {
-  const m = extraMarginPercent();
-  const label = $("#extraMarginLabel");
-  if (label) label.textContent = String(m);
-  const btn = $("#btnExtraMarginCycle");
-  if (!btn) return;
-  btn.classList.toggle("margin-cost", m === 0);
-  btn.title =
-    `🖥️ 모니터 · ⌨️ 키.마 마진 ${m}% — 클릭하면 ${nextExtraMargin()}%(으)로 바뀝니다\n` +
-    `${EXTRA_MARGIN_CYCLE.join(" → ")} 순으로 순환. 💳 전체 마진과 별개로, 만원 올림 없이 판매가 × (1 + 마진율)이 견적 단가가 되고 고르기 창 목록에도 그 단가로 나옵니다`;
-}
 
 /** 마진율을 저장하고, 품목은 그대로라 다시 수집하지 않고 카드 금액 · 열린 고르기 창 단가만 다시 그린다 */
 let extraMarginSeq = 0;
@@ -3226,7 +3208,6 @@ async function saveExtraMargin(m) {
   if (m === extraMarginPercent()) return;
   // 빠르게 여러 번 눌러도 한 단계씩 넘어가게 화면부터 바꾸고, 마지막 요청의 응답만 반영한다
   quoteExtras.margin = m;
-  syncExtraMarginUI();
   redrawForExtraMargin();
   const seq = ++extraMarginSeq;
   try {
@@ -3257,11 +3238,6 @@ function redrawForExtraMargin() {
     if (xpState.data) renderExtraList(xpState.data);
   }
 }
-
-$("#btnExtraMarginCycle")?.addEventListener("click", (e) => {
-  e.preventDefault();
-  saveExtraMargin(nextExtraMargin());
-});
 
 async function loadQuoteExtras() {
   try {
@@ -3309,7 +3285,9 @@ function reloadQuotesForExtras(kind = "") {
 
 // ---------- ➕ 추가옵션 창: ③ 줄 버튼들의 제품 · 금액 설정 ----------
 const xoModal = $("#extraOptModal");
-let xoCustomDraft = []; // 사용자 추가 품목 편집 중인 줄 [{name, price, qty}] — 💾 적용 전까지 서버에 보내지 않는다
+let xoCustomDraft = []; // 직접 추가하는 품목 줄 [{name, price, qty, off}] — 줄을 벗어나면 저장한다(saveXoCustom)
+let xoCustomSavedKey = "";
+let xoCustomSaving = Promise.resolve();
 const XO_CUSTOM_MAX = 10; // 서버 quote_info.CUSTOM_EXTRA_MAX 와 같게
 
 // 추가옵션 칸(.xo-body)은 하나뿐이고, 맨 위 창과 ⚙️ 설정의 ➕ 추가옵션 탭 중 지금 여는 쪽으로 옮겨 쓴다
@@ -3325,11 +3303,12 @@ function xoModalOpen() {
   return !!xoModal && !xoModal.classList.contains("hidden");
 }
 
-/** 칸을 저장된 값으로 다시 채운다(저장하지 않은 사용자 품목 편집은 버림) */
+/** 칸을 저장된 값으로 다시 채운다 */
 function xoPrepare() {
   xoCustomDraft = (quoteExtras.custom || []).map((r) => ({ ...r }));
   if (!xoCustomDraft.length) xoCustomDraft.push({ name: "", price: "", qty: 1 });
-  $("#setupFeeInput").value = quoteExtras.setup?.price ? String(quoteExtras.setup.price) : "";
+  xoCustomSavedKey = JSON.stringify(xoCustomItems());
+  $("#setupFeeInput").value = xoSetupText();
   $("#xoCustomStatus").textContent = "";
   renderXoCustomRows();
   renderExtraOpt();
@@ -3352,19 +3331,60 @@ function mountExtraOptInSettings() {
 }
 
 function closeExtraOpt() {
+  saveXoCustom(); // Esc 로 닫아도 적던 품목을 저장한다
+  peekCost(false);
   hide(xoModal);
 }
 
-/** 고른 모니터 줄들: 모델 · 단가 · 수량 고르기 · ✕. ➕ 추가옵션 창과 고르기 창이 같이 쓴다 */
+// ── 원래 금액(컴퓨존 판매가)은 숨겨 두고 [원가] 단추를 누를 때만 잠깐 같은 자리에 보인다 ──
+const PEEK_AFTER_MS = 1500; // 손을 뗀 뒤 남겨 두는 시간
+let peekTimer = null;
+
+function peekCost(on, hideAfter = 0) {
+  clearTimeout(peekTimer);
+  document.body.classList.toggle("peek-cost", on);
+  if (on && hideAfter) peekTimer = setTimeout(() => peekCost(false), hideAfter);
+}
+
+document.addEventListener("pointerdown", (e) => {
+  if (e.target.closest?.("[data-peek]")) peekCost(true, 10000); // 떼는 신호를 놓쳐도 10초면 숨긴다
+});
+["pointerup", "pointercancel"].forEach((t) => document.addEventListener(t, () => {
+  if (document.body.classList.contains("peek-cost")) peekCost(true, PEEK_AFTER_MS);
+}));
+document.addEventListener("keydown", (e) => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.closest?.("[data-peek]")) peekCost(true, PEEK_AFTER_MS);
+});
+window.addEventListener("blur", () => peekCost(false));
+
+/** 금액 칸: 평소에는 견적 금액, [원가]를 누르는 동안만 컴퓨존 원래 금액 */
+function costSwapHtml(quoteText, costText) {
+  return `<span class="cost-swap"><b class="cost-q">${quoteText}</b><span class="cost-c" aria-hidden="true">${costText}</span></span>`;
+}
+
+function czProductLink(pno, name) {
+  return `<a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(pno)}" target="_blank" rel="noopener" title="${escapeHtml(name)} — 컴퓨존 상품 페이지">${escapeHtml(name)}</a>`;
+}
+
+function monQtySelect(it) {
+  return `<select class="mon-qty" data-pno="${it.pno}" title="수량">${Array.from({ length: XP_MONITOR_MAX_QTY }, (_, i) => i + 1).map((n) => `<option value="${n}"${n === it.qty ? " selected" : ""}>${n}대</option>`).join("")}</select>`;
+}
+
+/** 고르기 창 위쪽의 고른 모니터 줄들 */
 function monitorRowsHtml() {
   const m = extraMarginPercent();
   return (quoteExtras.monitor || []).map((it) => `
     <div class="mon-row">
-      <a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(it.pno)}" target="_blank" rel="noopener" title="${escapeHtml(it.name)}">${escapeHtml(it.name)}</a>
-      <span class="mon-price"><b>${fmt(separateMarginUnit(it.price, m))}</b> <span class="xo-hint">(컴퓨존 ${fmt(it.price)} + M,K ${m}%)</span></span>
-      <select class="mon-qty" data-pno="${it.pno}" title="수량">${Array.from({ length: XP_MONITOR_MAX_QTY }, (_, i) => i + 1).map((n) => `<option value="${n}"${n === it.qty ? " selected" : ""}>${n}대</option>`).join("")}</select>
-      <button type="button" class="btn btn-outline btn-xs mon-del" data-pno="${it.pno}" data-ib-skip title="이 모니터만 뺍니다">✕ 빼기</button>
+      ${czProductLink(it.pno, it.name)}
+      ${monQtySelect(it)}
+      <span class="mon-price">${costSwapHtml(fmt(separateMarginUnit(it.price, m) * it.qty), fmt(it.price * it.qty))}</span>
+      <button type="button" class="btn btn-outline btn-sm mon-del" data-pno="${it.pno}" data-ib-skip title="이 모니터만 뺍니다">빼기</button>
     </div>`).join("");
+}
+
+/** RAM 의 견적 금액: 전체 마진 · 만원 올림을 붙인 값(본체 합계를 한 번에 올리므로 카드 금액과 1만 원쯤 다를 수 있음) */
+function ramQuoteAmount(cost) {
+  return displayAmount(markedUpAmount(cost, activeMarginPercent()));
 }
 
 // 수량 · ✕ 는 두 창(추가옵션 · 고르기)에서 같은 동작이라 한 곳에서 받는다
@@ -3391,83 +3411,149 @@ async function changeMonitor(item, pno = 0) {
   }
 }
 
-/** ③ 줄에서 꺼 둔 품목 옆에 붙는 켜기 버튼 */
-function xoOffHtml(kind) {
-  return `<button type="button" class="btn btn-outline btn-sm" data-xo-on="${kind}" data-ib-skip title="고른 내용은 그대로 두고 견적에서 빼 둔 상태입니다. 누르면 다시 넣습니다">⏸ 꺼 둠 · 켜기</button>`;
+/** 켜기 · 끄기 스위치. 고른 것이 없으면 누를 수 없다 */
+function xoSwitchHtml(kind, on, has) {
+  const tip = !has ? "먼저 제품을 고르세요" : on ? "견적에 들어감 — 누르면 고른 제품은 둔 채 견적에서만 뺍니다" : "견적에서 빠짐 — 누르면 다시 넣습니다";
+  return `<button type="button" class="xo-sw" role="switch" data-xo-sw="${kind}" aria-checked="${has && on}" ${has ? "" : "disabled"} title="${tip}"></button>`;
 }
 
-/** 모니터 · 키.마 현재 선택 글자 */
-function xoPickText(kind) {
-  if (kind === "monitor" && quoteExtras.monitor) return (extraIsOff(kind) ? xoOffHtml(kind) : "") + monitorRowsHtml();
-  const it = quoteExtras[kind];
-  if (!it) return `<span class="xo-off">선택 없음 (X)</span>`;
+function setXoSwitch(el, on, has = true) {
+  el.setAttribute("aria-checked", String(!!(has && on)));
+  el.disabled = !has;
+}
+
+/** 부품 한 줄. 둘째 줄부터는(모니터 여러 모델) 스위치 · 이름 칸을 비운다 */
+function xoLineHtml({ kind, icon, label, has, on, first = true, product, qty = "", price = "", act }) {
+  return `<div class="xo-line${has && !on ? " is-off" : ""}${first ? "" : " is-more"}">
+      ${first ? xoSwitchHtml(kind, on, has) : "<span></span>"}
+      ${first ? `<span class="xo-kind"><i>${icon}</i>${label}</span>` : "<span></span>"}
+      <span class="xo-prod">${product}</span><span>${qty}</span><span class="xo-r">${price}</span><span class="xo-act">${act}</span>
+    </div>`;
+}
+
+const xoPickBtn = (kind, text, off = false) => `<button type="button" class="btn btn-primary btn-sm" data-xo-pick="${kind}" data-ib-skip ${off ? "disabled" : ""}>${text}</button>`;
+const xoNone = (text) => `<span class="xo-sub">${text}</span>`;
+
+function xoMonitorHtml() {
+  const base = { kind: "monitor", icon: "🖥️", label: "모니터" };
+  const list = quoteExtras.monitor || [];
+  if (!list.length) return xoLineHtml({ ...base, has: false, on: false, product: xoNone("고른 제품 없음"), act: xoPickBtn("monitor", "고르기") });
   const m = extraMarginPercent();
-  return `${extraIsOff(kind) ? xoOffHtml(kind) : `<span class="xo-on">O</span>`} <a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(it.pno)}" target="_blank" rel="noopener">${escapeHtml(it.name)}</a>
-    · 견적 <b>${fmt(separateMarginUnit(it.price, m))}</b> <span class="xo-hint">(컴퓨존 ${fmt(it.price)} + M,K ${m}%)</span>`;
+  return list.map((it, i) => xoLineHtml({
+    ...base, has: true, on: !extraIsOff("monitor"), first: !i,
+    product: czProductLink(it.pno, it.name),
+    qty: monQtySelect(it),
+    price: costSwapHtml(fmt(separateMarginUnit(it.price, m) * it.qty), fmt(it.price * it.qty)),
+    act: `${i ? "" : xoPickBtn("monitor", "추가", list.length >= XP_MONITOR_MAX)}<button type="button" class="btn btn-outline btn-sm mon-del" data-pno="${it.pno}" data-ib-skip>빼기</button>`,
+  })).join("");
 }
 
-/** 창이 열려 있을 때만 현재 상태로 다시 그린다(③ 줄 표시가 바뀔 때마다 불림). 사용자 추가 품목 편집 칸은 건드리지 않는다 */
+function xoKeyboardHtml() {
+  const it = quoteExtras.keyboard;
+  const base = { kind: "keyboard", icon: "⌨️", label: "키보드 · 마우스" };
+  if (!it) return xoLineHtml({ ...base, has: false, on: false, product: xoNone("고른 제품 없음"), act: xoPickBtn("keyboard", "고르기") });
+  return xoLineHtml({
+    ...base, has: true, on: !extraIsOff("keyboard"),
+    product: czProductLink(it.pno, it.name), qty: `<span class="xo-qty1">1개</span>`,
+    price: costSwapHtml(fmt(separateMarginUnit(it.price, extraMarginPercent())), fmt(it.price)),
+    act: `${xoPickBtn("keyboard", "바꾸기")}<button type="button" class="btn btn-outline btn-sm" data-xo-remove="keyboard" data-ib-skip>빼기</button>`,
+  });
+}
+
+/** RAM 은 지금 선택한 카드 기준 */
+function xoRamHtml() {
+  const base = { kind: "ram", icon: "🧠", label: "RAM" };
+  const q = ramCard();
+  if (!q) {
+    return xoLineHtml({ ...base, has: false, on: false, act: xoPickBtn("ram", "고르기", true),
+      product: xoNone(currentCat === "custom" ? "맞춤자동견적은 견적 조건에서 정한 RAM 을 씁니다" : "메인 화면에서 완제품 카드를 먼저 고르세요") });
+  }
+  const saved = ramPickFor(q);
+  const card = `<span class="xo-for" title="${escapeHtml(q.model || "")}">${escapeHtml(q.model || "")}</span>`;
+  if (!saved) {
+    return xoLineHtml({ ...base, has: false, on: false, product: `${xoNone(`고른 제품 없음 · ${escapeHtml(q.ram_info?.mem_type || "")}`)}${card}`, act: xoPickBtn("ram", "고르기") });
+  }
+  const pick = q.ram_pick?.mode && !saved.off ? q.ram_pick : null; // 서버가 실제로 적용한 결과
+  const bad = !saved.off && !pick && !quoteData?.ramStale;
+  const it = pick || saved;
+  const n = it.mode === "change" ? it.ea : it.qty;
+  const opt = it.mode === "change" ? (q.ram_info?.options || []).find((o) => o.pno === Number(it.pno) && o.ea === Number(it.ea)) : null;
+  const cost = it.mode === "change" ? opt?.diff : (Number(saved.price) || 0) * (n || 1);
+  const plus = it.mode === "change" && cost >= 0 ? "+" : "";
+  return xoLineHtml({
+    ...base, has: true, on: !saved.off,
+    product: `<span title="${escapeHtml(it.name)}">${escapeHtml(it.name)}</span>${bad ? `<span class="xo-warn">이 카드에 맞지 않아 빠졌습니다. 다시 고르세요</span>` : card}`,
+    qty: `<span class="xo-qty1">${n || 1}개${it.mode === "change" ? " 교체" : ""}</span>`,
+    price: cost == null ? "" : costSwapHtml(plus + fmt(ramQuoteAmount(cost)), plus + fmt(cost)),
+    act: `${xoPickBtn("ram", "바꾸기")}<button type="button" class="btn btn-outline btn-sm" data-xo-remove="ram" data-ib-skip>빼기</button>`,
+  });
+}
+
+const xoSetupText = () => (quoteExtras.setup?.price ? Number(quoteExtras.setup.price).toLocaleString("ko-KR") : "");
+
+/** 창이 열려 있을 때만 현재 상태로 다시 그린다(③ 줄 표시가 바뀔 때마다 불림). 직접 추가하는 품목 칸은 건드리지 않는다 */
 function renderExtraOpt() {
   if (!xoOpen()) return;
   const apple = currentStore === "apple";
   const notebook = currentCat === "price" && priceTargetType === "notebook";
   $("#xoNotice").textContent = apple
-    ? "🍎 Apple 견적에는 Mac 의 초기 세팅비만 적용됩니다(모니터 · 키.마 · RAM · 단가표시 · 마진 · 사용자 추가 품목은 컴퓨존 견적에만)."
-    : notebook ? "💻 노트북 견적에는 모니터 · 키.마 · RAM · 세팅비 · 사용자 추가 품목이 들어가지 않습니다." : "";
-  $("#xoMonitorCur").innerHTML = xoPickText("monitor");
-  $("#xoKeyboardCur").innerHTML = xoPickText("keyboard");
-  $$("[data-xo-remove]").forEach((b) => { b.disabled = !quoteExtras[b.dataset.xoRemove]; });
-  // RAM: 지금 선택한 카드 기준
-  const q = ramCard();
-  const ramCur = $("#xoRamCur");
-  if (!q) {
-    ramCur.innerHTML = `<span class="xo-off">${currentCat === "custom" ? "맞춤자동견적은 위자드의 램 구성을 따릅니다" : "메모리 슬롯 정보가 있는 완제품 · 금액대별 조립PC 카드를 먼저 고르세요"}</span>`;
-  } else {
-    const saved = ramPickFor(q);
-    const pick = q.ram_pick?.mode && !saved?.off ? q.ram_pick : null;
-    const card = escapeHtml(`[${q.tab_label || q.tier || ""}] ${q.model || ""}`);
-    ramCur.innerHTML = pick
-      ? `<span class="xo-on">O</span> ${card} · ${escapeHtml(pick.name)} × ${pick.mode === "change" ? pick.ea : pick.qty} ${pick.mode === "change" ? "(사양 변경)" : "추가"}`
-      : saved?.off ? `${xoOffHtml("ram")} ${card} · ${escapeHtml(saved.name)}`
-      : saved ? `<span class="xo-warn">!</span> ${card} · 저장한 RAM(${escapeHtml(saved.name)})이 지금 카드에 맞지 않습니다`
-        : `<span class="xo-off">X</span> ${card} · ${escapeHtml(q.ram_info?.mem_type || "")}`;
-  }
-  $("#xoRamPick").disabled = !q;
-  $("#xoRamRemove").disabled = !(q && ramPickFor(q));
-  $("#setupFeeClear").disabled = !quoteExtras.setup;
-  $("#xoSetupOff").innerHTML = extraIsOff("setup") ? xoOffHtml("setup") : "";
-  if (document.activeElement !== $("#setupFeeInput")) {
-    $("#setupFeeInput").value = quoteExtras.setup?.price ? String(quoteExtras.setup.price) : "";
-  }
-  $("#xoUnitCur").innerHTML = showUnitPrices
-    ? `<span class="xo-on">O</span> 품목별 단가 · 금액을 표시합니다`
-    : `<span class="xo-off">X</span> 품목별 단가 · 금액을 숨기고 합계만 보여 줍니다`;
-  $("#xoUnitToggle").textContent = showUnitPrices ? "단가 숨기기" : "단가 표시하기";
-  $("#xoMarginCur").textContent = `${marginFullLabel(quoteMarginPercent)} — 본체 부품 · RAM · 세팅비에 붙습니다(${MARGIN_CYCLE.map(marginButtonLabel).join(" → ")} 순환). 사용자 추가 품목은 적은 금액 그대로 들어갑니다`;
-  const mb = $("#xoMarginCycle");
-  mb.textContent = `💳 ${marginButtonLabel(quoteMarginPercent)}`;
-  mb.classList.toggle("margin-cost", quoteMarginPercent === 0);
+    ? "Apple 견적에는 Mac 의 세팅비만 적용됩니다."
+    : notebook ? "노트북 견적에는 아래 부품 · 세팅비 · 추가 품목이 들어가지 않습니다." : "켜 둔 것만 모든 견적에 들어갑니다. RAM 은 지금 고른 카드에만 들어갑니다.";
+  $("#xoMonitor").innerHTML = xoMonitorHtml();
+  $("#xoKeyboard").innerHTML = xoKeyboardHtml();
+  $("#xoRam").innerHTML = xoRamHtml();
+  const setup = !!quoteExtras.setup;
+  setXoSwitch($("#xoSetup .xo-sw"), !extraIsOff("setup"), setup);
+  $("#xoSetup").classList.toggle("is-off", setup && extraIsOff("setup"));
+  $("#setupFeeClear").disabled = !setup;
+  if (document.activeElement !== $("#setupFeeInput")) $("#setupFeeInput").value = xoSetupText();
+  setXoSwitch($("#xoUnitToggle"), showUnitPrices);
+  $("#xoUnitToggle").title = showUnitPrices ? "누르면 단가를 숨기고 합계만 보입니다" : "누르면 품목별 단가를 보입니다";
+  const seg = (list, cur, label, tip) => list.map((m) => `<button type="button" data-m="${m}" aria-pressed="${m === cur}" title="${tip(m)}">${label(m)}</button>`).join("");
+  $("#xoMarginSeg").innerHTML = seg(MARGIN_CYCLE, quoteMarginPercent, marginButtonLabel, marginFullLabel);
+  $("#xoMkSeg").innerHTML = seg(EXTRA_MARGIN_CYCLE, extraMarginPercent(), String, (m) => `마진 ${m}%`);
 }
 
 function renderXoCustomRows() {
-  const tbody = $("#xoCustomRows");
-  if (!tbody) return;
-  tbody.innerHTML = xoCustomDraft.map((r, i) => `
-    <tr${r.off ? ` class="xo-row-off" title="메인창 ③ 줄에서 꺼 둔 품목입니다. 그 줄의 📌 버튼을 누르면 다시 견적에 들어갑니다"` : ""}>
-      <td><input type="text" class="xo-c-name" data-i="${i}" value="${escapeHtml(r.name || "")}" maxlength="200" placeholder="품명 (예: 무선 공유기)" /></td>
-      <td><input type="number" class="xo-c-price" data-i="${i}" value="${escapeHtml(String(r.price ?? ""))}" step="1000" placeholder="0" /></td>
-      <td><input type="number" class="xo-c-qty" data-i="${i}" value="${escapeHtml(String(r.qty || 1))}" min="1" max="99" /></td>
-      <td><button type="button" class="btn btn-outline btn-sm xo-c-del" data-i="${i}" title="이 줄 지우기">✕ 삭제</button></td>
-    </tr>`).join("");
+  const box = $("#xoCustomRows");
+  if (!box) return;
+  box.innerHTML = xoCustomDraft.map((r, i) => {
+    const saved = !!(String(r.name || "").trim() && Number(r.price));
+    return `
+    <div class="xo-line${r.off ? " is-off" : ""}" data-row="${i}">
+      <button type="button" class="xo-sw" role="switch" data-xo-custom-sw="${i}" aria-checked="${saved && !r.off}" ${saved ? "" : "disabled"} title="견적에 넣기 · 빼기"></button>
+      <span class="xo-kind"><i>📌</i>추가 품목</span>
+      <span class="xo-prod"><input type="text" class="xo-c-name" data-i="${i}" value="${escapeHtml(r.name || "")}" maxlength="200" placeholder="품명 (예: 무선 공유기)" /></span>
+      <span><input type="number" class="xo-c-qty" data-i="${i}" value="${escapeHtml(String(r.qty || 1))}" min="1" max="99" title="수량" /></span>
+      <span class="xo-money"><input type="text" inputmode="numeric" class="xo-c-price" data-i="${i}" value="${r.price ? Number(r.price).toLocaleString("ko-KR") : ""}" placeholder="0" title="단가(부가세 포함). 할인은 -" />원</span>
+      <span class="xo-act"><button type="button" class="btn btn-outline btn-sm xo-c-del" data-i="${i}" data-ib-skip>빼기</button></span>
+    </div>`;
+  }).join("");
   $("#xoCustomAdd").disabled = xoCustomDraft.length >= XO_CUSTOM_MAX;
 }
 
-async function saveXoCustom() {
-  const status = $("#xoCustomStatus");
-  const items = xoCustomDraft
+function xoCustomItems() {
+  return xoCustomDraft
     .map((r) => ({ name: String(r.name || "").trim(), price: Math.round(Number(r.price) || 0), qty: Math.max(1, Math.round(Number(r.qty) || 1)), off: !!r.off }))
     .filter((r) => r.name && r.price);
-  status.textContent = "⏳ 저장 중…";
+}
+
+/** 바뀐 것이 있을 때만 저장한다. 적던 칸을 잃지 않게 줄을 다시 그리지 않는다. 겹치면 차례로 보낸다 */
+function saveXoCustom() {
+  xoCustomSaving = xoCustomSaving.then(sendXoCustom);
+  return xoCustomSaving;
+}
+
+async function sendXoCustom() {
+  const status = $("#xoCustomStatus");
+  const items = xoCustomItems();
+  const key = JSON.stringify(items);
+  const half = xoCustomDraft.some((r) => !!String(r.name || "").trim() !== !!Number(r.price));
+  if (key === xoCustomSavedKey) {
+    if (half) status.textContent = "품명과 금액을 모두 적으면 들어갑니다";
+    return;
+  }
+  status.textContent = "저장 중…";
   try {
     const res = await fetch("/api/quote-extras-custom", {
       method: "POST",
@@ -3476,12 +3562,13 @@ async function saveXoCustom() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    xoCustomSavedKey = key;
     applyQuoteExtras(data.extras);
-    xoCustomDraft = (quoteExtras.custom || []).map((r) => ({ ...r }));
-    if (!xoCustomDraft.length) xoCustomDraft.push({ name: "", price: "", qty: 1 });
-    renderXoCustomRows();
-    const offCount = items.filter((r) => r.off).length;
-    status.textContent = items.length ? `✔ ${items.length - offCount}줄을 모든 카드 견적서에 넣었습니다${offCount ? ` (꺼 둔 ${offCount}줄 제외)` : ""}` : "✔ 사용자 추가 품목을 모두 뺐습니다";
+    document.querySelectorAll("#xoCustomRows [data-xo-custom-sw]").forEach((el) => {
+      const r = xoCustomDraft[Number(el.dataset.xoCustomSw)];
+      if (r) setXoSwitch(el, !r.off, !!(String(r.name || "").trim() && Number(r.price)));
+    });
+    status.textContent = half ? "품명과 금액을 모두 적으면 들어갑니다" : "✔ 저장됨";
     reloadQuotesForExtras("custom");
   } catch (e) {
     status.textContent = "⚠️ " + e.message;
@@ -3493,15 +3580,33 @@ $("#xoClose")?.addEventListener("click", closeExtraOpt);
 xoBody?.addEventListener("click", async (e) => {
   const pick = e.target.closest("[data-xo-pick]");
   if (pick) { openExtraPicker(pick.dataset.xoPick); return; }
-  const on = e.target.closest("[data-xo-on]");
-  if (on) {
-    const kind = on.dataset.xoOn;
-    toggleExtra({ kind, on: true, ...(kind === "ram" ? { product_no: ramCard()?.product_no } : {}) });
+  const sw = e.target.closest("[data-xo-sw]");
+  if (sw) {
+    const kind = sw.dataset.xoSw;
+    toggleExtra({ kind, on: sw.getAttribute("aria-checked") !== "true", ...(kind === "ram" ? { product_no: ramCard()?.product_no } : {}) });
     return;
   }
   const rm = e.target.closest("[data-xo-remove]");
   if (rm) {
-    try { await saveQuoteExtra(rm.dataset.xoRemove, null); } catch (err) { alert("⚠️ " + err.message); }
+    const kind = rm.dataset.xoRemove;
+    try { await saveQuoteExtra(kind, null, kind === "ram" ? ramCard()?.product_no : 0); } catch (err) { alert("⚠️ " + err.message); }
+    return;
+  }
+  const seg = e.target.closest(".xo-seg [data-m]");
+  if (seg) {
+    const m = Number(seg.dataset.m);
+    if (seg.parentElement.id === "xoMkSeg") saveExtraMargin(m);
+    else setQuoteMargin(m);
+    return;
+  }
+  const csw = e.target.closest("[data-xo-custom-sw]");
+  if (csw) {
+    const r = xoCustomDraft[Number(csw.dataset.xoCustomSw)];
+    if (!r) return;
+    r.off = !r.off;
+    setXoSwitch(csw, !r.off);
+    csw.closest(".xo-line").classList.toggle("is-off", r.off);
+    saveXoCustom();
     return;
   }
   const del = e.target.closest(".xo-c-del");
@@ -3509,14 +3614,31 @@ xoBody?.addEventListener("click", async (e) => {
     xoCustomDraft.splice(Number(del.dataset.i), 1);
     if (!xoCustomDraft.length) xoCustomDraft.push({ name: "", price: "", qty: 1 });
     renderXoCustomRows();
+    saveXoCustom();
   }
 });
+/** 금액 칸: 숫자만 받아 천 단위 쉼표를 붙인다. 할인용 맨 앞 - 는 남긴다 */
+function xoMoneyInput(el, allowMinus) {
+  const neg = allowMinus && /^\s*-/.test(el.value);
+  const d = el.value.replace(/[^\d]/g, "").slice(0, 10);
+  el.value = (neg ? "-" : "") + (d ? Number(d).toLocaleString("ko-KR") : "");
+  return d ? (neg ? -1 : 1) * Number(d) : 0;
+}
 xoBody?.addEventListener("input", (e) => {
-  const i = Number(e.target.dataset.i);
-  if (!xoCustomDraft[i]) return;
-  if (e.target.classList.contains("xo-c-name")) xoCustomDraft[i].name = e.target.value;
-  else if (e.target.classList.contains("xo-c-price")) xoCustomDraft[i].price = e.target.value;
-  else if (e.target.classList.contains("xo-c-qty")) xoCustomDraft[i].qty = e.target.value;
+  if (e.target.id === "setupFeeInput") { xoMoneyInput(e.target, false); return; }
+  const r = xoCustomDraft[Number(e.target.dataset.i)];
+  if (!r) return;
+  if (e.target.classList.contains("xo-c-name")) r.name = e.target.value;
+  else if (e.target.classList.contains("xo-c-price")) r.price = xoMoneyInput(e.target, true);
+  else if (e.target.classList.contains("xo-c-qty")) r.qty = e.target.value;
+});
+// 줄을 벗어나거나 Enter 를 누르면 저장한다(같은 줄의 다음 칸으로 옮길 때는 아직)
+xoBody?.addEventListener("focusout", (e) => {
+  const row = e.target.closest("#xoCustomRows .xo-line");
+  if (row && e.target.matches("input") && !row.contains(e.relatedTarget)) saveXoCustom();
+});
+xoBody?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.closest("#xoCustomRows") && e.target.matches("input")) { e.preventDefault(); saveXoCustom(); }
 });
 $("#xoCustomAdd")?.addEventListener("click", () => {
   if (xoCustomDraft.length >= XO_CUSTOM_MAX) return;
@@ -3524,17 +3646,11 @@ $("#xoCustomAdd")?.addEventListener("click", () => {
   renderXoCustomRows();
   [...$$("#xoCustomRows .xo-c-name")].pop()?.focus();
 });
-$("#xoCustomSave")?.addEventListener("click", saveXoCustom);
-$("#xoRamPick")?.addEventListener("click", () => openExtraPicker("ram"));
-$("#xoRamRemove")?.addEventListener("click", async () => {
-  const q = ramCard();
-  if (!q) return;
-  try { await saveQuoteExtra("ram", null, q.product_no); } catch (err) { alert("⚠️ " + err.message); }
-});
 
 // 🛠️ 세팅비: 넣은 금액이 모든 카드 견적서에 '초기 세팅비' 줄로 들어간다(0 · 빈칸 = 빼기)
 async function applySetupFee(remove = false) {
   const price = remove ? 0 : Math.max(0, Math.round(Number(String($("#setupFeeInput").value).replace(/[^\d]/g, "")) || 0));
+  if (price === (Number(quoteExtras.setup?.price) || 0)) return; // 바뀌지 않았으면 다시 불러오지 않는다
   try {
     await saveQuoteExtra("setup", price > 0 ? { price } : null);
     if (remove) $("#setupFeeInput").value = "";
@@ -3542,7 +3658,7 @@ async function applySetupFee(remove = false) {
     alert("⚠️ " + e.message);
   }
 }
-$("#setupFeeApply")?.addEventListener("click", () => applySetupFee(false));
+$("#setupFeeInput")?.addEventListener("change", () => applySetupFee(false));
 $("#setupFeeClear")?.addEventListener("click", () => applySetupFee(true));
 $("#setupFeeInput")?.addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); applySetupFee(false); }
@@ -3579,10 +3695,6 @@ function syncMarginUI() {
   const next = MARGIN_CYCLE[(MARGIN_CYCLE.indexOf(quoteMarginPercent) + 1) % MARGIN_CYCLE.length];
   btn.classList.toggle("margin-cost", quoteMarginPercent === 0);
   btn.title = `현재 ${marginFullLabel(quoteMarginPercent)} — 클릭하면 ${marginFullLabel(next)}(으)로 바뀝니다 · ` + MARGIN_CYCLE.map(marginButtonLabel).join(" → ") + " 순으로 순환";
-  const xoBtn = $("#xoMarginCycle");
-  if (xoBtn) {
-    xoBtn.title = `클릭하면 ${marginFullLabel(next)}(으)로 바뀝니다 · ` + MARGIN_CYCLE.map(marginButtonLabel).join(" → ") + " 순으로 순환";
-  }
 }
 
 function setQuoteMargin(percent) {
@@ -3602,11 +3714,6 @@ function cycleQuoteMargin() {
   const at = MARGIN_CYCLE.indexOf(quoteMarginPercent);
   setQuoteMargin(MARGIN_CYCLE[(at + 1) % MARGIN_CYCLE.length]);
 }
-
-$("#xoMarginCycle")?.addEventListener("click", (e) => {
-  e.preventDefault();
-  cycleQuoteMargin();
-});
 
 updateExtrasUI();
 
@@ -4536,6 +4643,8 @@ function openSettings(tab = settingsTab) {
 }
 
 function closeSettings() {
+  if (xoOpen()) saveXoCustom(); // ➕ 추가옵션 탭에서 적던 품목
+  peekCost(false);
   hide(settingsModal);
 }
 
@@ -7180,7 +7289,7 @@ function renderExtraCurrent() {
   const box = $("#cxCurrent");
   if (!box) return;
   const kind = xpState.kind;
-  const removeBtn = `<button type="button" class="btn btn-sm btn-danger-outline" id="cxRemove" data-ib-skip title="견적서에서 빼고 ${escapeHtml(XP_KINDS[kind].label)} X 로 돌립니다">✕ 빼기</button>`;
+  const removeBtn = `<button type="button" class="btn btn-sm btn-danger-outline" id="cxRemove" data-ib-skip title="견적에서 뺍니다">빼기</button>`;
   if (kind === "ram") {
     const q = xpState.card;
     const info = q?.ram_info || {};
@@ -7196,7 +7305,7 @@ function renderExtraCurrent() {
     const cur = !pick ? `<span class="cx-cur-none">선택 없음</span>`
       : pick.mode === "change"
         ? `<span class="cx-cur-label">현재: 사양 변경</span> ${escapeHtml(pick.name)} × ${pick.ea} ${removeBtn}`
-        : `<span class="cx-cur-label">현재: 추가</span> <a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(pick.pno)}" target="_blank" rel="noopener">🔗 ${escapeHtml(pick.name)}</a> <b>${fmt(pick.price)}원</b> × ${pick.qty} ${removeBtn}`;
+        : `<span class="cx-cur-label">현재: 추가</span> <a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(pick.pno)}" target="_blank" rel="noopener">🔗 ${escapeHtml(pick.name)}</a> × ${pick.qty} ${costSwapHtml(fmt(ramQuoteAmount(pick.price * pick.qty)), fmt(pick.price * pick.qty))} ${removeBtn}`;
     box.innerHTML = `<div class="cx-ram-info">
         <span class="cx-cur-label">카드</span> ${escapeHtml(`[${q?.tab_label || ""}] ${q?.model || ""}`)}<br>
         <span class="cx-cur-label">기본 메모리</span> ${escapeHtml(info.name || "")} × ${info.ea || 1} <span class="cx-mem-type">${escapeHtml(info.mem_type || "")}</span> · ${slots}
@@ -7213,8 +7322,7 @@ function renderExtraCurrent() {
   box.innerHTML = it
     ? `<span class="cx-cur-label">현재 선택</span>
        <a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${encodeURIComponent(it.pno)}" target="_blank" rel="noopener" title="컴퓨존 상품 페이지 (상품 번호 ${escapeHtml(String(it.pno))})">🔗 ${escapeHtml(it.name)}</a>
-       <b>${fmt(separateMarginUnit(it.price, m))}원</b>
-       <span class="cx-margin-tag">· 컴퓨존 ${fmt(it.price)}원 + 마진 ${m}%</span>${removeBtn}`
+       ${costSwapHtml(fmt(separateMarginUnit(it.price, m)), fmt(it.price))}${removeBtn}`
     : `<span class="cx-cur-label">선택 없음</span><span class="cx-cur-none">[선택]을 누르면 모든 카드 견적서에 들어갑니다</span>`;
 }
 
@@ -7260,7 +7368,7 @@ function renderRamChangeOptions() {
   const status = $("#cxStatus");
   status.classList.remove("is-error");
   status.textContent = opts.length
-    ? `메인보드 슬롯이 꽉 차 있어(풀뱅크) 더 꽂을 수 없습니다. 이 완제품의 컴퓨존 '사양 변경' 메모리 ${opts.length}가지 — [선택]하면 메모리 줄과 금액이 컴퓨존 차액대로 바뀌고, 🧺 장바구니에는 바뀐 사양으로 담깁니다`
+    ? `메인보드 슬롯이 꽉 차 있어(풀뱅크) 더 꽂을 수 없습니다. 이 완제품의 컴퓨존 '사양 변경' 메모리 ${opts.length}가지 — [선택]하면 메모리 줄과 금액이 바뀌고, 🧺 장바구니에는 바뀐 사양으로 담깁니다`
     : "이 완제품은 컴퓨존 상품 페이지에 메모리 사양 변경 선택지가 없습니다.";
   if (!opts.length) status.classList.add("is-error");
   const isCur = (o) => pick?.mode === "change" && Number(pick.pno) === o.pno && Number(pick.ea) === o.ea;
@@ -7268,7 +7376,7 @@ function renderRamChangeOptions() {
     <tr class="${isCur(o) ? "is-current" : ""}">
       <td class="cx-img"></td>
       <td class="cx-name"><a href="https://www.compuzone.co.kr/product/product_detail.htm?ProductNo=${o.pno}" target="_blank" rel="noopener">${escapeHtml(o.name)}</a> <b>× ${o.ea}개</b><div class="cx-spec">${escapeHtml(o.summary || "")}</div></td>
-      <td class="cx-price">${o.diff >= 0 ? "+" : ""}${fmt(o.diff)}</td>
+      <td class="cx-price">${costSwapHtml((o.diff >= 0 ? "+" : "") + fmt(ramQuoteAmount(o.diff)), (o.diff >= 0 ? "+" : "") + fmt(o.diff))}</td>
       <td class="cx-act"><button type="button" class="btn btn-primary btn-sm cx-opt" data-i="${i}" data-ib-skip>${isCur(o) ? "✔ 선택됨" : "선택"}</button></td>
     </tr>`).join("") || `<tr><td colspan="4" class="cx-empty">사양 변경 선택지가 없습니다.</td></tr>`;
   $("#cxList").querySelectorAll(".cx-opt").forEach((b) => {
@@ -7308,7 +7416,7 @@ async function loadExtraList() {
   renderExtraList(data);
 }
 
-/** 고르기 창 목록. 모니터 · 키.마는 ③ 줄 마진율을 붙인 견적 단가로 보여 주고 컴퓨존 판매가는 아래에 작게 둔다 */
+/** 고르기 창 목록. 마진을 붙인 견적 금액으로 보여 주고, 컴퓨존 원래 금액은 [원가]를 누를 때만 같은 자리에 보인다 */
 function renderExtraList(data) {
   const { kind, q } = xpState;
   const status = $("#cxStatus");
@@ -7326,10 +7434,8 @@ function renderExtraList(data) {
     : kind === "monitor" ? quoteExtras.monitor || [] : quoteExtras[kind] ? [quoteExtras[kind]] : []).map((x) => String(x.pno)));
   const memNote = kind === "ram" && xpState.mem ? ` · ${xpState.mem} 데스크톱 메모리만(노트북용 · 서버용 · 다른 규격 제외)` : "";
   const m = kind === "ram" ? null : extraMarginPercent();
-  status.textContent = `${data.label} ${Number(data.total || 0).toLocaleString("ko-KR")}개${memNote} · ${data.page} / ${data.pages} 쪽${q ? ` · 검색 "${q}"` : ""} — ${kind === "ram" ? "[선택]을 누르면 기존 메모리는 그대로 두고 빈 슬롯에 추가됩니다" : `단가는 컴퓨존 판매가 + 마진 ${m}%(메인창 ③ 줄) · [선택]을 누르면 이 단가로 견적에 들어갑니다${kind === "monitor" ? "(여러 개 선택 가능)" : ""}`}`;
-  const priceCell = (it) => m == null
-    ? fmt(it.price)
-    : `${fmt(separateMarginUnit(it.price, m))}${m > 0 ? `<div class="cx-cost">컴퓨존 ${fmt(it.price)}</div>` : ""}`;
+  status.textContent = `${data.label} ${Number(data.total || 0).toLocaleString("ko-KR")}개${memNote} · ${data.page} / ${data.pages} 쪽${q ? ` · 검색 "${q}"` : ""} — ${kind === "ram" ? "[선택]을 누르면 기존 메모리는 그대로 두고 빈 슬롯에 추가됩니다" : `[선택]을 누르면 이 금액으로 견적에 들어갑니다${kind === "monitor" ? "(여러 개 선택 가능)" : ""}`}`;
+  const priceCell = (it) => costSwapHtml(fmt(m == null ? ramQuoteAmount(it.price) : separateMarginUnit(it.price, m)), fmt(it.price));
   $("#cxList").innerHTML = (data.items || []).map((it) => `
     <tr class="${curPnos.has(String(it.pno)) ? "is-current" : ""}">
       <td class="cx-img">${it.image ? `<img src="${escapeHtml(it.image)}" alt="" loading="lazy" />` : ""}</td>
@@ -7399,7 +7505,7 @@ $("#czExtraModal")?.addEventListener("change", (e) => {
     .then(renderExtraCurrent)
     .catch((err) => { $("#cxStatus").textContent = "⚠️ " + err.message; });
 });
-$("#cxClose")?.addEventListener("click", () => hide($("#czExtraModal")));
+$("#cxClose")?.addEventListener("click", () => { peekCost(false); hide($("#czExtraModal")); });
 $("#cxDivs")?.addEventListener("click", (e) => {
   const b = e.target.closest("[data-div]");
   if (!b) return;

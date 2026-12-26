@@ -3005,48 +3005,68 @@ html[data-theme="light"] .calc-panel { box-shadow: 0 12px 32px rgba(15, 23, 42, 
 /* ③ 줄: 고른 것만 보이는 켜기/끄기 버튼. 고르지 않은 것은 숨긴다 (app.js syncExtraIndicators) */
 .extra-toggle.ind-hidden { display: none !important; }
 .nav-toggles.is-busy .extra-toggle { cursor: progress; }
-.xo-row-off input { opacity: 0.5; }
 .custom-extra-chips { display: contents; }
 .custom-extra-chip .ib-keep { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
-/* ➕ 추가옵션 창 */
-.xo-modal { max-width: 1020px; }
-/* 품목 · 설명 · 버튼 글자를 모두 맨 윗줄 제목(.settings-current strong)과 같은 크기로 */
-.xo-modal .modal-header h3, .xo-body, .xo-body .btn, .xo-body .xo-hint { font-size: 1.15rem; }
-.xo-body { display: flex; flex-direction: column; gap: 8px; }
+/* ➕ 추가옵션 창: 모든 줄이 같은 칸(스위치 · 부품 · 제품 · 수량 · 금액 · 단추)에 맞는다 */
+.xo-modal { max-width: 1040px; }
 .xo-settings-host { max-width: 1060px; overflow-y: auto; }
-.xo-notice { margin: 0; color: var(--accent); }
-.xo-notice:empty { display: none; }
-.xo-table, .xo-custom-table { width: 100%; border-collapse: collapse; }
-.xo-table th { width: 112px; text-align: left; white-space: nowrap; padding: 5px 6px; vertical-align: middle; }
-.xo-table td { padding: 5px 6px; vertical-align: middle; border-top: 1px solid var(--border); }
-.xo-table tr:first-child td { border-top: none; }
-.xo-table th { border-top: 1px solid var(--border); }
-.xo-table tr:first-child th { border-top: none; }
-/* 마진율 줄(M,K 마진 · 전체 마진)은 배경을 진하게 해 품목 줄과 구분 */
-.xo-table tr[data-xo="mk"] > *, .xo-table tr[data-xo="margin"] > * { background: rgba(59, 130, 246, 0.16); }
-.xo-table tr[data-xo="mk"] th, .xo-table tr[data-xo="margin"] th { box-shadow: inset 4px 0 0 var(--primary, #3b82f6); }
-.xo-cur { line-height: 1.45; word-break: keep-all; }
-.xo-cur a { color: var(--text); font-weight: 600; }
-.xo-cur input[type="number"] { width: 170px; margin-right: 6px; }
-.xo-act { width: 184px; text-align: right; white-space: nowrap; }
-.xo-act .btn + .btn { margin-left: 4px; }
-.xo-on { color: #10b981; font-weight: 700; }
-.xo-off { color: var(--muted); }
-.xo-warn { color: var(--red); font-weight: 700; }
-.xo-hint { color: var(--muted); }
-.xo-custom { border-top: 1px solid var(--border); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
-.xo-custom-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-.xo-custom-table th { text-align: left; font-weight: 600; color: var(--muted); padding: 2px 4px; }
-.xo-custom-table td { padding: 2px 4px; }
-.xo-custom-table input { width: 100%; box-sizing: border-box; }
-.xo-custom-table td:nth-child(2) { width: 130px; }
-.xo-custom-table td:nth-child(3) { width: 64px; }
-.xo-custom-table td:nth-child(4) { width: 34px; }
-.xo-custom-actions { display: flex; gap: 8px; align-items: center; }
-.xo-status { flex: 1; color: var(--muted); }
-.extra-margin-cycle { min-width: 58px; gap: 3px; white-space: nowrap; }
-.cx-margin-tag { color: var(--muted); }
-.cx-cost { color: var(--muted); font-size: 0.8rem; font-weight: 400; }
+.xo-body { --xo-line: rgba(148, 163, 184, 0.18); display: flex; flex-direction: column; gap: 10px; font-size: 1.3rem; }
+.xo-body .btn { font-size: 1.2rem; }
+.xo-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.xo-notice, .xo-sub, .xo-status { color: var(--muted); }
+.xo-notice { margin: 0; }
+.xo-card { border: 1px solid var(--border); border-radius: 12px; background: var(--card2); overflow: hidden; }
+.xo-line { display: grid; grid-template-columns: 36px 138px minmax(0, 1fr) 76px 132px 128px; align-items: center; gap: 0 12px; min-height: 44px; padding: 5px 14px; }
+.xo-line + .xo-line, .xo-card > div + div:not(.xo-head):not(:empty) { border-top: 1px solid var(--xo-line); }
+.xo-line.is-more { border-top: 0 !important; min-height: 36px; }
+.xo-line.is-off > :not(.xo-sw):not(.xo-act) { opacity: 0.45; }
+.xo-head { min-height: 0; padding-block: 6px; color: var(--muted); font-size: 1.15rem; background: rgba(148, 163, 184, 0.09); }
+.xo-kind { display: flex; align-items: center; gap: 8px; font-weight: 700; white-space: nowrap; }
+.xo-kind i { font-style: normal; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; background: rgba(59, 130, 246, 0.13); font-size: 1.2rem; flex: none; }
+.xo-prod { min-width: 0; display: flex; flex-direction: column; }
+.xo-prod > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xo-prod a { color: var(--text); }
+.xo-for { color: var(--muted); font-size: 1.1rem; }
+.xo-warn { color: var(--red); font-size: 1.1rem; font-weight: 700; }
+.xo-r { text-align: right; }
+.xo-act { display: flex; justify-content: flex-end; gap: 6px; }
+.xo-body input, .xo-body select, .mon-row .mon-qty { font: inherit; width: 100%; height: 30px; padding: 0 8px; border: 1px solid rgba(148, 163, 184, 0.4); border-radius: 7px; background: var(--card); color: var(--text); }
+.xo-body select, .mon-row .mon-qty { padding: 0 4px; }
+.xo-body :is(input, select):focus-visible { outline: 2px solid #60a5fa; outline-offset: 0; border-color: transparent; }
+.xo-qty1 { padding-left: 9px; color: var(--muted); white-space: nowrap; }
+.xo-money { display: flex; align-items: center; gap: 4px; }
+.xo-money input { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.xo-card-title { display: flex; align-items: center; gap: 10px; padding: 7px 14px; background: rgba(148, 163, 184, 0.09); }
+.xo-status { margin-left: auto; }
+/* 켜기 · 끄기 스위치 */
+.xo-sw { position: relative; width: 34px; height: 20px; padding: 0; border: 0; border-radius: 10px; background: rgba(148, 163, 184, 0.5); cursor: pointer; transition: background 0.15s; flex: none; }
+.xo-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s; }
+.xo-sw[aria-checked="true"] { background: #10b981; }
+.xo-sw[aria-checked="true"]::after { transform: translateX(14px); }
+.xo-sw:disabled { opacity: 0.35; cursor: default; }
+.xo-sw:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
+/* 금액 설정: 마진 단추 묶음 */
+.xo-set { display: grid; grid-template-columns: 1fr 1fr auto; }
+.xo-set-row { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 10px 14px 12px; }
+.xo-set-row + .xo-set-row { border-top: 0 !important; border-left: 1px solid var(--xo-line); }
+.xo-set-name { font-weight: 700; white-space: nowrap; }
+.xo-set-name small { margin-left: 7px; font-weight: 400; font-size: 1.1rem; color: var(--muted); }
+.xo-seg { display: flex; width: 100%; padding: 2px; border-radius: 9px; background: rgba(148, 163, 184, 0.2); }
+.xo-seg button { flex: 1; height: 26px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-size: 1.2rem; cursor: pointer; }
+.xo-seg button:hover { background: rgba(148, 163, 184, 0.22); }
+.xo-seg button[aria-pressed="true"] { background: var(--primary); color: #fff; font-weight: 700; }
+.xo-seg button:focus-visible { outline: 2px solid #60a5fa; outline-offset: 1px; }
+html[data-theme="light"] .xo-card { background: #fff; }
+html[data-theme="light"] .xo-body :is(input, select), html[data-theme="light"] .mon-row .mon-qty { background: #fff; color-scheme: light; }
+/* 원래 금액: [원가] 단추(data-peek)를 누를 때만 견적 금액 자리에 바뀌어 보인다. 칸 크기는 그대로 */
+.cost-swap { display: inline-grid; justify-items: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cost-swap > * { grid-area: 1 / 1; }
+.cost-c { visibility: hidden; font-weight: 700; color: #ea580c; }
+body.peek-cost .cost-c { visibility: visible; }
+body.peek-cost .cost-q { visibility: hidden; }
+.peek-btn { touch-action: none; user-select: none; }
+body.peek-cost .peek-btn { color: #ea580c; border-color: #ea580c; }
+.cx-infobar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 /* 📂 폴더째 가져오기 */
 #qfImportModal { z-index: 260; }
 .qf-modal { max-width: 720px; width: 94%; }
@@ -3152,9 +3172,8 @@ html[data-theme="light"] .wb-table input { background: #fff; color-scheme: light
 .mon-list { flex: 1; min-width: 0; }
 .mon-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; min-width: 0; }
 .mon-row a { flex: 1; min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mon-row .mon-price { white-space: nowrap; }
-.mon-row .mon-qty { padding: 2px 4px; border-radius: 6px; border: 1px solid var(--border); background: var(--card2); color: var(--text); }
-html[data-theme="light"] .mon-row .mon-qty { background: #fff; }
+.mon-row .mon-price { min-width: 100px; text-align: right; }
+.mon-row .mon-qty { width: 64px; }
 
 /* ── 버튼 입체감 ──
  * 색(background)은 버튼 종류마다 위에서 정하고, 여기서는 윗면 빛 · 아랫면 두께 · 그림자만 얹는다.

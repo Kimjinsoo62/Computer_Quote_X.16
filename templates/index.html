@@ -1191,7 +1191,7 @@
           </div>
         </div>
         <div id="cxCurrent" class="cx-current"></div>
-        <p id="cxStatus" class="cx-status"></p>
+        <div class="cx-infobar"><p id="cxStatus" class="cx-status"></p><button type="button" class="btn btn-outline btn-sm peek-btn" data-peek data-ib-skip title="누르고 있는 동안과 뗀 뒤 잠깐만 컴퓨존 원래 금액을 보여 줍니다">원가</button></div>
         <table class="cx-table">
           <tbody id="cxList"></tbody>
         </table>
@@ -1209,83 +1209,35 @@
         <button type="button" class="modal-close btn-modal-close" id="xoClose" aria-label="닫기">✕ 닫기</button>
       </div>
       <div class="modal-body xo-body">
-        <p id="xoNotice" class="xo-notice"></p>
-        <table class="xo-table">
-          <tbody>
-            <tr data-xo="monitor">
-              <th>🖥️ 모니터</th>
-              <td id="xoMonitorCur" class="xo-cur"></td>
-              <td class="xo-act">
-                <button type="button" class="btn btn-primary btn-sm" data-xo-pick="monitor">🔎 고르기</button>
-                <button type="button" class="btn btn-outline btn-sm" data-xo-remove="monitor">✕ 빼기</button>
-              </td>
-            </tr>
-            <tr data-xo="keyboard">
-              <th>⌨️ 키.마</th>
-              <td id="xoKeyboardCur" class="xo-cur"></td>
-              <td class="xo-act">
-                <button type="button" class="btn btn-primary btn-sm" data-xo-pick="keyboard">🔎 고르기</button>
-                <button type="button" class="btn btn-outline btn-sm" data-xo-remove="keyboard">✕ 빼기</button>
-              </td>
-            </tr>
-            <tr data-xo="mk">
-              <th>📈 M,K 마진</th>
-              <td class="xo-cur">모니터 · 키.마에만 붙는 마진율. 💳 전체 마진과 별개로, 만원 올림 없이 판매가 × (1 + 마진율)이 견적 단가가 되고 고르기 창 목록에도 그 단가로 나옵니다</td>
-              <td class="xo-act">
-                <button type="button" id="btnExtraMarginCycle" class="btn btn-outline btn-sm margin-cycle extra-margin-cycle">M,K <span id="extraMarginLabel">0</span>%</button>
-              </td>
-            </tr>
-            <tr data-xo="ram">
-              <th>🧠 RAM</th>
-              <td id="xoRamCur" class="xo-cur"></td>
-              <td class="xo-act">
-                <button type="button" class="btn btn-primary btn-sm" id="xoRamPick">🔎 고르기</button>
-                <button type="button" class="btn btn-outline btn-sm" id="xoRamRemove">✕ 빼기</button>
-              </td>
-            </tr>
-            <tr data-xo="setup">
-              <th>🛠️ 세팅비</th>
-              <td class="xo-cur">
-                <input type="number" id="setupFeeInput" min="0" step="10000" placeholder="금액(원), 예: 30000" />
-                <span class="xo-hint">모든 카드 견적서에 '초기 세팅비' 줄로 들어갑니다(💳 마진 적용)</span>
-                <span id="xoSetupOff"></span>
-              </td>
-              <td class="xo-act">
-                <button type="button" class="btn btn-primary btn-sm" id="setupFeeApply">✔ 적용</button>
-                <button type="button" class="btn btn-outline btn-sm" id="setupFeeClear">✕ 빼기</button>
-              </td>
-            </tr>
-            <tr data-xo="unitprice">
-              <th>💰 단가표시</th>
-              <td id="xoUnitCur" class="xo-cur"></td>
-              <td class="xo-act">
-                <button type="button" class="btn btn-outline btn-sm" id="xoUnitToggle"></button>
-              </td>
-            </tr>
-            <tr data-xo="margin">
-              <th>💳 전체 마진</th>
-              <td id="xoMarginCur" class="xo-cur"></td>
-              <td class="xo-act">
-                <button type="button" class="btn btn-outline btn-sm margin-cycle" id="xoMarginCycle"></button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="xo-custom">
-          <div class="xo-custom-head">
-            <strong>📌 사용자 추가 품목</strong>
-            <span class="xo-hint">품명 · 단가(부가세 포함, 할인은 음수) · 수량을 적고 💾 적용하면 모든 카드 견적서에 품목 줄로 들어갑니다(💳 마진 · 만원 올림 없이 <b>적은 금액 그대로</b>). 품명이 빈 줄은 빠집니다</span>
-          </div>
-          <table class="xo-custom-table">
-            <thead><tr><th>품명</th><th>단가(원)</th><th>수량</th><th></th></tr></thead>
-            <tbody id="xoCustomRows"></tbody>
-          </table>
-          <div class="xo-custom-actions">
-            <button type="button" class="btn btn-outline btn-sm" id="xoCustomAdd">➕ 빈 칸 추가</button>
-            <span id="xoCustomStatus" class="xo-status"></span>
-            <button type="button" class="btn btn-primary btn-sm" id="xoCustomSave">💾 적용</button>
-          </div>
+        <div class="xo-top">
+          <p id="xoNotice" class="xo-notice"></p>
+          <button type="button" class="btn btn-outline btn-sm peek-btn" data-peek data-ib-skip title="누르고 있는 동안과 뗀 뒤 잠깐만 컴퓨존 원래 금액을 보여 줍니다">원가</button>
         </div>
+        <section class="xo-card">
+          <div class="xo-line xo-head"><span></span><span>부품</span><span>제품</span><span>수량</span><span class="xo-r">견적 금액</span><span></span></div>
+          <div id="xoMonitor"></div>
+          <div id="xoKeyboard"></div>
+          <div id="xoRam"></div>
+          <div class="xo-line" id="xoSetup">
+            <button type="button" class="xo-sw" role="switch" data-xo-sw="setup"></button>
+            <span class="xo-kind"><i>🛠️</i>세팅비</span>
+            <span class="xo-sub">초기 세팅비 (전체 마진이 더해짐)</span>
+            <span></span>
+            <span class="xo-money"><input type="text" inputmode="numeric" id="setupFeeInput" placeholder="0" title="마진을 붙이기 전 금액. 적고 Enter 를 누르거나 칸을 벗어나면 적용됩니다" />원</span>
+            <span class="xo-act"><button type="button" class="btn btn-outline btn-sm" id="setupFeeClear" data-ib-skip>빼기</button></span>
+          </div>
+        </section>
+        <section class="xo-card">
+          <div class="xo-card-title"><strong>직접 추가하는 품목</strong><span class="xo-sub">적은 금액 그대로 들어갑니다 (할인은 -)</span>
+            <span id="xoCustomStatus" class="xo-status"></span>
+            <button type="button" class="btn btn-outline btn-sm" id="xoCustomAdd" data-ib-skip>+ 품목 추가</button></div>
+          <div id="xoCustomRows"></div>
+        </section>
+        <section class="xo-card xo-set">
+          <div class="xo-set-row"><span class="xo-set-name">전체 마진<small>본체 · RAM · 세팅비</small></span><div id="xoMarginSeg" class="xo-seg" role="group" aria-label="전체 마진"></div></div>
+          <div class="xo-set-row"><span class="xo-set-name">모니터 · 키.마 마진<small>두 부품에만</small></span><div id="xoMkSeg" class="xo-seg" role="group" aria-label="모니터 · 키.마 마진"></div></div>
+          <div class="xo-set-row"><span class="xo-set-name">품목별 단가 표시<small>끄면 견적서에 합계만</small></span><button type="button" class="xo-sw" role="switch" id="xoUnitToggle"></button></div>
+        </section>
       </div>
     </div>
   </div>
