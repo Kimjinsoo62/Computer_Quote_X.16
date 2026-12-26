@@ -718,7 +718,7 @@
 
 - **Backend**: Python 3.12+ / FastAPI / Uvicorn (포트 `8090`)
 - **Frontend**: HTML5, Vanilla CSS3 / JavaScript (No external framework dependencies)
-- **Scraper**: urllib / BeautifulSoup4 (컴퓨존 실시간 상품 페이지 & Apple 공식 스토어 라이브 동기화)
+- **Scraper**: urllib + 정규식 (컴퓨존 실시간 상품 페이지 & Apple 공식 스토어 라이브 동기화)
 - **Excel Engine**: openpyxl (A4 자동 핏, 스타일링, 다중 서식 시트 생성)
 - **Network**: `0.0.0.0` 바인딩을 통한 로컬 및 LAN IP 다중 클라이언트 지원
 
