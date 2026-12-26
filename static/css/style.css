@@ -3045,17 +3045,13 @@ html[data-theme="light"] .calc-panel { box-shadow: 0 12px 32px rgba(15, 23, 42, 
 .xo-sw[aria-checked="true"]::after { transform: translateX(14px); }
 .xo-sw:disabled { opacity: 0.35; cursor: default; }
 .xo-sw:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
-/* 금액 설정: 마진 단추 묶음 */
-.xo-set { display: grid; grid-template-columns: 1fr 1fr auto; }
-.xo-set-row { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 10px 14px 12px; }
+/* 맨 아래 설정 줄: 누를 때마다 값이 바뀌는 단추 2개 + 단가 표시 */
+.xo-set { display: grid; grid-template-columns: repeat(3, 1fr); }
+.xo-set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; padding: 6px 14px; }
 .xo-set-row + .xo-set-row { border-top: 0 !important; border-left: 1px solid var(--xo-line); }
 .xo-set-name { font-weight: 700; white-space: nowrap; }
 .xo-set-name small { margin-left: 7px; font-weight: 400; font-size: 1.1rem; color: var(--muted); }
-.xo-seg { display: flex; width: 100%; padding: 2px; border-radius: 9px; background: rgba(148, 163, 184, 0.2); }
-.xo-seg button { flex: 1; height: 26px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-size: 1.2rem; cursor: pointer; }
-.xo-seg button:hover { background: rgba(148, 163, 184, 0.22); }
-.xo-seg button[aria-pressed="true"] { background: var(--primary); color: #fff; font-weight: 700; }
-.xo-seg button:focus-visible { outline: 2px solid #60a5fa; outline-offset: 1px; }
+.xo-body .xo-cycle { width: 62px; justify-content: center; font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 html[data-theme="light"] .xo-card { background: #fff; }
 html[data-theme="light"] .xo-body :is(input, select), html[data-theme="light"] .mon-row .mon-qty { background: #fff; color-scheme: light; }
 /* 원래 금액: [원가] 단추(data-peek)를 누를 때만 견적 금액 자리에 바뀌어 보인다. 칸 크기는 그대로 */

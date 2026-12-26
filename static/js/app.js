@@ -3193,12 +3193,12 @@ function applyQuoteExtras(extras) {
   updateExtrasUI();
 }
 
-/** 모니터 · 키.마 공용 마진율(%) — ➕ 추가옵션 창 #xoMkSeg */
+/** 모니터 · 키.마 공용 마진율(%) — ➕ 추가옵션 창 #xoMkCycle */
 function extraMarginPercent() {
   return Number(quoteExtras.margin) || 0;
 }
 
-// ➕ 추가옵션 창의 모니터 · 키.마 마진 단추
+// ➕ 추가옵션 창의 모니터 · 키.마 단추를 누를 때마다 이 순서로 바뀐다
 const EXTRA_MARGIN_CYCLE = [30, 25, 20, 15, 10, 0];
 
 /** 마진율을 저장하고, 품목은 그대로라 다시 수집하지 않고 카드 금액 · 열린 고르기 창 단가만 다시 그린다 */
@@ -3507,9 +3507,9 @@ function renderExtraOpt() {
   if (document.activeElement !== $("#setupFeeInput")) $("#setupFeeInput").value = xoSetupText();
   setXoSwitch($("#xoUnitToggle"), showUnitPrices);
   $("#xoUnitToggle").title = showUnitPrices ? "누르면 단가를 숨기고 합계만 보입니다" : "누르면 품목별 단가를 보입니다";
-  const seg = (list, cur, label, tip) => list.map((m) => `<button type="button" data-m="${m}" aria-pressed="${m === cur}" title="${tip(m)}">${label(m)}</button>`).join("");
-  $("#xoMarginSeg").innerHTML = seg(MARGIN_CYCLE, quoteMarginPercent, marginButtonLabel, marginFullLabel);
-  $("#xoMkSeg").innerHTML = seg(EXTRA_MARGIN_CYCLE, extraMarginPercent(), String, (m) => `마진 ${m}%`);
+  // 옆에서 고객이 보아도 뜻을 모르게 값만 보인다(30 은 C). 이 창의 글자 · 말풍선에 마진율이라는 말을 쓰지 않는다
+  $("#xoMarginCycle").textContent = marginButtonLabel(quoteMarginPercent);
+  $("#xoMkCycle").textContent = marginButtonLabel(extraMarginPercent());
 }
 
 function renderXoCustomRows() {
@@ -3590,11 +3590,9 @@ xoBody?.addEventListener("click", async (e) => {
     try { await saveQuoteExtra(kind, null, kind === "ram" ? ramCard()?.product_no : 0); } catch (err) { alert("⚠️ " + err.message); }
     return;
   }
-  const seg = e.target.closest(".xo-seg [data-m]");
-  if (seg) {
-    const m = Number(seg.dataset.m);
-    if (seg.parentElement.id === "xoMkSeg") saveExtraMargin(m);
-    else setQuoteMargin(m);
+  if (e.target.closest("#xoMarginCycle")) { cycleQuoteMargin(); return; }
+  if (e.target.closest("#xoMkCycle")) {
+    saveExtraMargin(EXTRA_MARGIN_CYCLE[(EXTRA_MARGIN_CYCLE.indexOf(extraMarginPercent()) + 1) % EXTRA_MARGIN_CYCLE.length]);
     return;
   }
   const csw = e.target.closest("[data-xo-custom-sw]");
@@ -4592,7 +4590,7 @@ const SETTINGS_TAB_TITLES = {
   archive: ["🗂️ 견적서 목록", "직접 작성한 견적(작성본) · 내려받은 Excel 견적서(보관 파일) · 새 견적 만들기"],
   taskreport: ["📋 작업내역서 목록", "출장 · 수리 작업내역서 작성 · 검색 · 보기 · 백업"],
   statement: ["🧾 거래명세서 목록", "거래명세표 작성 · 보기 · 인쇄 · 서명본 보관"],
-  extraopt: ["➕ 추가옵션", "모니터 · 키.마 · RAM · 세팅비 · 단가표시 · 마진 · 사용자 추가 품목 (고른 것은 메인창 ③ 줄 버튼으로 켜고 끔)"],
+  extraopt: ["➕ 추가옵션", "모니터 · 키.마 · RAM · 세팅비 · 단가표시 · 직접 추가하는 품목 (고른 것은 메인창 ③ 줄 버튼으로 켜고 끔)"],
 };
 
 function switchSettingsTab(tab) {

@@ -1221,9 +1221,9 @@
           <div class="xo-line" id="xoSetup">
             <button type="button" class="xo-sw" role="switch" data-xo-sw="setup"></button>
             <span class="xo-kind"><i>🛠️</i>세팅비</span>
-            <span class="xo-sub">초기 세팅비 (전체 마진이 더해짐)</span>
+            <span class="xo-sub">초기 세팅비</span>
             <span></span>
-            <span class="xo-money"><input type="text" inputmode="numeric" id="setupFeeInput" placeholder="0" title="마진을 붙이기 전 금액. 적고 Enter 를 누르거나 칸을 벗어나면 적용됩니다" />원</span>
+            <span class="xo-money"><input type="text" inputmode="numeric" id="setupFeeInput" placeholder="0" title="금액을 적고 Enter 를 누르거나 칸을 벗어나면 적용됩니다" />원</span>
             <span class="xo-act"><button type="button" class="btn btn-outline btn-sm" id="setupFeeClear" data-ib-skip>빼기</button></span>
           </div>
         </section>
@@ -1234,8 +1234,8 @@
           <div id="xoCustomRows"></div>
         </section>
         <section class="xo-card xo-set">
-          <div class="xo-set-row"><span class="xo-set-name">전체 마진<small>본체 · RAM · 세팅비</small></span><div id="xoMarginSeg" class="xo-seg" role="group" aria-label="전체 마진"></div></div>
-          <div class="xo-set-row"><span class="xo-set-name">모니터 · 키.마 마진<small>두 부품에만</small></span><div id="xoMkSeg" class="xo-seg" role="group" aria-label="모니터 · 키.마 마진"></div></div>
+          <div class="xo-set-row"><span class="xo-set-name">본체</span><button type="button" id="xoMarginCycle" class="btn btn-outline btn-sm xo-cycle" data-ib-skip></button></div>
+          <div class="xo-set-row"><span class="xo-set-name">모니터 · 키.마</span><button type="button" id="xoMkCycle" class="btn btn-outline btn-sm xo-cycle" data-ib-skip></button></div>
           <div class="xo-set-row"><span class="xo-set-name">품목별 단가 표시<small>끄면 견적서에 합계만</small></span><button type="button" class="xo-sw" role="switch" id="xoUnitToggle"></button></div>
         </section>
       </div>
