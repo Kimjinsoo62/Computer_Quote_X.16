@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>사용설명서 — 컴퓨존 견적 자동화 Ver 20.04</title>
+  <title>사용설명서 — 컴퓨존 견적 자동화 Ver 21.01</title>
   <link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg" />
   <link rel="icon" type="image/png" sizes="256x256" href="/static/img/favicon.png" />
   <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png" />
@@ -114,7 +114,7 @@
       <div class="nav-brand">
         <a href="/" class="logo">
           <span class="logo-icon">⚡</span>
-          <span>컴퓨존 <strong>견적 자동화 Ver 20.04</strong></span>
+          <span>컴퓨존 <strong>견적 자동화 Ver 21.01</strong></span>
         </a>
       </div>
       <div class="nav-links">
@@ -127,10 +127,19 @@
   <div class="manual-wrap">
     <div class="manual-head">
       <h1>📖 사용설명서</h1>
-      <p>컴퓨존(Compuzone) 조립PC 및 Apple Store 공식몰의 실시간 견적을 자동 수집하고, 단가 조절 · 부가세 계산 · 중고 시세 검색 · 네트워크 다중 접속 · 작업내역서 작성 · 8종 Excel 견적서 발행을 지원하는 통합 업무 솔루션입니다. <strong>Ver 20.04</strong></p>
+      <p>컴퓨존(Compuzone) 조립PC 및 Apple Store 공식몰의 실시간 견적을 자동 수집하고, 단가 조절 · 부가세 계산 · 중고 시세 검색 · 네트워크 다중 접속 · 작업내역서 작성 · 8종 Excel 견적서 발행을 지원하는 통합 업무 솔루션입니다. <strong>Ver 21.01</strong></p>
 
       <div class="manual-note">
-        <strong>🆕 Ver 20.04 주요 변경 — 찜 · 견적 바구니 보기 편하게</strong>
+        <strong>🆕 Ver 21.01 주요 변경 — 견적서 바로 열어 고치기 · 자료 복구 · 업데이트가 막히던 문제 해결</strong>
+        <ul>
+          <li><strong>막힌 설치본도 업데이트</strong>: 저장소 기록이 새로 정리됐거나 이 PC 에서 프로그램 파일을 고쳐서 업데이트가 실패하던 경우, 이유와 바뀔 파일을 보여 주고 승인하면 백업한 뒤 최신 버전으로 맞춥니다. 업무 데이터는 그대로 둡니다.</li>
+          <li><strong>복구 파일</strong>: Ver 20.04 이하에서 [업데이트]가 실패하는 PC 는 REPAIR_UPDATE.bat 을 프로그램 폴더에 넣고 한 번 실행합니다.</li>
+          <li><strong>한글 안내</strong>: 인터넷 연결 · 폴더 소유자 · 열어 둔 파일 등 실패한 원인을 한글로 알려 줍니다.</li>
+          <li><strong>update.bat 표시 수정</strong>: 내려받기에 실패해도 완료됐다고 나오던 것을 고쳤습니다.</li>
+          <li><strong>♻️ 자료 복구</strong>: ⚙️ 설정의 [♻️ 자료 복구]에서 자료전체 백업 ZIP 을 불러와 고른 항목을 그때 자료로 되돌립니다. 바꾸기 전에 지금 자료를 자동으로 백업하고, 실패하면 원래대로 둡니다. 서버 PC 에서만 쓸 수 있습니다. (<a href="#s10-restore">사용법</a>)</li>
+          <li><strong>견적서 바로 열어 고치기</strong>: 설정 → 견적서 목록의 [열기]를 누르면 Excel 대신 앱 안에서 견적서가 열리고, 품목 · 금액 · 견적처를 고쳐 바로 저장할 수 있습니다. 올린 파일은 실제 모양을 먼저 보여 주고, 고치면 작성본으로 따로 저장합니다. (<a href="#s10-archive-edit">자세히</a>)</li>
+        </ul>
+        <strong>Ver 20.04 주요 변경 — 찜 · 견적 바구니 보기 편하게</strong>
         <ul>
           <li><strong>품명 칸 넓게</strong>: 찜 · 견적 바구니 창을 넓히고 늘어난 폭을 상품(품명) 칸에 주어 긴 이름도 한 줄로 보입니다.</li>
           <li><strong>최신 상품이 위로</strong>: 견적 바구니도 찜처럼 나중에 담은 상품이 맨 위에 옵니다. 이미 담아 둔 상품도 자동으로 최신순으로 바뀝니다.</li>
@@ -935,11 +944,15 @@
         </tr>
         <tr>
           <td><strong>🔄 업데이트</strong></td>
-          <td>GitHub에 새 버전이 있는지 확인해 팝업으로 알려 줍니다(없으면 "최신 버전"). 변경 목록을 보고 <strong>승인</strong>하면 내려받아(git pull) 프로젝트를 갱신하고, 완료 후 <strong>재시작</strong> 여부를 묻습니다. 재시작을 누르면 구성요소를 확인한 뒤 서버가 다시 켜지고 화면이 자동으로 새로고침됩니다. 이 PC에서 프로그램 파일을 직접 수정했다면 업데이트가 실패할 수 있습니다. GitHub 저장소 이름이 바뀐 경우(예: Computer_Quote_9.0, Computer_Quote_X.15 → Computer_Quote_X.16)에도 업데이트 시 저장소 주소가 자동으로 새 이름으로 바뀝니다. 공개 저장소에서 <strong>로그인 없이</strong> 받으므로, 다른 PC로 옮긴 설치본(SSH 주소나 아이디가 붙은 주소로 받은 경우 포함)에서도 GitHub 로그인 창이 뜨지 않습니다.</td>
+          <td>GitHub에 새 버전이 있는지 확인해 팝업으로 알려 줍니다(없으면 "최신 버전"). 변경 목록을 보고 <strong>승인</strong>하면 내려받아 프로젝트를 갱신하고, 완료 후 <strong>재시작</strong> 여부를 묻습니다. 재시작을 누르면 구성요소를 확인한 뒤 서버가 다시 켜지고 화면이 자동으로 새로고침됩니다. 이 PC에서 고친 프로그램 파일이 새 버전과 겹치거나 저장소 기록이 이어지지 않으면, 이유와 바뀔 파일을 보여 주고 다시 승인을 받습니다. 승인하면 지금 상태를 이 PC의 Git 백업 브랜치(<code>update-backup/날짜-시각</code>)에 담은 뒤 최신 버전으로 맞추며, <code>data</code> 폴더의 업무 데이터는 그대로 둡니다. GitHub 저장소 이름이 바뀐 경우(예: Computer_Quote_9.0, Computer_Quote_X.15 → Computer_Quote_X.16)에도 업데이트 시 저장소 주소가 자동으로 새 이름으로 바뀝니다. 공개 저장소에서 <strong>로그인 없이</strong> 받으므로, 다른 PC로 옮긴 설치본(SSH 주소나 아이디가 붙은 주소로 받은 경우 포함)에서도 GitHub 로그인 창이 뜨지 않습니다.</td>
         </tr>
         <tr>
           <td><span class="manual-key">update.bat</span></td>
-          <td>화면을 열 수 없을 때 직접 실행하는 수동 업데이트입니다. 서버를 끄고 GitHub에서 내려받은 뒤 구성요소를 확인하고 다시 시작합니다. 내려받기 전에 저장소 주소가 예전 이름(Computer_Quote_9.0, Computer_Quote_X.15)이면 새 이름(Computer_Quote_X.16)으로 자동으로 바꿉니다(콘솔에 "Repository renamed" 표시).</td>
+          <td>화면을 열 수 없을 때 직접 실행하는 수동 업데이트입니다. 서버를 끄고 GitHub에서 내려받은 뒤 구성요소를 확인하고 다시 시작합니다. 내려받기 전에 저장소 주소가 예전 이름(Computer_Quote_9.0, Computer_Quote_X.15)이면 새 이름(Computer_Quote_X.16)으로 자동으로 바꿉니다. 업데이트하지 못하면 이유를 보여 주고 지금 버전으로 다시 시작합니다.</td>
+        </tr>
+        <tr>
+          <td><span class="manual-key">REPAIR_UPDATE.bat</span></td>
+          <td>Ver 20.04 이하에서 [업데이트]가 계속 실패하는 PC를 고치는 파일입니다. 그 PC의 프로그램 폴더(<span class="manual-key">START.bat</span> 옆)에 넣고 더블클릭한 뒤, 바뀔 파일 목록을 확인하고 <strong>Y</strong>를 누르세요. 앱을 끄고 백업한 다음 최신 버전으로 맞추고 다시 시작합니다. 업무 데이터는 그대로 둡니다. 한 번만 하면 이후에는 [업데이트] 버튼을 쓸 수 있습니다. ZIP 설치본에는 쓸 수 없습니다.</td>
         </tr>
         <tr>
           <td><span class="manual-key">stop.bat</span></td>
@@ -1232,7 +1245,21 @@
         <li><strong>저장 위치</strong>: 다른 백업과 같은 백업 폴더에 <code>전체백업_날짜_시각.zip</code>으로 저장합니다. 백업 폴더가 없으면 먼저 고르는 창이 서버 PC 화면에 뜹니다. <strong>📂 바꾸기</strong>로 폴더를 바꾸고 <strong>🗂️ 열기</strong>로 탐색기를 엽니다.</li>
         <li><strong>진행</strong>: [💽 백업 시작]을 누르면 진행 바에 파일 수 · 크기 · 지금 넣는 파일이 보입니다. 끝나면 ZIP 위치가 나오고 <strong>🗂️ 백업 파일 위치 열기</strong>로 그 파일을 선택한 탐색기를 엽니다. 진행 중에 창을 닫아도 백업은 계속되며, 다시 열면 진행 화면이 보입니다.</li>
         <li><strong>넣지 않는 것</strong>: 컴퓨존 장바구니용 Edge 프로필(<code>data\AI-PC-Quote-Compuzone</code>)은 크고 로그인 상태가 들어 있어 넣지 않습니다(다음 장바구니 담기 때 다시 로그인).</li>
-        <li><strong>복구</strong>: 앱을 끄고(⛔ 종료 또는 <code>stop.bat</code>) ZIP 을 프로그램 폴더(<code>START.bat</code>이 있는 폴더)에 풀어 덮어쓴 뒤 다시 켭니다. ZIP 안에 <code>복구방법.txt</code>와 항목 · 파일 수가 적힌 <code>manifest.json</code>이 들어 있습니다. 메일 · 컴퓨존 비밀번호는 백업한 PC 에서만 풀리므로 다른 PC 에 복구하면 🧩 견적요소에서 다시 넣으세요.</li>
+        <li><strong>복구</strong>: 아래 <a href="#s10-restore">♻️ 자료 복구</a>를 쓰세요. 앱이 켜지지 않을 때는 앱을 끄고(⛔ 종료 또는 <code>stop.bat</code>) ZIP 을 프로그램 폴더(<code>START.bat</code>이 있는 폴더)에 풀어 덮어쓴 뒤 다시 켭니다. ZIP 안에 <code>복구방법.txt</code>와 항목 · 파일 수가 적힌 <code>manifest.json</code>이 들어 있습니다. 메일 · 컴퓨존 비밀번호는 백업한 PC 에서만 풀리므로 다른 PC 에 복구하면 🧩 견적요소에서 다시 넣으세요.</li>
+      </ul>
+
+      <h3 id="s10-restore">♻️ 자료 복구</h3>
+      <p>⚙️ 설정 창 오른쪽 위 <strong>💽 자료전체 백업</strong> 옆의 <strong>♻️ 자료 복구</strong>를 누릅니다. 자료전체 백업으로 만든 ZIP 을 불러와 그때 자료로 되돌립니다. <strong>서버 PC 에서만</strong> 쓸 수 있습니다.</p>
+      <ol>
+        <li><strong>백업 파일 고르기</strong>: 백업 폴더의 파일이 최신순으로 나옵니다. USB 등 다른 곳에 있으면 <strong>📂 ZIP 파일 불러오기</strong>로 고릅니다. 거래처 · 작업내역서 등 탭마다 따로 만든 백업은 쓸 수 없습니다.</li>
+        <li><strong>항목 확인</strong>: 항목마다 지금 파일과 백업 파일의 수 · 크기를 견주어 보고, 되돌릴 것만 체크합니다. 거래처 · 거래명세서 · 작업내역서 · 판매관리 장부는 서로 연결되어 있어 함께 되돌리는 것이 안전합니다.</li>
+        <li><strong>♻️ 복구 시작</strong>: 메모장 · 판매관리 창과 다른 PC 의 화면을 먼저 닫고 누르세요. 끝나면 앱이 다시 시작되고 화면이 새로고침됩니다.</li>
+      </ol>
+      <ul>
+        <li>고른 항목은 <strong>통째로 바뀝니다</strong>. 백업한 뒤에 입력한 내용은 합쳐지지 않고 없어집니다. 고르지 않은 항목은 그대로입니다.</li>
+        <li>바꾸기 직전의 자료는 백업 폴더에 <code>복구전_자동백업_날짜_시각.zip</code>으로 남습니다. 잘못 되돌렸으면 이 파일을 골라 다시 복구하면 됩니다.</li>
+        <li>견적서를 Excel 로 열어 두는 등 바꿀 수 없는 파일이 있으면 모두 원래대로 두고 알려 줍니다. 닫고 다시 하세요.</li>
+        <li>판매관리 장부를 되돌리면 PIN 도 백업할 때의 것으로 바뀝니다. 다른 PC 에서 만든 백업이면 메일 · 컴퓨존 비밀번호를 다시 넣어야 합니다.</li>
       </ul>
 
       <h3>🧩 견적요소 탭</h3>
@@ -1274,13 +1301,14 @@
       <table class="manual-table">
         <tr><th>구분</th><th>무엇인가</th><th>행 버튼</th></tr>
         <tr><td><strong>📝 작성본</strong></td><td>📝 새 견적 만들기로 직접 작성해 <strong>💾 저장</strong>한 견적입니다(<code>data\manual_quotes\manual_quotes.json</code>). 다시 열어 고칠 수 있습니다. 제목 옆 <strong>📥N</strong>은 이 작성본으로 만든 보관 파일 수입니다.</td><td><strong>✏️ 열기</strong>(작성 창에서 수정 · 미리보기 · 이메일) · <strong>✉️ 이메일</strong> · <strong>📥 내려받기</strong>(PDF · Excel · CSV, Excel 은 보관 파일로도 남음) · <strong>✕ 삭제</strong>(작성본만 지움, 보관 파일은 남음)</td></tr>
-        <tr><td><strong>📥 보관 파일</strong></td><td>카드의 📄 견적서 만들기(Apple: 📥 엑셀 견적서), 작성 창의 📥 내려받기(Excel) · ✉️ 이메일로 만든 Excel 사본입니다(<code>data\quote_archive</code> 폴더). 구분 칸에 출처(💻 컴퓨존 · 🍎 Apple · 📝 직접작성)가 함께 보입니다.</td><td><strong>📊 열기</strong>(서버 PC 의 Excel 로 보관 파일 그대로 엶) · <strong>🧺 장바구니</strong>(컴퓨존 견적만, 아래 설명) · <strong>📝 원본</strong>(작성본에서 만든 파일만, 그 작성본을 작성 창에서 엶) · <strong>📂</strong>(탐색기에서 파일 위치 열기) · <strong>✕ 삭제</strong></td></tr>
+        <tr><td><strong>📥 보관 파일</strong></td><td>카드의 📄 견적서 만들기(Apple: 📥 엑셀 견적서), 작성 창의 📥 내려받기(Excel) · ✉️ 이메일로 만든 Excel 사본입니다(<code>data\quote_archive</code> 폴더). 구분 칸에 출처(💻 컴퓨존 · 🍎 Apple · 📝 직접작성)가 함께 보입니다.</td><td><strong>✏️ 열기</strong>(앱 안에서 보고 고쳐 저장) · <strong>🧺 장바구니</strong>(컴퓨존 견적만, 아래 설명) · <strong>📝 원본</strong>(작성본에서 만든 파일만, 그 작성본을 작성 창에서 엶) · <strong>📂</strong>(탐색기에서 파일 위치 열기) · <strong>✕ 삭제</strong></td></tr>
       </table>
       <ul>
         <li><strong>➕ 새 견적 만들기</strong>: 맨 왼쪽 버튼을 누르면 서식 8개가 펼쳐지고(다시 누르면 접힘), 하나를 고르면 빈 견적 작성 창이 열립니다. 아래 <a href="#s10-mq">📝 새 견적 만들기</a>를 보세요.</li>
         <li><strong>📤 견적서 올리기</strong>: 예전에 다른 프로그램으로 만들어 둔 견적서를 이 목록에 <strong>📥 보관 파일</strong>로 넣습니다(오른쪽 위 버튼, 여러 파일을 한 번에 골라도 됩니다). 우리 앱의 폼1~8 서식에 맞추지 않고 <strong>그 견적서 모양 그대로</strong> 둡니다.<br />          · <strong>Excel(.xlsx)</strong>: 파일을 그대로 넣습니다(<strong>📤 올림</strong> 배지). <strong>예전 형식(.xls) · 매크로 파일(.xlsm)</strong>도 그대로 고르면 이 PC 의 Excel 이 화면 없이 .xlsx 로 바꿔 넣습니다(매크로는 빠짐, Excel 이 없는 PC 에서는 Excel 에서 .xlsx 로 다시 저장해 올리세요). 암호가 걸린 Excel 파일은 암호를 푼 뒤 올리세요.<br />          · <strong>다른 폴더의 파일</strong>: 어느 폴더의 견적서든 올릴 수 있고, 이름이 아주 긴 파일도 보관 폴더에는 이름 뒤를 줄여 저장합니다(목록 · 받기 이름은 그대로). 고른 파일이 다른 프로그램(Excel 등)에서 열려 있거나, 고른 뒤 옮겨졌거나, OneDrive 처럼 이 PC 에 내려받지 않은 파일이면 그 이유를 알려 줍니다 — 바탕화면 등 이 PC 폴더로 복사해 다시 올려 보세요.<br />          · <strong>PDF</strong>: <strong>PDF 모양 그대로 Excel</strong> 로 바꿔 넣습니다(<strong>📤 PDF</strong> 배지, 서식 칸은 'PDF 모양 그대로'). 쪽마다 시트 한 장이고, 표 칸 · 병합 · 테두리 · 배경색 · 글자 크기 · 굵기 · 색 · 정렬을 PDF 위치대로 옮기며, 사진 · 직인 · 로고 · 도형은 그 자리에 그림으로 붙입니다. 쉼표가 있는 금액은 Excel 에서 계산할 수 있는 숫자로 들어갑니다(전화 · 사업자번호 · 연도는 글자 그대로). 쪽 크기 · 방향 그대로 한 장에 맞춰 인쇄됩니다. 원본 PDF 도 함께 보관되어 행의 <strong>📄 PDF</strong> 버튼으로 다시 볼 수 있고, 보관 파일을 지우면 같이 지워집니다.<br />          · 목록의 거래처 · 금액 · 견적일은 견적서에서 읽어 보여 주는 것이라(견적처 · 수신 · 귀하 · 귀중 · 합계 칸) 못 찾으면 비어 있을 수 있습니다. 🧩 견적요소의 공급자(우리 회사) 정보는 거래처로 쓰지 않습니다.<br />          · <strong>그대로 옮기지 못하는 것</strong>: 정확한 글꼴(비슷한 글꼴로 바꿈, 글자가 칸보다 조금 넓으면 살짝 줄여 맞춤), 회전된 글자, 그림으로 붙인 영역 안의 글자(고칠 수 없음), 점선 · 이중선 같은 선 모양(가는 선 · 굵은 선 · 점선으로만). 스캔하거나 사진으로 만든 PDF(글자 층이 없음), 암호가 걸린 파일은 오류로 알려 주고 아무것도 저장하지 않습니다.<br />          · 예전 버전(12.18)에서 PDF 를 올려 만든 📝 작성본(📤 PDF 배지)은 그대로 남고 📄 원본으로 원본 PDF 를 볼 수 있습니다.</li>
         <li id="s10-qf"><strong>📂 폴더째 가져오기</strong>: 앱을 다른 PC 로 옮겨 처음 쓸 때, 그 PC 에 <code>최상위 폴더 \ 거래처명 \ 년도 \ 날짜 \ 견적서</code> 처럼 쌓아 둔 견적서를 <strong>한 번에</strong> 가져옵니다(📤 견적서 올리기 옆 버튼).<br />          · 창에서 <strong>📁 찾아보기</strong>(서버 PC 에 폴더 선택 창이 뜸)로 고르거나 경로를 직접 쓰고 <strong>🔍 확인</strong>을 누르면, 아래 모든 폴더의 견적서 수 · 종류 · 거래처 폴더 수를 먼저 보여 줍니다. <strong>⬇️ 가져오기 시작</strong>을 누르면 진행 바에 몇 개째인지 · 넣은 수 · 이미 있는 수 · 실패 수가 보이고, 창을 닫아도 서버에서 계속됩니다(⏹ 멈추기로 중간에 멈출 수 있음).<br />          · 파일 하나하나는 📤 견적서 올리기와 똑같이 넣습니다: Excel(.xlsx)은 그대로, .xls · .xlsm 은 .xlsx 로 바꿔서, PDF 는 모양 그대로 Excel 로 바꾸고 원본 PDF 도 보관합니다. Excel 임시 파일(<code>~$</code>로 시작) · 숨김 폴더는 건너뜁니다.<br />          · <strong>거래처</strong> = 최상위 폴더 바로 아래 폴더 이름(최상위에 바로 있는 파일은 견적서 안에서 읽은 거래처). <strong>견적일</strong> = 경로에서 읽은 날짜 — 날짜 폴더(<code>2024-03-15</code> · <code>0315</code> · <code>3월 15일</code> · <code>24.03.15</code>), 년 · 월 · 일로 나뉜 폴더(<code>2024\03\15</code>, <code>2024년\3월\15일</code>), 파일 이름 속 날짜(<code>견적_20240315.xlsx</code>). 경로에 날짜가 없으면 견적서 안의 견적일, 그것도 없으면 파일 수정 날짜. 목록의 날짜 칸에도 이 견적일이 보여 날짜 순으로 섞여 정렬됩니다(행에 마우스를 올리면 가져온 경로 · 가져온 날이 보임, 🔍 검색은 경로로도 됨).<br />          · 보관 파일 이름은 다른 보관본처럼 <code>거래처_YYMMDD_원래이름</code>으로 시작합니다.<br />          · <strong>같은 내용의 파일은 한 번만</strong> 들어갑니다(사본 · 같은 파일을 두 폴더에 둔 경우 포함). 그래서 같은 폴더를 다시 가져오면 새로 생긴 파일만 더해집니다.<br />          · 체크하면 폴더 이름의 거래처를 <strong>📒 거래처 목록</strong>에도 등록합니다(없는 상호만, 상호명만 — 연락처는 거래처 탭에서 채우세요).<br />          · 실패한 파일(깨진 파일 · 암호 · 스캔 PDF 등)은 창 아래에 경로와 이유가 남고, 나머지는 계속 들어갑니다. 파일이 5,000개보다 많으면 더 아래 폴더를 골라 나눠서 가져오세요.</li>
         <li id="s10-qmail"><strong>✉️ 이메일</strong>: 목록의 모든 견적서(작성본 · 보관 파일)를 열지 않고 바로 메일로 보냅니다. 찜 · 견적바구니의 견적서 보기 창에도 같은 버튼이 있습니다.<br />          · <strong>첨부</strong>: PDF 가 기본이고 Excel · CSV 는 선택입니다. 📤 PDF 로 올린 견적서는 <strong>올린 원본 PDF</strong> 그대로 붙습니다. Excel 에서 고쳐 저장한 보관 파일은 고친 내용으로 나갑니다(Excel 에서 저장한 뒤 누르세요).<br />          · <strong>받는 사람</strong>: 그 견적서의 거래처 이메일이며, 없으면 📒 거래처 목록에서 같은 상호를 찾아 채웁니다. 그래도 없으면 빈칸이니 직접 적으세요.<br />          · 보관 파일의 부품 이름에 걸린 컴퓨존 구매용 링크는 메일 첨부에서 <strong>자동으로 빠집니다</strong>.</li>
+        <li id="s10-archive-edit"><strong>✏️ 열기 (📥 보관 파일)</strong>: 견적서가 앱 안의 작성 창에 열립니다. 종이 위의 칸을 눌러 품목 · 수량 · 단가 · 견적처 · 견적일 · 서식을 고치고 <strong>💾 저장</strong>하면 그 보관 견적서가 바뀝니다. 고치지 않고 닫으면 아무것도 바뀌지 않습니다.<br />          · 처음 고칠 때의 파일은 <code>data\quote_archive\원본</code> 폴더에 한 번 남깁니다. 보관 파일을 삭제하면 함께 지워집니다.<br />          · 공급자 · 입금 계좌는 저장할 때의 🧩 견적요소 값으로 다시 찍힙니다. 이 견적으로 이미 만든 거래명세서는 바뀌지 않습니다.<br />          · 부품을 바꾸거나 지우면 🧺 장바구니에 담을 목록에서도 그 부품이 빠집니다.<br />          · <strong>올린 파일 · Excel 에서 고친 파일</strong>은 앱 서식과 모양이 달라 실제 모양을 먼저 보여 줍니다. <strong>✏️ 수정하기</strong>로 고쳐 저장하면 <strong>📝 작성본</strong>으로 따로 저장되고 원래 파일은 그대로입니다.<br />          · Excel 이 필요하면 창 위쪽의 <strong>📊 Excel로 열기</strong>를 누릅니다(서버 PC 화면에 열림). Excel 에서 열려 있는 동안에는 앱에서 저장할 수 없습니다.</li>
         <li id="s10-csv"><strong>📥 내려받기 (PDF · Excel · CSV)</strong>: 견적서 · 거래명세서 · 작업내역서의 📥 내려받기를 누르면 형식을 고르는 작은 목록이 뜹니다.<br />          · <strong>PDF</strong>: 인쇄 모양 그대로 · <strong>Excel</strong>: 고쳐 쓰는 서식 파일 · <strong>CSV</strong>: 다른 프로그램에서 다시 가공하기 위한 텍스트 표<br />          · CSV 는 첫 줄이 머리글이고 <strong>한 줄에 품목(작업) 하나</strong>입니다. 거래처 · 일자 같은 서류 정보는 줄마다 되풀이해 들어가므로 정렬 · 필터를 하거나 여러 파일을 이어 붙이기 쉽습니다. 금액은 쉼표 없는 숫자이고, Excel · 메모장에서 한글이 깨지지 않습니다.<br />          · 단가미표시로 만든 서류는 CSV 에도 단가 · 금액을 넣지 않고 합계만 넣습니다.<br />          · 📤 올린 견적서나 Excel 에서 고쳐 저장한 보관 파일은 시트에 적힌 글자를 줄 그대로 CSV 로 옮깁니다(위 표 모양이 아님).<br />          · 보관 파일을 내려받으면 부품 이름의 컴퓨존 구매용 링크는 빠집니다. 링크가 필요하면 📊 열기로 여세요.</li>
         <li><strong>구분 필터</strong>: <strong>전체 / 📝 작성본 / 📥 보관 파일</strong> 버튼으로 한 종류만 볼 수 있습니다. 버튼의 숫자는 종류별 건수입니다.</li>
         <li><strong>🔍 검색</strong>: 거래처 · 제목 · 모델 · 파일명 · 메모로 거릅니다. 필터와 함께 적용됩니다.</li>
@@ -1359,7 +1387,7 @@
               <li>Excel 이 없는 PC 에서는 이유와 함께 디자인 샘플 그림이 대신 보이고, 다운로드 · 이메일은 그대로 쓸 수 있습니다.</li>
             </ul>
             <ul>
-              <li><strong>💾 저장</strong>: 그 제품 <strong>단 1건</strong>이 그 서식으로만 담긴 Excel 견적서(시트 이름 <code>견   적   서</code>)를 내려받지 않고 <strong>견적서 보관함</strong>(⚙️ 설정 → 🗂️ 견적서)에 저장합니다. 발주를 기다리는 견적을 앱 안에 보관해 두었다가 목록의 <strong>📊 열기</strong>로 Excel 에서 엽니다(파일이 따로 필요하면 Excel 에서 다른 이름으로 저장). 맞춤자동견적이면 부품마다 컴퓨존 상품 링크가 걸린 보관본이 됩니다. ✉️ 이메일로 보낸 견적서도 보관함에 한 부씩 자동 저장됩니다.</li>
+              <li><strong>💾 저장</strong>: 그 제품 <strong>단 1건</strong>이 그 서식으로만 담긴 Excel 견적서(시트 이름 <code>견   적   서</code>)를 내려받지 않고 <strong>견적서 보관함</strong>(⚙️ 설정 → 🗂️ 견적서)에 저장합니다. 발주를 기다리는 견적을 앱 안에 보관해 두었다가 목록의 <strong>✏️ 열기</strong>로 앱 안에서 엽니다(파일이 따로 필요하면 📥 내려받기). 맞춤자동견적이면 부품마다 컴퓨존 상품 링크가 걸린 보관본이 됩니다. ✉️ 이메일로 보낸 견적서도 보관함에 한 부씩 자동 저장됩니다.</li>
               <li><strong>✉️ 이메일</strong>: 같은 견적서가 <strong>첨부된 메일 발송 창</strong>이 앱 안에 열립니다. <strong>첨부</strong>는 <strong>📄 PDF</strong>가 기본이고, <strong>📊 Excel 도 함께</strong> · <strong>📝 CSV 도 함께</strong>를 켜면 그 파일도 같이 보냅니다(PDF 를 끄고 다른 것만 보낼 수도 있음). Excel 이 없는 PC 는 PDF 를 만들 수 없어 Excel 이 기본입니다. PDF 는 위에서 본 실제 견적서와 같은 파일이며, 보기 전이면 보낼 때 만들어 몇 초 더 걸립니다. 받는 사람은 설정의 <strong>견적처 이메일</strong>, 참조는 <strong>공급자 이메일</strong>(견적처와 같으면 비움), 제목 · 본문(인사 · 모델 · 견적 금액 · 견적일 · 서명)이 채워져 있고 모두 고칠 수 있습니다. <strong>📤 보내기</strong>를 누르면 저장해 둔 <strong>Gmail 계정</strong>으로 바로 보냅니다.</li>
               <li><strong>📥 내려받기</strong>: 이 견적서를 <strong>PDF · Excel · CSV</strong> 중 골라 내 PC 로 받습니다. CSV 는 <a href="#s10-csv">아래 설명</a>을 보세요.</li>
               <li><strong>⬅ 서식 목록</strong>: 8장 목록으로 돌아갑니다.</li>
@@ -1582,7 +1610,7 @@
     </section>
 
     <div class="manual-footer">
-      <p>컴퓨존 견적 자동화 Ver 20.04 · 개발 애플아저씨 · 기술 지원 및 문의 <a href="mailto:jskimjskim@gmail.com">jskimjskim@gmail.com</a></p>
+      <p>컴퓨존 견적 자동화 Ver 21.01 · 개발 애플아저씨 · 기술 지원 및 문의 <a href="mailto:jskimjskim@gmail.com">jskimjskim@gmail.com</a></p>
       <p>본 프로그램은 컴퓨존 및 Apple 공식 스토어의 실시간 정보를 바탕으로 작동하며, 가격 및 프로모션은 공식 홈페이지 기준에 따릅니다.</p>
     </div>
   </div>
