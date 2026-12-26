@@ -87,11 +87,14 @@ def state() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- 견적서 파일
-def store_file(data: bytes, filename: str) -> dict[str, str]:
-    """카드 견적서 Excel 을 files/ 에 두고 번호를 돌려준다. 찜 · 바구니에 붙지 않으면 나중에 정리된다."""
+def store_file(data: bytes, filename: str, meta: dict[str, Any] | None = None) -> dict[str, str]:
+    """카드 견적서 Excel 을 files/ 에 두고 번호를 돌려준다. 찜 · 바구니에 붙지 않으면 나중에 정리된다.
+    meta(견적서 보관함 항목 값)는 옆의 {번호}.json 에 둔다 — 💾 저장으로 🗂️ 견적서 목록에 넣을 때 쓴다."""
     FILES_DIR.mkdir(parents=True, exist_ok=True)
     fid = uuid.uuid4().hex[:12]
     (FILES_DIR / f"{fid}.xlsx").write_bytes(data)
+    if meta:
+        (FILES_DIR / f"{fid}.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     return {"file": fid, "filename": _s(filename, 200)}
 
 
@@ -100,6 +103,15 @@ def file_path(fid: str):
         return None
     path = FILES_DIR / f"{fid}.xlsx"
     return path if path.is_file() else None
+
+
+def file_meta(fid: str) -> dict[str, Any]:
+    """담을 때 남긴 보관함 항목 값. 21.01 까지 담은 것은 없다({})."""
+    try:
+        data = json.loads((FILES_DIR / f"{fid}.json").read_text(encoding="utf-8")) if _FILE_ID_RE.match(str(fid or "")) else {}
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 
 def find_by_file(fid: str) -> dict[str, Any]:
@@ -120,6 +132,7 @@ def _gc_files(data: dict[str, Any]) -> None:
         try:
             if p.stem not in used and now - p.stat().st_mtime > FILE_GRACE_SEC:
                 p.unlink()
+                p.with_suffix(".json").unlink(missing_ok=True)
         except OSError:
             pass
 

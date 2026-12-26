@@ -771,6 +771,11 @@ function wbItemsText(items) {
   return (items || []).map((s) => `${s.category ? `[${s.category}] ` : ""}${s.name}${s.qty > 1 ? ` ×${s.qty}` : ""}  ${fmt(s.qty * s.unit_price)}`).join("\n");
 }
 
+/** [💾 저장]: 그 줄을 🗂️ 견적서 목록에 넣는다 */
+function wbSaveButton(ref) {
+  return `<button type="button" class="btn btn-primary btn-xs" data-wb="save" ${ref} title="이 상품을 견적서로 ⚙️ 설정 → 🗂️ 견적서 목록에 저장합니다">💾 저장</button>`;
+}
+
 /** [👁️ 보기]: 담을 때 만든 견적서를 앱 안에서 연다. 다운로드 · Excel 열기는 그 화면에 있다. ref = 찜 id 또는 바구니 줄 번호 */
 function wbViewButton(row, ref) {
   if (!row?.file && !row?.items?.length) return "";
@@ -816,6 +821,7 @@ async function openWbView(row) {
   $("#wbViewDownload").disabled = !row.file;
   $("#wbViewExcel").disabled = !row.file;
   $("#wbViewMail").disabled = !row.file;
+  $("#wbViewSave").disabled = !row.file && !row.items?.length;
   const body = $("#wbViewBody");
   show($("#wbViewModal"));
   if (!row.file) {
@@ -844,6 +850,7 @@ $("#wbViewDownload")?.addEventListener("click", (e) => {
   const id = wbViewRow?.file;
   if (id) openFormatMenu(e.currentTarget, (fmt) => downloadDoc({ kind: "basket", id }, fmt));
 });
+$("#wbViewSave")?.addEventListener("click", (e) => wbViewRow && wbSaveRow(wbViewRow, e.currentTarget));
 $("#wbViewMail")?.addEventListener("click", () => {
   if (wbViewRow?.file) mailDoc({ kind: "basket", id: wbViewRow.file });
 });
@@ -1036,6 +1043,7 @@ function renderWbWish() {
         <td>${wbChangeCell(w)}</td>
         <td><input type="text" class="wb-note" data-id="${id}" value="${escapeHtml(w.note || "")}" maxlength="300" placeholder="메모 (예: ○○사 관심)" /></td>
         <td class="wb-act">${wbViewButton(w.row, `data-id="${id}"`)}
+          ${wbSaveButton(`data-id="${id}"`)}
           <button type="button" class="btn btn-primary btn-xs" data-wb="put" data-id="${id}" title="이 상품을 📦 견적 바구니에 담습니다(찜할 때 가격)">📦 담기</button>
           <button type="button" class="btn btn-shutdown btn-xs" data-wb="unwish" data-id="${id}" title="찜 목록에서 뺍니다">✕ 빼기</button>
         </td>
@@ -1074,6 +1082,7 @@ function renderWbBasket() {
         <td class="wb-num" data-amt="${i}">${fmt((r.qty || 1) * (r.unit_price || 0))}</td>
         <td title="${escapeHtml(quote ? wbItemsText(items) : "한 줄 품목")}">${quote ? `<label class="wb-spec"><input type="checkbox" data-k="expand" data-i="${i}" ${r.expand !== false ? "checked" : ""} /> ${items.length}줄</label>` : `<span class="wb-muted">-</span>`}</td>
         <td class="wb-act">${wbViewButton(r, `data-i="${i}"`)}
+          ${wbSaveButton(`data-i="${i}"`)}
           <button type="button" class="btn btn-outline btn-xs" data-wb="up" data-i="${i}" ${i ? "" : "disabled"} title="위로">▲ 위</button>
           <button type="button" class="btn btn-outline btn-xs" data-wb="down" data-i="${i}" ${i < rows.length - 1 ? "" : "disabled"} title="아래로">▼ 아래</button>
           <button type="button" class="btn btn-shutdown btn-xs" data-wb="del" data-i="${i}" title="이 줄 빼기">✕ 빼기</button>
@@ -1093,6 +1102,7 @@ function wbBasketTotals() {
   st.textContent = `작성본 ${lines} / ${MQ_MAX_ROWS}줄`;
   st.classList.toggle("wb-warn", lines > MQ_MAX_ROWS);
   $("#wbToManual").disabled = !rows.length;
+  $("#wbSaveAll").disabled = !rows.length;
   wbSyncCounts();
 }
 
@@ -1117,11 +1127,10 @@ async function wbSaveNow() {
   }
 }
 
-async function wbToManual() {
-  await wbSaveNow();
-  const b = wbState.basket;
+/** 바구니 줄들 → 작성본 품목. 펼치기 ☑ 면 견적서 품목 그대로, 아니면 본체 1줄 */
+function wbItemsOf(rows) {
   const items = [];
-  (b.rows || []).forEach((r) => {
+  (rows || []).forEach((r) => {
     if (!String(r.name || "").trim()) return;
     const n = Number(r.qty) || 1;
     if (r.items?.length && r.expand !== false) {
@@ -1130,15 +1139,77 @@ async function wbToManual() {
       items.push({ category: r.category || "", name: r.name, qty: n, unit_price: Number(r.unit_price) || 0 });
     }
   });
-  if (!items.length) { alert("바구니에 품명이 있는 줄이 없습니다."); return; }
+  return items;
+}
+
+/** 작성본으로 저장할 내용(견적처 = 메인창 ① 견적처). 저장할 수 없으면 안내하고 null */
+function wbManualBody(rows, form, title) {
+  const items = wbItemsOf(rows);
+  if (!items.length) { alert("품명이 있는 줄이 없습니다."); return null; }
   if (items.length > MQ_MAX_ROWS) {
     alert(`견적서 품목까지 펼치면 ${items.length}줄이라 작성본(최대 ${MQ_MAX_ROWS}줄)에 다 들어가지 않습니다.\n몇 개 견적의 '펼치기' ☑ 를 끄면 그 견적은 본체 1줄(합계)로 들어갑니다.`);
-    return;
+    return null;
   }
   const customer_info = Object.fromEntries(["name", "manager", "phone", "email", "address"].map((k) => [k, (quoteInfo?.[`customer_${k}`] || "").trim()]));
+  return { form: Number(form) || 1, title: (title || "").trim() || "컴퓨터 견적", customer_info, items };
+}
+
+const wbSavedBodies = new Set(); // 이 창에서 이미 저장한 작성본 내용(같은 것을 또 저장하기 전에 묻는다)
+
+/** 저장 결과를 알리고, 원하면 그 견적서를 앱 안에서 연다 */
+function wbSaved(kindText, customer, total, open) {
+  if (!confirm(`✔ ⚙️ 설정 → 🗂️ 견적서 목록에 저장했습니다 (${kindText}).\n견적처: ${customer || "(지정 안 됨)"} · ${fmt(total)}\n\n지금 열어서 확인하거나 고칠까요?\n(취소 = 저장만 하고 계속 보기)`)) return;
+  closeWbView();
+  hide(wbModal);
+  open();
+}
+
+async function wbSaveManual(rows, form, title) {
+  const body = wbManualBody(rows, form, title);
+  if (!body) return;
+  const key = JSON.stringify(body);
+  if (wbSavedBodies.has(key) && !confirm("같은 내용을 방금 저장했습니다. 하나 더 저장할까요?")) return;
+  const rec = (await wbCall("/api/manual-quotes", "POST", body)).quote;
+  wbSavedBodies.add(key);
+  await loadMqList();
+  wbSaved(`📝 작성본 · ${body.items.length}줄`, rec.customer, rec.total, () => openMqEditor(rec, rec.form));
+}
+
+/** 💾 저장 한 줄. 담을 때 만든 견적서가 있으면 그 견적서 그대로(견적처도 담을 때의 것) 📥 보관 파일로,
+ *  수량 · 펼치기를 바꿨거나 견적서가 없는 줄(모니터 등)은 📝 작성본으로 저장한다. */
+async function wbSaveRow(row, btn) {
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    if (!row.file || (Number(row.qty) || 1) !== 1 || row.expand === false) {
+      await wbSaveManual([row], row.form || defaultFormNo, row.name);
+      return;
+    }
+    const url = `/api/wish-basket/file/${encodeURIComponent(row.file)}/save`;
+    let data = await wbCall(url, "POST", {});
+    if (data.exists) {
+      if (!confirm(`이미 저장한 견적서입니다(${String(data.entry.saved_at || "").slice(0, 16)}).\n하나 더 저장할까요?`)) return;
+      data = await wbCall(url, "POST", { force: true });
+    }
+    await loadQuoteArchive();
+    const e = data.entry;
+    wbSaved("📥 보관 견적서", e.customer, e.total, () => qaOpenInApp(e.id));
+  } catch (e) {
+    alert("⚠️ 저장하지 못했습니다: " + e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function wbToManual() {
+  await wbSaveNow();
+  const b = wbState.basket;
+  const body = wbManualBody(b.rows, b.form, b.title);
+  if (!body) return;
+  const items = body.items;
   let rec;
   try {
-    const data = await wbCall("/api/manual-quotes", "POST", { form: Number(b.form) || 1, title: (b.title || "").trim() || "컴퓨터 견적", customer_info, items });
+    const data = await wbCall("/api/manual-quotes", "POST", body);
     rec = data.quote;
   } catch (e) {
     alert("⚠️ 작성본을 만들지 못했습니다: " + e.message);
@@ -1169,6 +1240,9 @@ wbModal?.addEventListener("click", async (e) => {
       if (w?.row) await addToBasket([w.row], btn);
     } else if (act === "view") {
       openWbView(btn.dataset.id ? wbState.wish.find((x) => x.id === btn.dataset.id)?.row : rows[i]);
+    } else if (act === "save") {
+      const row = btn.dataset.id ? wbState.wish.find((x) => x.id === btn.dataset.id)?.row : rows[i];
+      if (row) await wbSaveRow(row, btn);
     } else if (act === "unwish") {
       wbApply(await wbCall(`/api/wish/${encodeURIComponent(btn.dataset.id)}`, "DELETE"));
     } else if (act === "del" || act === "up" || act === "down") {
@@ -1221,6 +1295,18 @@ $("#wbClear")?.addEventListener("click", async () => {
   try { wbApply(await wbCall("/api/basket", "DELETE")); } catch (e) { alert("⚠️ " + e.message); }
 });
 $("#wbToManual")?.addEventListener("click", wbToManual);
+$("#wbSaveAll")?.addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    await wbSaveNow();
+    await wbSaveManual(wbState.basket.rows, wbState.basket.form, wbState.basket.title);
+  } catch (err) {
+    alert("⚠️ 저장하지 못했습니다: " + err.message);
+  } finally {
+    btn.disabled = !(wbState.basket.rows || []).length;
+  }
+});
 $("#wbCheck")?.addEventListener("click", async (e) => {
   const btn = e.currentTarget;
   const st = $("#wbWishStatus");

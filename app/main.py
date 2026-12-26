@@ -1314,6 +1314,50 @@ def _deliver_quote_excel(
             show_prices=not hide_prices,
         )
 
+    def _entry_meta() -> dict:
+        """견적서 보관함 항목 값(찜 · 바구니에 남기는 견적서도 같은 값을 옆에 둔다)."""
+        parts_quote = archive_meta.get("category") in _PARTS_CATEGORIES
+        cz_parts = [
+            {"category": p.category, "name": p.name, "qty": p.qty, "pno": p.pno,
+             **({"extra": True} if (p.category in EXTRA_CART_CATS or not parts_quote) else {})}
+            for p in picked.parts
+            if getattr(p, "pno", 0)
+        ]
+        cz_body_parts = [p for p in cz_parts if not p.get("extra")]
+        return {
+            "model": picked.model or "",
+            "tab_label": picked.tab_label or picked.tier or "",
+            "quotes": 1,
+            "forms": selected_forms,
+            "total": picked.total,
+            "customer": (info.get("customer_name") or "").strip(),
+            "quote_date": result.quote_date,
+            "cz_parts": cz_parts or None,
+            # 🧠 RAM 사양 변경(풀뱅크 완제품): 장바구니에 담기 전 상품 페이지에서 고를 메모리 선택지
+            "cz_options": (
+                [{"slot": picked.ram_pick["slot"], "this_prd_no": picked.ram_pick["this_prd_no"],
+                  "name": picked.ram_pick.get("name", "")}]
+                if (picked.ram_pick or {}).get("mode") == "change" else None
+            ),
+            # 컴퓨존 완제품(상품 하나): 보관함 🧺 장바구니용. Apple 의 product_no 는 앱이 만든 가짜 번호라 넣지 않는다
+            "cz_product_no": (
+                picked.product_no
+                if not cz_body_parts and picked.product_no and archive_meta.get("kind") == "card"
+                and not str(archive_meta.get("category") or "").startswith("apple")
+                and archive_meta.get("category") not in _PARTS_CATEGORIES
+                else None
+            ),
+            # 🧾 거래명세서로 만들기용: 견적서에 찍힌 품목(마진 · 올림 적용가) · 견적처 · 단가 표시
+            "items": [
+                {"category": p.category, "name": p.name, "qty": p.qty, "unit_price": p.unit_price}
+                for p in picked.parts
+            ],
+            "customer_info": {k: (info.get(f"customer_{k}") or "").strip() for k in manual_quote.CUSTOMER_FIELDS},
+            "show_prices": not hide_prices,
+            # None 값(예: 저장 전 직접 견적의 manual_id)은 add_entry 가 빼고 저장한다
+            **archive_meta,
+        }
+
     if csv:
         return _file_response(_csv(), display_name[: -len(".xlsx")] + ".csv")
 
@@ -1379,7 +1423,7 @@ def _deliver_quote_excel(
         ).getvalue()
         return {
             "ok": True,
-            **wish_basket.store_file(data, display_name),
+            **wish_basket.store_file(data, display_name, _entry_meta()),
             "form": selected_forms[0] if len(selected_forms) == 1 else 0,
             "total": picked.total,
             "items": [
@@ -1394,14 +1438,8 @@ def _deliver_quote_excel(
         # 메인창 상단에서 컴퓨존 상품으로 고른 모니터 · 키보드마우스 · RAM 줄도 번호가 있다. 완제품 카드는
         # 번호 있는 줄이 그것뿐이라 모두 추가 품목(extra)으로 표시하고, 본체(부품) 번호가 없을 때만
         # 완제품 상품 번호(cz_product_no)를 함께 남긴다. 맞춤자동견적은 모니터 · 키보드마우스만 추가 품목
-        parts_quote = archive_meta.get("category") in _PARTS_CATEGORIES
-        cz_parts = [
-            {"category": p.category, "name": p.name, "qty": p.qty, "pno": p.pno,
-             **({"extra": True} if (p.category in EXTRA_CART_CATS or not parts_quote) else {})}
-            for p in picked.parts
-            if getattr(p, "pno", 0)
-        ]
-        cz_body_parts = [p for p in cz_parts if not p.get("extra")]
+        meta = _entry_meta()
+        cz_parts = meta["cz_parts"]
         archive_bytes = buf.getvalue()
         if not selected_forms or cz_parts:
             archive_bytes = build_excel(
@@ -1419,39 +1457,7 @@ def _deliver_quote_excel(
         entry = quote_archive.add_entry(
             archive_bytes,
             filename=display_name,
-            meta={
-                "model": picked.model or "",
-                "tab_label": picked.tab_label or picked.tier or "",
-                "quotes": 1,
-                "forms": selected_forms,
-                "total": picked.total,
-                "customer": (info.get("customer_name") or "").strip(),
-                "quote_date": result.quote_date,
-                "cz_parts": cz_parts or None,
-                # 🧠 RAM 사양 변경(풀뱅크 완제품): 장바구니에 담기 전 상품 페이지에서 고를 메모리 선택지
-                "cz_options": (
-                    [{"slot": picked.ram_pick["slot"], "this_prd_no": picked.ram_pick["this_prd_no"],
-                      "name": picked.ram_pick.get("name", "")}]
-                    if (picked.ram_pick or {}).get("mode") == "change" else None
-                ),
-                # 컴퓨존 완제품(상품 하나): 보관함 🧺 장바구니용. Apple 의 product_no 는 앱이 만든 가짜 번호라 넣지 않는다
-                "cz_product_no": (
-                    picked.product_no
-                    if not cz_body_parts and picked.product_no and archive_meta.get("kind") == "card"
-                    and not str(archive_meta.get("category") or "").startswith("apple")
-                    and archive_meta.get("category") not in _PARTS_CATEGORIES
-                    else None
-                ),
-                # 🧾 거래명세서로 만들기용: 견적서에 찍힌 품목(마진 · 올림 적용가) · 견적처 · 단가 표시
-                "items": [
-                    {"category": p.category, "name": p.name, "qty": p.qty, "unit_price": p.unit_price}
-                    for p in picked.parts
-                ],
-                "customer_info": {k: (info.get(f"customer_{k}") or "").strip() for k in manual_quote.CUSTOMER_FIELDS},
-                "show_prices": not hide_prices,
-                # None 값(예: 저장 전 직접 견적의 manual_id)은 add_entry 가 빼고 저장한다
-                **archive_meta,
-            },
+            meta=meta,
         )
         headers["X-Archive-Id"] = entry["id"]
         if save_only:
@@ -2434,6 +2440,43 @@ def api_wb_file_pdf(fid: str):
     except (RuntimeError, OSError) as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
     return Response(content=pdf_bytes, media_type="application/pdf", headers={"Content-Disposition": "inline"})
+
+
+def _old_stash_meta(fid: str, raw: bytes, filename: str) -> dict:
+    """21.01 까지 담아 항목 값(json)이 없는 견적서: 담은 줄과 견적서에 찍힌 글자에서 얻는다."""
+    row = wish_basket.find_by_file(fid)
+    source, form = str(row.get("source") or ""), int(row.get("form") or 0)
+    head = archive_edit.sheet_head(raw)
+    name = head.get("name") or _name_from_filename(filename)
+    tail = re.search(r"(\d{4}-\d{2}-\d{2})(?=\.xlsx$)", filename)
+    pct = re.search(r"마진 (\d+)% 견적", filename)
+    category = "apple" if source.startswith("🍎") else "" if row.get("pno") else "custom"
+    return {
+        "kind": "card", "category": category, "model": row.get("name") or "", "tab_label": source.lstrip("🍎💻 ").strip(),
+        "quotes": 1, "forms": [form] if form in FORM_LABELS else [], "total": int(row.get("unit_price") or 0),
+        "customer": name, "customer_info": manual_quote.clean_customer({**head, "name": name}),
+        "quote_date": head.get("date") or (tail.group(1) if tail else ""), "items": row.get("items") or None,
+        "show_prices": "_단가미표시" not in filename, "cz_product_no": row.get("pno") or None,
+        "margin": None if category == "apple" else 30 if "소비자견적" in filename else 0 if "원가견적" in filename else int(pct.group(1)) if pct else None,
+    }
+
+
+@app.post("/api/wish-basket/file/{fid}/save")
+def api_wb_file_save(fid: str, payload: dict = Body(default={})):
+    """💾 저장: 찜 · 바구니에 남긴 견적서를 그대로 🗂️ 견적서 목록(📥 보관)에 넣는다. 이미 넣었으면 force 가 있을 때만 하나 더."""
+    path = _wb_file(fid)
+    if not payload.get("force"):
+        same = next((e for e in quote_archive.list_entries() if e.get("wb_file") == fid and not e.get("missing")), None)
+        if same:
+            return {"ok": True, "exists": True, "entry": same}
+    try:
+        raw = path.read_bytes()
+        filename = str(wish_basket.find_by_file(fid).get("filename") or "") or "견적서.xlsx"
+        meta = wish_basket.file_meta(fid) or _old_stash_meta(fid, raw, filename)
+        entry = quote_archive.add_entry(raw, filename=filename, meta={**meta, "wb_file": fid})
+    except OSError as e:
+        raise HTTPException(status_code=409, detail="견적서 파일을 저장하지 못했습니다. Excel 에서 열려 있으면 닫고 다시 하세요.") from e
+    return {"ok": True, "entry": entry}
 
 
 @app.post("/api/wish-basket/file/{fid}/open")

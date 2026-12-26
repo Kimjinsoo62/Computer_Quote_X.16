@@ -66,6 +66,14 @@ def _form_head(rows: list[list[str]]) -> dict[str, str]:
     return out
 
 
+def sheet_head(raw: bytes) -> dict[str, str]:
+    """앱 견적서(폼1 · 6 · 8) 파일에 찍힌 견적처 · 견적일. 다른 서식 · 못 읽는 파일이면 {}."""
+    try:
+        return _form_head(quote_import._xlsx_rows(raw))
+    except quote_import.ImportError_:
+        return {}
+
+
 def _add_support_row(rows: list[list[str]], items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """금액 없이 '별도청구'로 찍힌 기술지원 줄은 일반 해석이 품목으로 보지 않는다 → 원래 자리에 넣는다."""
     for at, row in enumerate(rows):
