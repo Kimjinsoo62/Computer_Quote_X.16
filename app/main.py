@@ -2507,6 +2507,8 @@ def api_save_memo(data: dict = Body(...)):
     """id 가 있으면 수정, 없으면 새 메모. images: [{file} | {data: dataURL, name}]"""
     try:
         return {"status": "ok", "memo": memo_book.save_memo(data)}
+    except memo_book.MemoConflict as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except OSError as e:

@@ -28,6 +28,7 @@ MAX_TITLE = 200
 MAX_BODY = 100_000
 IMAGE_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/bmp": "bmp"}
 MEDIA_TYPES = {ext: mime for mime, ext in IMAGE_TYPES.items()}
+_ID_RE = re.compile(r"\d{8}-\d{6}-[0-9a-f]{4}")
 _FILE_RE = re.compile(r"^[0-9A-Za-z_-]+\.(png|jpg|gif|webp|bmp)$")
 _lock = threading.Lock()
 NL, BS = chr(10), chr(92)  # 백업 README 글자(줄바꿈 · 역슬래시)
@@ -86,8 +87,16 @@ def _decode_image(data_url: str) -> tuple[bytes, str]:
     return raw, ext
 
 
+class MemoConflict(Exception):
+    """연 뒤에 다른 창 · 다른 PC 에서 바뀐 메모. 그대로 저장하면 그쪽 내용이 사라진다."""
+
+
 def save_memo(data: dict[str, Any]) -> dict[str, Any]:
-    """id 가 있으면 수정, 없거나 못 찾으면 새로 만든다. 제목 · 내용 · 그림이 모두 비면 거절."""
+    """id 가 있으면 수정, 없거나 못 찾으면 새로 만든다. 제목 · 내용 · 그림이 모두 비면 거절.
+
+    새 메모도 화면이 정한 id(_ID_RE)로 만든다 — 자동 저장이 겹치거나 창을 닫으며 한 번 더 보내도 하나만 생기게.
+    base(화면이 연 updated_at)를 주면 그 뒤 다른 곳에서 바뀌었을 때 MemoConflict.
+    """
     title = str(data.get("title") or "").strip()[:MAX_TITLE]
     body = str(data.get("body") or "").rstrip()[:MAX_BODY]
     pinned = bool(data.get("pinned"))
@@ -102,9 +111,12 @@ def save_memo(data: dict[str, Any]) -> dict[str, Any]:
         memo_id = str(data.get("id") or "").strip()
         found = next((m for m in items if m["id"] == memo_id), None) if memo_id else None
         if found is None:
-            memo_id = datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
+            if not _ID_RE.fullmatch(memo_id):
+                memo_id = datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
             found = {"id": memo_id, "created_at": now, "images": []}
             items.append(found)
+        elif data.get("base") and data["base"] != found.get("updated_at"):
+            raise MemoConflict("이 메모가 다른 창이나 다른 PC 에서 바뀌었습니다.")
         old_files = {img.get("file") for img in found.get("images", []) if isinstance(img, dict)}
         MEMO_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
         new_images: list[dict[str, str]] = []
