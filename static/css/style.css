@@ -2662,7 +2662,8 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 
 /* ── 💽 전체 백업 (#fullBackupModal) ── */
 .settings-fullbackup { margin-left: auto; margin-right: 8px; white-space: nowrap; flex-shrink: 0; }
-#fullBackupModal { z-index: 260; }  /* ⚙️ 설정 창(같은 200) 위에 뜨게 */
+.settings-fullrestore { margin-right: 8px; white-space: nowrap; flex-shrink: 0; }
+#fullBackupModal, #fullRestoreModal { z-index: 260; }  /* ⚙️ 설정 창(같은 200) 위에 뜨게 */
 #czCartModal { z-index: 260; }  /* 🗂️ 견적서 목록(⚙️ 설정 창)의 🧺 장바구니에서도 위에 뜨게 */
 .fb-modal { max-width: 720px; }
 .fb-lead { margin: 0 0 8px; color: var(--muted); }
@@ -2682,8 +2683,8 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 .fb-table tr.fb-empty td { opacity: 0.55; }
 .fb-note { margin: 6px 0 8px; color: var(--muted); font-size: 0.92rem; }
 .fb-bar { height: 10px; border-radius: 6px; background: rgba(148, 163, 184, 0.2); overflow: hidden; }
-#fbBarFill { height: 100%; width: 0; background: #22c55e; transition: width 0.3s; }
-#fbBarFill.is-error { background: #ef4444; }
+#fbBarFill, #frBarFill { height: 100%; width: 0; background: #22c55e; transition: width 0.3s; }
+#fbBarFill.is-error, #frBarFill.is-error { background: #ef4444; }
 .fb-status { margin-top: 4px; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fb-result { margin-top: 6px; }
 .fb-result code { word-break: break-all; }
@@ -2692,6 +2693,19 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 .fb-warn { color: #fcd34d; margin: 4px 0 2px; }
 .fb-result ul { margin: 0 0 6px 16px; color: var(--muted); }
 .fb-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+/* 📥 보관 견적서를 작성 창에서 열었을 때의 안내 줄 */
+.mq-notice { margin: 0 0 6px; padding: 5px 10px; border: 1px solid var(--border); border-left: 3px solid #3b82f6; border-radius: 6px; background: var(--card2); }
+.mq-notice .fb-warn { margin: 2px 0 0; }
+/* ♻️ 자료 복구 (#fullRestoreModal) — 나머지는 .fb-* 를 같이 쓴다 */
+.fr-files { max-height: 168px; overflow-y: auto; margin-bottom: 8px; }
+.fr-files thead th { position: sticky; top: 0; background: var(--card); }
+.fr-files tbody tr[data-name] { cursor: pointer; }
+.fr-files tbody tr[data-name]:hover { background: rgba(148, 163, 184, 0.14); }
+.fr-files tbody tr.is-on { background: rgba(59, 130, 246, 0.22); }
+.fr-date { width: 130px; white-space: nowrap; }
+.fb-table .fr-count { width: 140px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fr-picked { margin: 0 0 4px; font-weight: 700; word-break: break-all; }
+.fr-status { white-space: pre-line; }
 
 /* ── 견적 대분류 (🏪 완제품 · 🛠️ 맞춤자동견적 · 💵 금액대별 견적) + 소분류 줄 ── */
 .cz-flow { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }

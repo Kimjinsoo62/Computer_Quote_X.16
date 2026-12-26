@@ -432,7 +432,7 @@
         <button type="button" class="modal-close btn-modal-close" id="fbClose" aria-label="닫기">✕ 닫기</button>
       </div>
       <div class="modal-body">
-        <p class="fb-lead">업무 데이터(<code>data</code> 폴더)를 골라 <strong>ZIP 한 파일</strong>로 저장합니다. 복구할 때는 앱을 끄고 이 ZIP 을 프로그램 폴더에 풀면 됩니다(ZIP 안 <code>복구방법.txt</code>).</p>
+        <p class="fb-lead">업무 데이터(<code>data</code> 폴더)를 골라 <strong>ZIP 한 파일</strong>로 저장합니다. 되돌릴 때는 ⚙️ 설정의 <strong>♻️ 자료 복구</strong>에서 이 ZIP 을 고릅니다.</p>
         <div class="fb-dir">
           <span class="fb-dir-label">📁 백업 폴더</span>
           <span id="fbDir" class="fb-dir-path">-</span>
@@ -456,6 +456,45 @@
         <div id="fbResult" class="fb-result"></div>
         <div class="fb-actions">
           <button type="button" id="fbBtnStart" class="btn btn-primary btn-sm">💽 백업 시작</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ♻️ 자료 복구 (⚙️ 설정 머리줄 버튼 → app/full_restore.py, /api/backup/restore) -->
+  <div id="fullRestoreModal" class="modal-overlay hidden" aria-hidden="true">
+    <div class="modal fb-modal" role="dialog" aria-labelledby="frTitle">
+      <div class="modal-header">
+        <h3 id="frTitle">♻️ 자료 복구</h3>
+        <button type="button" class="modal-close btn-modal-close" id="frClose" aria-label="닫기">✕ 닫기</button>
+      </div>
+      <div class="modal-body">
+        <p class="fb-lead"><strong>💽 자료전체 백업</strong>으로 만든 ZIP 을 불러와 고른 항목을 그때 자료로 되돌립니다. 바꾸기 전에 지금 자료를 자동으로 백업합니다.</p>
+        <div class="fb-dir">
+          <span class="fb-dir-label">📁 백업 폴더</span>
+          <span id="frDir" class="fb-dir-path">-</span>
+          <button type="button" id="frBtnPick" class="btn btn-outline btn-sm" title="다른 폴더 · USB 에 있는 백업 ZIP 을 고릅니다">📂 ZIP 파일 불러오기</button>
+        </div>
+        <div class="fr-files"><table class="fb-table">
+          <thead><tr><th>백업 파일</th><th class="fr-date">만든 날짜</th><th class="fb-num">크기</th></tr></thead>
+          <tbody id="frFiles"></tbody>
+        </table></div>
+        <div id="frInfo" class="hidden">
+          <p id="frPicked" class="fr-picked"></p>
+          <table class="fb-table">
+            <thead>
+              <tr><th class="fb-chk"><input type="checkbox" id="frAll" title="모두 고르기 / 풀기" /></th><th>되돌릴 항목</th><th class="fr-count">지금 파일</th><th class="fr-count">백업 파일</th></tr>
+            </thead>
+            <tbody id="frItems"></tbody>
+          </table>
+          <div id="frWarn"></div>
+        </div>
+        <div class="fb-progress">
+          <div class="fb-bar"><div id="frBarFill"></div></div>
+          <div id="frStatus" class="fb-status fr-status">복구할 백업 파일을 고르세요.</div>
+        </div>
+        <div class="fb-actions">
+          <button type="button" id="frBtnStart" class="btn btn-primary btn-sm" disabled>♻️ 복구 시작</button>
         </div>
       </div>
     </div>
@@ -486,6 +525,7 @@
           </div>
         </div>
         <button type="button" id="btnFullBackup" class="btn btn-primary btn-sm settings-fullbackup" title="거래처 · 견적서 · 작업내역서 · 거래명세서 · 메모장 · 설정 등 업무 데이터 전체를 골라 ZIP 한 파일로 백업합니다">💽 자료전체 백업</button>
+        <button type="button" id="btnFullRestore" class="btn btn-outline btn-sm settings-fullrestore" title="💽 자료전체 백업으로 만든 ZIP 파일을 불러와 그때 자료로 되돌립니다(서버 PC 에서만)">♻️ 자료 복구</button>
         <button type="button" class="modal-close btn-modal-close" id="settingsClose" aria-label="닫기">✕ 닫기</button>
       </div>
       <div class="modal-body settings-body">
@@ -803,6 +843,7 @@
             <span id="mqStatusBadge" class="badge-status">새 견적</span>
           </div>
           <div class="tr-toolbar-right">
+            <button type="button" id="mqBtnExcel" class="btn btn-outline btn-sm hidden" title="보관 파일을 서버 PC 의 Excel 로 엽니다">📊 Excel로 열기</button>
             <button type="button" id="mqBtnNew" class="btn btn-outline btn-sm" title="지금 서식으로 빈 견적을 새로 씁니다">➕ 새로 작성</button>
             <button type="button" id="mqBtnSave" class="btn btn-primary btn-sm">💾 저장하기</button>
             <button type="button" id="mqBtnSale" class="btn btn-primary btn-sm btn-sale" title="저장한 뒤 이 견적으로 거래명세서를 만들어 판매관리의 매출 확정 창으로 넘깁니다 (PIN 필요)">판매처리</button>
@@ -812,6 +853,7 @@
           </div>
         </div>
 
+        <div id="mqNotice" class="mq-notice hidden"></div>
         <div id="mqEditPane">
           <div class="mq-meta">
             <label class="mq-meta-title">견적 제목 (모델 / 내용)

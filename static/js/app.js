@@ -2383,6 +2383,7 @@ function hubRowHtml(r) {
   const tip = [
     e.saved_at && `${e.imported_at ? "견적일" : "저장"}: ${e.saved_at}`,
     e.source_path && `📂 가져온 경로: ${e.source_path}${e.imported_at ? ` (${e.imported_at} 가져옴)` : ""}`,
+    e.edited_at && `앱에서 고침: ${e.edited_at}`,
     `서식: ${qaFormsLabel(e)}`,
     e.filename && `파일: ${e.filename} (${qaFmtSize(e.size)})`,
     e.note && `메모: ${e.note}`,
@@ -2411,7 +2412,7 @@ function hubRowHtml(r) {
       <td class="qa-num">${r.total ? fmt(r.total) : "-"}</td>
       <td>
         <div class="tr-list-actions">
-          <button type="button" class="btn btn-xs btn-primary" data-act="open" data-kind="archive" data-id="${id}" ${dis} title="보관된 파일을 이 PC(서버 PC)의 Excel 로 바로 엽니다">📊 열기</button>
+          <button type="button" class="btn btn-xs btn-primary" data-act="open" data-kind="archive" data-id="${id}" ${dis} title="앱 안에서 견적서를 열어 보고, 고쳐서 저장합니다">✏️ 열기</button>
           <button type="button" class="btn btn-xs btn-outline" data-act="mail" data-kind="archive" data-id="${id}" ${dis} title="이 견적서를 첨부한 메일 작성 창을 엽니다(기본 PDF, Excel · CSV 선택 가능)">✉️ 이메일</button>
           <button type="button" class="btn btn-xs btn-outline" data-act="download" data-kind="archive" data-id="${id}" ${dis} title="PDF · Excel · CSV 중 골라 받습니다(컴퓨존 구매용 링크는 뺍니다)">📥 내려받기</button>
           ${origin}
@@ -2476,6 +2477,24 @@ async function loadQuoteArchive() {
     qaEntries = [];
   }
   renderQuoteHub();
+}
+
+/** ✏️ 열기: 📥 보관 견적서를 작성 창에서 연다. 앱 서식이 아닌 파일(올린 파일 등)은 실제 모양부터 보여 준다. */
+async function qaOpenInApp(id) {
+  showBusy("견적서 여는 중…");
+  let data;
+  try {
+    const res = await fetch(`/api/quotes/archive/${encodeURIComponent(id)}/edit`, { cache: "no-store" });
+    data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `열기 실패 (${res.status})`);
+  } catch (e) {
+    alert("견적서를 열지 못했습니다: " + e.message);
+    return;
+  } finally {
+    hideBusy();
+  }
+  openMqEditor(data.quote, data.quote.form, data);
+  if (!data.in_place) showMqOriginal();
 }
 
 async function qaOpenFile(id) {
@@ -2634,7 +2653,7 @@ $("#qaTbody")?.addEventListener("click", (e) => {
     else if (act === "del") deleteMq(id);
     return;
   }
-  if (act === "open") qaOpenFile(id);
+  if (act === "open") qaOpenInApp(id);
   else if (act === "mail") mailDoc({ kind: "archive", id });
   else if (act === "download") openFormatMenu(btn, (fmt) => downloadDoc({ kind: "archive", id }, fmt));
   else if (act === "cart") qaStartCompuzoneCart(id);
@@ -4015,7 +4034,7 @@ function topOpenModal() {
 }
 
 // 창 바깥(어두운 빈 곳)을 눌러도 창을 닫지 않는다 — 잘못 눌러 작성하던 내용과 창이 사라지지 않게. 닫기는 ✕ 닫기 · Esc 로만.
-// Esc 는 맨 위 창 하나만 닫는다(아래 창은 그대로). 거래명세표 · 전체 백업 · 거래처 등록 창은 각자 처리하고,
+// Esc 는 맨 위 창 하나만 닫는다(아래 창은 그대로). 거래명세표 · 전체 백업 · 자료 복구 · 거래처 등록 창은 각자 처리하고,
 // 메일 발송 창은 적던 내용을 잃지 않게 Esc 로 닫지 않는다.
 const ESC_CLOSERS = {
   wbViewModal: () => closeWbView(),
@@ -6088,7 +6107,7 @@ $("#btnShutdownNav")?.addEventListener("click", shutdownApp);
 // ==========================================================================
 // 🔄 업데이트 (Update)
 // ==========================================================================
-// 1) GitHub 확인 → 2) 업데이트 유무 팝업 · 승인 → 3) git pull → 4) 재시작 안내 팝업
+// 1) GitHub 확인 → 2) 업데이트 유무 팝업 · 승인 → 3) 갱신(필요하면 백업 후 맞추기) → 4) 재시작 안내 팝업
 async function updateApp() {
   let info;
   showBusy("GitHub에서 업데이트 확인 중…");
@@ -6104,21 +6123,36 @@ async function updateApp() {
     alert("업데이트 확인 실패\n\n" + info.message);
     return;
   }
-  if (!info.behind) {
+  if (!info.behind && !info.needs_reset) {
     alert("현재 최신 버전입니다.\n받을 업데이트가 없습니다.");
     return;
   }
 
   const more = info.behind > info.commits.length ? `\n… 외 ${info.behind - info.commits.length}건` : "";
-  const dirtyNote = info.dirty ? "\n\n※ 이 PC에서 수정한 파일이 있어 업데이트가 실패할 수 있습니다." : "";
-  if (!confirm(`새 업데이트가 ${info.behind}건 있습니다.\n\n${info.commits.join("\n")}${more}${dirtyNote}\n\n지금 업데이트할까요?`)) {
-    return;
+  const list = (rows, max = 10) => rows.slice(0, max).map((r) => "  · " + r).join("\n") + (rows.length > max ? `\n  … 외 ${rows.length - max}개` : "");
+  let ask = info.behind
+    ? `새 업데이트가 ${info.behind}건 있습니다.\n\n${info.commits.join("\n")}${more}`
+    : "프로그램 내용은 같지만, 다음 업데이트를 받으려면 한 번 맞춰야 합니다.";
+  if (info.needs_reset) {
+    // 그대로는 받을 수 없는 상태: 무엇이 바뀌는지 보이고 승인받은 뒤 백업하고 맞춘다
+    ask += `\n\n⚠️ ${info.reason}\n지금 상태를 백업한 뒤 프로그램 파일을 최신 버전으로 맞춥니다.\n거래처 · 견적서 등 업무 데이터는 그대로 둡니다.`;
+    if (info.files.length) ask += `\n\n이 PC에서 고친 파일(최신 버전으로 바뀜):\n${list(info.files)}`;
+    if (info.local_commits.length) ask += `\n\n이 PC에만 있는 커밋(백업에만 남음):\n${list(info.local_commits)}`;
+    ask += "\n\n백업하고 업데이트할까요?";
+  } else {
+    if (info.dirty) ask += "\n\n※ 이 PC에서 고친 파일은 그대로 둡니다.";
+    ask += "\n\n지금 업데이트할까요?";
   }
+  if (!confirm(ask)) return;
 
   let result;
-  showBusy("업데이트 다운로드 중 (git pull)…");
+  showBusy("업데이트 다운로드 중…");
   try {
-    const res = await fetch("/api/update/apply", { method: "POST" });
+    const res = await fetch("/api/update/apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ force: info.needs_reset, head: info.head, target: info.target }),
+    });
     result = await res.json();
   } catch (err) {
     result = { ok: false, message: "서버에 연결할 수 없습니다." };
@@ -6131,7 +6165,8 @@ async function updateApp() {
   }
 
   const depsNote = result.deps_changed ? "\n필요한 구성요소(의존성)도 재시작할 때 자동으로 설치됩니다." : "";
-  if (!confirm(`업데이트가 완료되었습니다. (변경 파일 ${result.changed_files}개)\n변경 내용을 적용하려면 프로그램을 재시작해야 합니다.${depsNote}\n\n지금 재시작할까요?`)) {
+  const backupNote = result.backup ? `\n이전 상태는 백업 브랜치 ${result.backup} 에 보관했습니다.` : "";
+  if (!confirm(`업데이트가 완료되었습니다. (변경 파일 ${result.changed_files}개)\n변경 내용을 적용하려면 프로그램을 재시작해야 합니다.${depsNote}${backupNote}\n\n지금 재시작할까요?`)) {
     alert("다음에 프로그램을 재시작하면 업데이트가 적용됩니다.");
     return;
   }
@@ -7855,30 +7890,66 @@ function getMqPayloadQuote() {
 
 function syncMqHeader() {
   const n = Number($("#mqForm")?.value) || 1;
-  $("#mqTitle").textContent = `📝 새 견적 만들기 — 폼${n} (${EXCEL_FORM_LABELS[n]})`;
+  $("#mqTitle").textContent = `${mqArchive ? "📥 견적서 보기 · 수정" : "📝 새 견적 만들기"} — 폼${n} (${EXCEL_FORM_LABELS[n]})`;
   const badge = $("#mqStatusBadge");
-  if (badge) badge.textContent = mqCurrentId ? "저장된 견적 수정 중" : "새 견적";
+  if (badge) badge.textContent = mqArchive ? (mqArchive.in_place ? "보관 견적서" : "보관 견적서 (수정하면 작성본으로 저장)") : mqCurrentId ? "저장된 견적 수정 중" : "새 견적";
 }
 
-/** rec 이 있으면 저장된 견적을 열고, 없으면 form 서식으로 빈 견적을 연다. 견적처 기본값은 견적정보에 지정된 거래처. */
-async function openMqEditor(rec, form = 1) {
+// 📥 보관 견적서를 열었을 때 { id, in_place, rev, reason, warnings }. 작성본 · 새 견적이면 null.
+// in_place 면 💾 저장이 그 보관 파일을 바꾸고, 아니면 고친 내용을 📝 작성본으로 따로 저장한다.
+let mqArchive = null;
+let mqSnapshot = "";
+
+function mqState() {
+  return JSON.stringify([getMqPayloadQuote(), $("#mqUnitPrice").checked]);
+}
+
+function mqDirty() {
+  return mqState() !== mqSnapshot;
+}
+
+function renderMqNotice() {
+  const box = $("#mqNotice");
+  $("#mqBtnExcel").classList.toggle("hidden", !mqArchive);
+  $("#mqPreviewBack").textContent = mqArchive && !mqArchive.in_place ? "✏️ 수정하기" : "⬅ 편집으로";
+  box.classList.toggle("hidden", !mqArchive);
+  if (!mqArchive) return;
+  const text = mqArchive.in_place
+    ? "📥 보관 견적서입니다. 고친 뒤 💾 저장하면 이 견적서가 바뀝니다(처음 파일은 보관 폴더의 '원본'에 남음). 공급자 · 계좌는 지금 🧩 견적요소 값으로 다시 찍힙니다."
+    : `📥 ${mqArchive.reason} 고쳐서 💾 저장하면 📝 작성본으로 따로 저장되고, 이 파일은 그대로 둡니다.`;
+  box.innerHTML = escapeHtml(text) + (mqArchive.warnings || []).map((w) => `<p class="fb-warn">⚠️ ${escapeHtml(w)}</p>`).join("");
+}
+
+/** 보관 견적서를 내보내기 전: 고친 것이 있으면 저장할지 묻는다. 계속해도 되면 true */
+async function mqArchiveReady() {
+  if (!mqDirty()) return true;
+  if (!confirm("고친 내용을 저장한 뒤 계속할까요?")) return false;
+  return saveMq({ quiet: true });
+}
+
+/** rec 이 있으면 저장된 견적을 열고, 없으면 form 서식으로 빈 견적을 연다. 견적처 기본값은 견적정보에 지정된 거래처.
+ *  archive(서버 archive_edit.load 결과)를 주면 보관 견적서로 연다 — 견적처가 비어 있어도 지금 견적처로 채우지 않는다. */
+async function openMqEditor(rec, form = 1, archive = null) {
+  mqArchive = archive;
   const sel = $("#mqForm");
   if (sel && !sel.childElementCount) {
     sel.innerHTML = Object.entries(EXCEL_FORM_LABELS).map(([n, l]) => `<option value="${n}">폼${n} · ${l}</option>`).join("");
   }
-  mqCurrentId = rec?.id || "";
+  mqCurrentId = archive ? "" : rec?.id || "";
   sel.value = String(rec?.form || form || 1);
   const saved = rec?.customer_info;
   mqMeta = {
     title: rec?.title || "",
     quote_date: rec?.quote_date || new Date().toLocaleDateString("sv-SE"), // YYYY-MM-DD (로컬 날짜)
     // 예전 저장본(견적처 칸 없음)은 견적정보의 견적처로 연다
-    customer: saved && Object.values(saved).some((v) => String(v || "").trim()) ? { ...mqCustomerFromInfo(), ...saved } : mqCustomerFromInfo(),
+    customer: archive ? { ...saved } : saved && Object.values(saved).some((v) => String(v || "").trim()) ? { ...mqCustomerFromInfo(), ...saved } : mqCustomerFromInfo(),
   };
-  $("#mqUnitPrice").checked = showUnitPrices;
+  $("#mqUnitPrice").checked = archive ? archive.show_prices : showUnitPrices;
   renderMqPaper(rec?.items || []);
   showMqEdit();
   syncMqHeader();
+  renderMqNotice();
+  mqSnapshot = mqState();
   renderMqCustPick();
   show(mqModal);
   $("#mqQuoteTitle").focus();
@@ -7955,6 +8026,8 @@ $("#mqCustReset")?.addEventListener("click", () => mqApplyCustomer(mqCustomerFro
 $("#mqCustSave")?.addEventListener("click", saveMqCustomer);
 
 function closeMqEditor() {
+  if (mqArchive && mqDirty() && !confirm("고친 내용을 저장하지 않고 닫을까요?")) return;
+  mqArchive = null;
   mqPreviewSeq += 1;
   hide(mqModal);
 }
@@ -7966,10 +8039,36 @@ async function saveMq({ quiet = false } = {}) {
     return false;
   }
   showBusy("견적 저장 중…");
+  if (mqArchive?.in_place) {
+    try {
+      const res = await fetch(`/api/quotes/archive/${encodeURIComponent(mqArchive.id)}/content`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: mqExcelBody(quote, { rev: mqArchive.rev }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `저장 실패 (${res.status})`);
+      mqArchive.rev = data.rev;
+      mqArchive.warnings = [];
+      mqSnapshot = mqState();
+      renderMqNotice();
+      loadQuoteArchive();
+    } catch (e) {
+      alert("저장 오류: " + e.message);
+      return false;
+    } finally {
+      hideBusy();
+    }
+    if (!quiet) alert("✔ 보관 견적서를 저장했습니다.");
+    return true;
+  }
   try {
     const res = await postJsonRaw("/api/manual-quotes", quote);
     if (!res.ok) throw new Error(res.data?.detail || `저장 실패 (${res.status})`);
     mqCurrentId = res.data.quote.id;
+    mqArchive = null; // 올린 파일을 고쳐 저장했으면 이제부터 📝 작성본이다
+    renderMqNotice();
+    mqSnapshot = mqState();
     syncMqHeader();
     loadMqList();
   } catch (e) {
@@ -7987,6 +8086,11 @@ function mqExcelBody(quote, extra = {}) {
 }
 
 async function downloadMq(fmt, rec) {
+  if (!rec && mqArchive && (mqArchive.in_place || !mqDirty())) {
+    const id = mqArchive.id;
+    if (await mqArchiveReady()) await downloadDoc({ kind: "archive", id }, fmt);
+    return;
+  }
   const quote = rec || getMqPayloadQuote();
   if (!quote.items?.length) {
     alert("품목을 한 줄 이상 입력하세요.");
@@ -8001,6 +8105,11 @@ async function downloadMq(fmt, rec) {
 }
 
 async function emailMq(rec) {
+  if (!rec && mqArchive && (mqArchive.in_place || !mqDirty())) {
+    const id = mqArchive.id;
+    if (await mqArchiveReady()) await mailDoc({ kind: "archive", id });
+    return;
+  }
   const quote = rec || getMqPayloadQuote();
   if (!quote.items?.length) {
     alert("품목을 한 줄 이상 입력하세요.");
@@ -8031,27 +8140,47 @@ function showMqEdit() {
   hide($("#mqPreviewPane"));
 }
 
+/** 올린 파일 등 앱 서식이 아닌 보관 견적서: 보관된 파일의 실제 모양(PDF)을 이 창 안에 보여 준다. */
+function showMqOriginal() {
+  const { id, filename } = mqArchive;
+  return showMqPdf(filename || "보관 견적서", () => fetch("/api/doc/download", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind: "archive", id, fmt: "pdf" }),
+  }));
+}
+
 /** 고른 서식으로 만든 견적서 PDF 를 이 창 안에 띄운다(새 창을 열지 않는다). */
 async function previewMq() {
+  if (mqArchive && !mqArchive.in_place && !mqDirty()) {
+    await showMqOriginal();
+    return;
+  }
   const quote = getMqPayloadQuote();
   if (!quote.items.length) {
     alert("품목을 한 줄 이상 입력하세요.");
     return;
   }
-  const seq = ++mqPreviewSeq;
   const n = quote.form;
-  $("#mqPreviewLabel").textContent = `폼${n} (${EXCEL_FORM_LABELS[n]}) 미리보기 — 인쇄는 미리보기 안의 🖨️ 버튼으로 합니다`;
+  const inPlace = mqArchive?.in_place;
+  await showMqPdf(`폼${n} (${EXCEL_FORM_LABELS[n]}) 미리보기 — 인쇄는 미리보기 안의 🖨️ 버튼으로 합니다`, () => fetch(
+    inPlace ? `/api/quotes/archive/${encodeURIComponent(mqArchive.id)}/content` : "/api/manual-quotes/excel", {
+      method: inPlace ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: mqExcelBody(quote, { pdf: 1 }),
+    }));
+}
+
+async function showMqPdf(label, request) {
+  const seq = ++mqPreviewSeq;
+  $("#mqPreviewLabel").textContent = label;
   const view = $("#mqPreviewView");
   view.innerHTML = `<div class="fg-detail-msg">⏳ 견적서를 만드는 중… (Excel → PDF)</div>`;
   hide($("#mqEditPane"));
   show($("#mqPreviewPane"));
-  showBusy(`폼${n} ${EXCEL_FORM_LABELS[n]} 견적서 미리보기 만드는 중…`);
+  showBusy("견적서 미리보기 만드는 중…");
   try {
-    const res = await fetch("/api/manual-quotes/excel", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: mqExcelBody(quote, { pdf: 1 }),
-    });
+    const res = await request();
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.detail || `미리보기 실패 (${res.status})`);
@@ -8081,7 +8210,18 @@ $("#mqBtnNew")?.addEventListener("click", () => {
   if (confirm("지금 서식으로 빈 견적을 새로 쓸까요? (저장하지 않은 내용은 지워집니다)")) openMqEditor(null, Number($("#mqForm").value));
 });
 $("#mqBtnSave")?.addEventListener("click", () => saveMq());
-$("#mqBtnSale")?.addEventListener("click", (e) => sendToSales(e.currentTarget, async () => (await saveMq({ quiet: true })) && { kind: "manual", id: mqCurrentId }));
+$("#mqBtnSale")?.addEventListener("click", (e) => sendToSales(e.currentTarget, async () => {
+  if (mqArchive && (mqArchive.in_place || !mqDirty())) {
+    const id = mqArchive.id;
+    return (await mqArchiveReady()) && { kind: "archive", id };
+  }
+  return (await saveMq({ quiet: true })) && { kind: "manual", id: mqCurrentId };
+}));
+$("#mqBtnExcel")?.addEventListener("click", async () => {
+  const id = mqArchive?.id;
+  if (!id || (mqArchive.in_place && !(await mqArchiveReady()))) return;
+  await qaOpenFile(id);
+});
 $("#mqBtnPreview")?.addEventListener("click", previewMq);
 $("#mqPreviewBack")?.addEventListener("click", showMqEdit);
 $("#mqBtnDownload")?.addEventListener("click", (e) => openFormatMenu(e.currentTarget, (fmt) => downloadMq(fmt)));
@@ -9007,4 +9147,196 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   e.stopPropagation();
   closeFullBackup();
+}, true);
+
+// ===========================================================================
+// ♻️ 자료 복구 (#fullRestoreModal, 서버 app/full_restore.py — 서버 PC 에서만)
+// 백업 ZIP 고르기 → 항목 확인 → 확인 창 → 진행 → 앱이 다시 시작되면 화면을 새로고침한다.
+// ===========================================================================
+const frModal = $("#fullRestoreModal");
+let frPlan = null; // 고른 ZIP 의 내용(token 포함)
+let frRunning = false;
+
+function frSetProgress(pct, text, error = false) {
+  const fill = $("#frBarFill");
+  fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  fill.classList.toggle("is-error", error);
+  $("#frStatus").textContent = text;
+}
+
+function frErrText(res) {
+  return res.data?.detail?.message || res.data?.detail || `서버 오류 (${res.status})`;
+}
+
+function frChosen() {
+  return Array.from(document.querySelectorAll("#frItems input[data-key]:checked")).map((el) => el.dataset.key);
+}
+
+function frSync() {
+  const keys = frChosen();
+  const boxes = document.querySelectorAll("#frItems input[data-key]");
+  const all = $("#frAll");
+  all.checked = keys.length > 0 && keys.length === boxes.length;
+  all.indeterminate = keys.length > 0 && keys.length < boxes.length;
+  const lock = frRunning;
+  boxes.forEach((el) => { el.disabled = lock; });
+  all.disabled = lock;
+  $("#frBtnPick").disabled = lock;
+  $("#frClose").disabled = lock;
+  $("#frBtnStart").disabled = lock || !frPlan || !keys.length;
+  const warn = [];
+  if (frPlan) {
+    if (frPlan.newer) warn.push(`이 백업은 더 새로운 버전(${frPlan.version})에서 만들었습니다. 먼저 [업데이트]하는 것이 안전합니다.`);
+    const lost = frPlan.items.filter((it) => it.skipped).map((it) => it.label);
+    if (lost.length) warn.push(`백업할 때 일부 파일이 빠진 항목: ${lost.join(" · ")}`);
+    const linked = frPlan.items.filter((it) => frPlan.linked.includes(it.key));
+    const on = linked.filter((it) => keys.includes(it.key));
+    if (on.length && on.length < linked.length) warn.push(`${linked.map((it) => it.label).join(" · ")}은(는) 서로 연결되어 있어 함께 되돌리는 것이 안전합니다.`);
+  }
+  $("#frWarn").innerHTML = warn.map((w) => `<p class="fb-warn">⚠️ ${escapeHtml(w)}</p>`).join("");
+}
+
+function frClearPlan() {
+  frPlan = null;
+  hide($("#frInfo"));
+  document.querySelectorAll("#frFiles tr.is-on").forEach((tr) => tr.classList.remove("is-on"));
+  frSync();
+}
+
+async function openFullRestore() {
+  if (!frModal) return;
+  show(frModal);
+  if (frRunning) return;
+  frClearPlan();
+  $("#frFiles").innerHTML = "";
+  frSetProgress(0, "백업 파일을 찾는 중…");
+  try {
+    const r = await fetch("/api/backup/restore/list", { cache: "no-store" });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      $("#frBtnPick").disabled = true;
+      frSetProgress(0, "✕ " + frErrText({ status: r.status, data }), true);
+      return;
+    }
+    trBackupDir = data.dir || trBackupDir;
+    const dir = $("#frDir");
+    dir.textContent = data.dir || "아직 지정하지 않음 — [📂 ZIP 파일 불러오기]로 고르세요";
+    dir.classList.toggle("is-empty", !data.dir);
+    $("#frFiles").innerHTML = data.files.length
+      ? data.files.map((f) => `<tr data-name="${escapeHtml(f.name)}"><td>${escapeHtml(f.name)}${f.auto ? ' <span class="fb-desc">복구하기 직전 자료</span>' : ""}</td><td class="fr-date">${escapeHtml(f.date)}</td><td class="fb-num">${fbBytes(f.size)}</td></tr>`).join("")
+      : '<tr class="fb-empty"><td colspan="3">백업 폴더에 자료전체 백업 파일이 없습니다. 다른 곳에 있으면 [📂 ZIP 파일 불러오기]를 누르세요.</td></tr>';
+    frSetProgress(0, "복구할 백업 파일을 고르세요.");
+  } catch (_) {
+    frSetProgress(0, "✕ 서버에 연결할 수 없습니다.", true);
+  }
+}
+
+async function frInspect(body, row = null) {
+  if (frRunning) return;
+  frClearPlan();
+  frRunning = true; // 확인하는 동안 다른 단추를 막는다
+  frSync();
+  row?.classList.add("is-on");
+  frSetProgress(0, body.pick ? "서버 PC 화면에 뜬 창에서 ZIP 파일을 고르세요…" : "백업 파일을 확인하는 중…");
+  let res;
+  try {
+    res = await postJsonRaw("/api/backup/restore/inspect", body);
+  } catch (_) {
+    res = { ok: false, data: { detail: "서버에 연결할 수 없습니다." } };
+  }
+  frRunning = false;
+  if (!res.ok || res.data?.cancelled) {
+    frClearPlan();
+    frSetProgress(0, res.ok ? "복구할 백업 파일을 고르세요." : "✕ " + frErrText(res), !res.ok);
+    return;
+  }
+  frPlan = res.data;
+  $("#frPicked").textContent = `📦 ${frPlan.path}\n백업한 때: ${frPlan.created || "-"} · Ver ${frPlan.version || "-"}`;
+  $("#frPicked").style.whiteSpace = "pre-line";
+  $("#frItems").innerHTML = frPlan.items.map((it) => `
+    <tr>
+      <td class="fb-chk"><input type="checkbox" data-key="${escapeHtml(it.key)}" id="fr_${escapeHtml(it.key)}" ${it.default ? "checked" : ""} /></td>
+      <td><label for="fr_${escapeHtml(it.key)}"><strong>${escapeHtml(it.label)}</strong></label></td>
+      <td class="fr-count">${it.now_files.toLocaleString("ko-KR")}개 · ${fbBytes(it.now_bytes)}</td>
+      <td class="fr-count">${it.files.toLocaleString("ko-KR")}개 · ${fbBytes(it.bytes)}</td>
+    </tr>`).join("");
+  show($("#frInfo"));
+  frSync();
+  frSetProgress(0, "되돌릴 항목을 확인하고 [♻️ 복구 시작]을 누르세요.");
+}
+
+async function startFullRestore() {
+  const items = frChosen();
+  if (!frPlan || !items.length || frRunning) return;
+  const names = frPlan.items.filter((it) => items.includes(it.key)).map((it) => "  · " + it.label).join("\n");
+  const pin = items.includes("sales") ? "\n· 판매관리 PIN 도 백업할 때의 것으로 바뀝니다." : "";
+  if (!confirm(`${frPlan.created || frPlan.name} 자료로 되돌립니다.\n\n${names}\n\n· 고른 항목은 통째로 바뀌며, 백업한 뒤에 입력한 내용은 없어집니다.\n· 지금 자료는 먼저 백업 폴더에 자동으로 저장합니다.${pin}\n· 끝나면 앱이 다시 시작됩니다.\n\n메모장 · 판매관리 창과 다른 PC 의 화면을 먼저 닫아 주세요.\n\n복구할까요?`)) return;
+  if (!trBackupDir) {
+    const dir = await chooseTrBackupDir();
+    if (!dir) return;
+  }
+  frRunning = true;
+  frSync();
+  frSetProgress(0, "복구를 시작합니다…");
+  let res;
+  try {
+    res = await postJsonRaw("/api/backup/restore/start", { token: frPlan.token, items });
+    if (res.status === 428 && (await chooseTrBackupDir())) {
+      res = await postJsonRaw("/api/backup/restore/start", { token: frPlan.token, items });
+    }
+  } catch (_) {
+    res = { ok: false, data: { detail: "서버에 연결할 수 없습니다." } };
+  }
+  if (!res.ok) {
+    frRunning = false;
+    frSync();
+    frSetProgress(0, "✕ " + frErrText(res), true);
+    return;
+  }
+  frWatch(res.data.id);
+}
+
+async function frWatch(jobId) {
+  let misses = 0;
+  for (;;) {
+    let st = null;
+    try {
+      const r = await fetch(`/api/backup/restore/${encodeURIComponent(jobId)}`, { cache: "no-store" });
+      if (r.ok) st = await r.json();
+    } catch (_) {}
+    misses = st ? 0 : misses + 1;
+    if (st?.state === "error") {
+      frRunning = false;
+      frSync();
+      frSetProgress(st.pct, "✕ " + st.error, true);
+      return;
+    }
+    if (st) frSetProgress(st.pct, st.text + (st.safety ? `\n바꾸기 전 자료: ${st.safety}` : ""));
+    if (st?.state === "done" || misses >= 5) {
+      reloadWhenServerBack(); // 서버가 다시 켜지면 새로고침
+      return;
+    }
+    await new Promise((ok) => setTimeout(ok, 600));
+  }
+}
+
+$("#btnFullRestore")?.addEventListener("click", openFullRestore);
+$("#frClose")?.addEventListener("click", () => { if (!frRunning) hide(frModal); });
+$("#frBtnPick")?.addEventListener("click", () => frInspect({ pick: true }));
+$("#frBtnStart")?.addEventListener("click", startFullRestore);
+$("#frFiles")?.addEventListener("click", (e) => {
+  const tr = e.target.closest("tr[data-name]");
+  if (tr) frInspect({ name: tr.dataset.name }, tr);
+});
+$("#frItems")?.addEventListener("change", frSync);
+$("#frAll")?.addEventListener("change", (e) => {
+  document.querySelectorAll("#frItems input[data-key]").forEach((el) => { el.checked = e.target.checked; });
+  frSync();
+});
+// Esc: 자료 복구 창만 닫는다. 진행 중에는 닫지 않는다.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !frModal || frModal.classList.contains("hidden")) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (!frRunning) hide(frModal);
 }, true);

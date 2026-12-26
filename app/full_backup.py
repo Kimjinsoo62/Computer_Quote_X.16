@@ -3,7 +3,7 @@
 
 - 저장 위치: 다른 백업(작업내역서 · 거래처 · 견적서 · 거래명세서 · 메모장)과 같은 공용 백업 폴더(task_report.get_backup_dir).
 - 파일 이름: 전체백업_YYYYMMDD_HHMMSS.zip. ZIP 안의 경로는 프로그램 폴더 기준(data/…)이라,
-  복구할 때는 앱을 끄고 ZIP 을 프로그램 폴더에 풀면(덮어쓰기) 된다. manifest.json · 복구방법.txt 를 함께 넣는다.
+  복구는 ⚙️ 설정의 [♻️ 자료 복구](full_restore.py)로 한다. 앱을 끄고 ZIP 을 프로그램 폴더에 풀어도(덮어쓰기) 된다. manifest.json · 복구방법.txt 를 함께 넣는다.
 - 컴퓨존 장바구니용 Edge 프로필(data/AI-PC-Quote-Compuzone)은 넣지 않는다: 크고(수백 MB) 로그인 정보가 들어 있으며
   다시 로그인하면 새로 생긴다. 수집 캐시(data/cache)는 기본으로 빼고, 고르면 넣는다.
 - 진행: 백그라운드 스레드가 파일마다 진행 상황을 갱신하고 화면이 GET 으로 읽는다(한 번에 하나만).
@@ -19,7 +19,7 @@ import uuid
 import zipfile
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from app.data_paths import DATA_DIR, ROOT, SALES_BACKUP_DIR, SALES_DB_FILE
 
@@ -90,7 +90,10 @@ def _app_version() -> str:
 
 RESTORE_TEXT = """컴퓨존 견적 자동화 — 전체 백업
 
-복구하는 방법
+복구하는 방법 (쉬운 방법)
+  ⚙️ 설정 → [♻️ 자료 복구]에서 이 ZIP 을 고릅니다. 지금 자료를 자동으로 백업한 뒤 바꿔 줍니다.
+
+앱이 켜지지 않을 때
   1. 앱을 끕니다(⛔ 종료 또는 stop.bat).
   2. 이 ZIP 을 프로그램 폴더(START.bat 이 있는 폴더)에 풉니다. 같은 이름의 파일은 덮어씁니다.
      ZIP 안의 data 폴더가 프로그램 폴더의 data 폴더 자리로 들어가야 합니다.
@@ -131,40 +134,48 @@ def _set(job_id: str, **kw: Any) -> None:
 
 
 def _run(job_id: str, target: Path, chosen: list[tuple[str, str, str, bool, str]]) -> None:
-    stamp = datetime.now()
-    stem = f"전체백업_{stamp.strftime('%Y%m%d_%H%M%S')}"
+    stem = f"전체백업_{datetime.now():%Y%m%d_%H%M%S}"
     zip_path = target / f"{stem}.zip"
     seq = 2
     while zip_path.exists():
         zip_path = target / f"{stem}_{seq}.zip"
         seq += 1
+    try:
+        write_zip(zip_path, chosen, lambda st: _set(job_id, **st))
+        _set(job_id, state="done", current="", path=str(zip_path), size=zip_path.stat().st_size)
+    except Exception as e:  # noqa: BLE001 - 실패를 화면에 알린다
+        _set(job_id, state="error", error=f"백업 파일을 만들지 못했습니다: {e}")
+
+
+def write_zip(zip_path: Path, chosen: list[tuple[str, str, str, bool, str]], report: Callable[[dict[str, Any]], None]) -> list[str]:
+    """고른 항목을 zip_path 로 묶고 읽지 못해 뺀 파일 목록을 돌려준다(♻️ 자료 복구의 자동 백업도 이것을 쓴다)."""
     part = zip_path.with_name(zip_path.name + ".part")
     try:
-        plan: list[tuple[str, Path]] = []
+        plan: list[Path] = []
         counts: dict[str, int] = {}
-        for key, label, sub, _d, _desc in chosen:
+        for key, _label, sub, _d, _desc in chosen:
             files = _files(sub)
             counts[key] = len(files)
-            plan += [(key, p) for p in files]
+            plan += files
         sizes = {}
-        for _k, p in plan:
+        for p in plan:
             try:
                 sizes[p] = p.stat().st_size
             except OSError:
                 sizes[p] = 0
-        _set(job_id, total=len(plan), total_bytes=sum(sizes.values()))
+        st: dict[str, Any] = {"done": 0, "total": len(plan), "done_bytes": 0, "total_bytes": sum(sizes.values()), "skipped": []}
+        report(dict(st))
         skipped: list[str] = []
-        done_bytes = 0
         with zipfile.ZipFile(part, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-            for n, (_key, p) in enumerate(plan, 1):
+            for n, p in enumerate(plan, 1):
                 rel = p.relative_to(ROOT).as_posix()
-                _set(job_id, current=rel)
+                report({**st, "current": rel})
                 try:
                     zf.writestr(rel, _content(p))  # 읽기만 한다(앱이 쓰는 중이어도 그 순간의 내용)
                 except (OSError, sqlite3.Error) as e:
                     skipped.append(f"{rel} ({getattr(e, 'strerror', None) or e})")
-                done_bytes += sizes.get(p, 0)
-                _set(job_id, done=n, done_bytes=done_bytes, skipped=list(skipped))
+                st.update(done=n, done_bytes=st["done_bytes"] + sizes.get(p, 0), skipped=list(skipped))
+                report(dict(st))
             readme = DATA_DIR / "README.txt"
             if readme.is_file():
                 try:
@@ -174,7 +185,7 @@ def _run(job_id: str, target: Path, chosen: list[tuple[str, str, str, bool, str]
             manifest = {
                 "app": "컴퓨존 견적 자동화",
                 "version": _app_version(),
-                "created": stamp.strftime("%Y-%m-%d %H:%M:%S"),
+                "created": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "items": [{"key": k, "label": lab, "folder": f"data/{sub}", "files": counts.get(k, 0)} for k, lab, sub, _d, _x in chosen],
                 "excluded": [f"data/{x}" for x in EXCLUDED] + [f"data/{sub}" for k, _l, sub, _d, _x in ITEMS if k not in counts],
                 "skipped": skipped,
@@ -182,13 +193,13 @@ def _run(job_id: str, target: Path, chosen: list[tuple[str, str, str, bool, str]
             zf.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
             zf.writestr("복구방법.txt", RESTORE_TEXT)
         part.replace(zip_path)
-        _set(job_id, state="done", current="", path=str(zip_path), size=zip_path.stat().st_size)
-    except Exception as e:  # noqa: BLE001 - 실패를 화면에 알린다
+        return skipped
+    except Exception:
         try:
             part.unlink(missing_ok=True)
         except OSError:
             pass
-        _set(job_id, state="error", error=f"백업 파일을 만들지 못했습니다: {e}")
+        raise
 
 
 def status(job_id: str) -> dict[str, Any]:

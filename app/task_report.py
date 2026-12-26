@@ -407,7 +407,18 @@ def choose_backup_dir_dialog(initial: str = "", timeout_sec: int = 600,
     """서버 PC 화면에 폴더 선택 창을 띄운다. 취소하면 빈 문자열. (📂 폴더째 가져오기도 description 만 바꿔 쓴다)"""
     initial_ps = (initial or "").replace("'", "''")
     desc_ps = (description or "").replace("'", "''")
-    script = f"""
+    return run_dialog(f"""
+$d = New-Object System.Windows.Forms.FolderBrowserDialog
+$d.Description = '{desc_ps}'
+$d.ShowNewFolderButton = ${'true' if allow_new else 'false'}
+if ('{initial_ps}' -ne '') {{ $d.SelectedPath = '{initial_ps}' }}
+if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $d.SelectedPath }}
+""", timeout_sec)
+
+
+def run_dialog(body: str, timeout_sec: int = 600) -> str:
+    """서버 PC 화면 맨 앞에 Windows 고르기 창을 띄우고 고른 경로를 돌려준다. body 는 $owner 를 쓰는 PowerShell."""
+    script = """
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Windows.Forms
 $owner = New-Object System.Windows.Forms.Form
@@ -417,11 +428,7 @@ $owner.Opacity = 0
 $owner.StartPosition = 'CenterScreen'
 $owner.Show()
 $owner.Activate()
-$d = New-Object System.Windows.Forms.FolderBrowserDialog
-$d.Description = '{desc_ps}'
-$d.ShowNewFolderButton = ${'true' if allow_new else 'false'}
-if ('{initial_ps}' -ne '') {{ $d.SelectedPath = '{initial_ps}' }}
-if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $d.SelectedPath }}
+""" + body + """
 $owner.Close()
 """
     encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")

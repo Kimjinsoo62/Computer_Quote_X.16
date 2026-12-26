@@ -10,15 +10,17 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import threading
 import zipfile
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 from app.data_paths import QUOTE_ARCHIVE_DIR as ARCHIVE_DIR  # data/quote_archive/
 INDEX_FILE = ARCHIVE_DIR / "index.json"
+ORIGINAL_DIR = ARCHIVE_DIR / "원본"  # 앱에서 고치기 전의 첫 파일(stored_name 과 같은 이름)
 _lock = threading.Lock()
 _BAD_RE = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
 
@@ -158,6 +160,34 @@ def update_fields(entry_id: str, fields: dict[str, Any]) -> dict[str, Any] | Non
     return None
 
 
+def replace_content(entry_id: str, content: bytes, meta: dict[str, Any], unchanged: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
+    """앱에서 고친 견적서로 보관 파일을 바꾼다. id · stored_name 은 그대로 둔다(거래명세서 · 판매처리가 id 로 이어짐).
+
+    처음 바꿀 때의 파일은 원본/ 에 한 번 남긴다. Excel 에서 열려 있으면 PermissionError, 그 사이 바뀌었으면 RuntimeError.
+    """
+    with _lock:
+        entries = _load_index()
+        entry = next((e for e in entries if e.get("id") == entry_id), None)
+        if not entry or not entry_path(entry).is_file():
+            raise LookupError("보관 파일을 찾을 수 없습니다.")
+        if not unchanged(entry):
+            raise RuntimeError("그 사이 다른 곳에서 이 견적서가 바뀌었습니다. 닫고 다시 열어 주세요.")
+        path = entry_path(entry)
+        original = ORIGINAL_DIR / path.name
+        part = path.with_suffix(".tmp")
+        try:
+            part.write_bytes(content)
+            if not original.exists():
+                ORIGINAL_DIR.mkdir(exist_ok=True)
+                shutil.copy2(path, original)
+            part.replace(path)
+        finally:
+            part.unlink(missing_ok=True)
+        entry.update(meta, size=len(content), edited_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+        _save_index(entries)
+        return entry
+
+
 def update_note(entry_id: str, note: str) -> dict[str, Any] | None:
     with _lock:
         entries = _load_index()
@@ -177,7 +207,7 @@ def delete_entry(entry_id: str) -> bool:
             return False
         for e in entries:
             if e.get("id") == entry_id:
-                for p in (entry_path(e), source_pdf_path(e)):
+                for p in (entry_path(e), source_pdf_path(e), ORIGINAL_DIR / entry_path(e).name):
                     try:
                         if p:
                             p.unlink(missing_ok=True)

@@ -16,7 +16,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Body, Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -66,10 +66,11 @@ from app.quote_engine import (
 )
 from app.calc_window import close_calc_window, open_calc_window, open_memo_window, open_sales_window
 from app import customer_book, mail_send, manual_quote, memo_book, pdf_export, quote_archive, trade_statement, wish_basket
-from app import compuzone_extras, doc_csv
+from app import archive_edit, compuzone_extras, doc_csv, full_restore
 from app.sales import auth as sales_auth, handoff as sales_handoff, money as sales_money
 from app.sales.router import api as sales_api, open_api as sales_open_api
 from app.shutdown_service import schedule_full_shutdown
+from app.full_restore import RestoreGate
 from app.update_service import apply_update, check_update, schedule_restart
 from app.task_report import (
     _report_stem,
@@ -174,6 +175,7 @@ templates.env.globals["asset_v"] = asset_v
 # 판매관리(app/sales/): 장부 · 보증 · AS. 로그인(PIN)이 필요한 API 는 모두 sales_api 쪽에 있다.
 app.include_router(sales_open_api)
 app.include_router(sales_api)
+app.add_middleware(RestoreGate)  # ♻️ 자료 복구 중에는 다른 요청을 막는다
 
 
 def get_lan_ip() -> str:
@@ -420,9 +422,10 @@ def api_update_check():
 
 
 @app.post("/api/update/apply")
-def api_update_apply():
-    """승인 후 git pull 로 프로젝트 갱신"""
-    return apply_update()
+def api_update_apply(payload: dict | None = Body(None)):
+    """승인 후 프로젝트 갱신. force = 백업하고 최신 버전으로 맞추기(확인 때 받은 head · target 을 같이 보냄)"""
+    p = payload or {}
+    return apply_update(p.get("force") is True, str(p.get("head") or ""), str(p.get("target") or ""))
 
 
 @app.post("/api/update/restart")
@@ -1695,6 +1698,41 @@ def api_quote_archive_update(entry_id: str, payload: dict = Body(...)):
     return {"ok": True, "entry": entry}
 
 
+def _archive_edit_call(fn, *args, **kw):
+    try:
+        return fn(*args, **kw)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e).strip("'")) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    except OSError as e:
+        raise HTTPException(status_code=409, detail="견적서 파일을 읽거나 바꿀 수 없습니다. Excel 에서 열려 있으면 닫고 다시 하세요.") from e
+
+
+@app.get("/api/quotes/archive/{entry_id}/edit")
+def api_quote_archive_edit(entry_id: str):
+    """작성 창에서 열 내용(app/archive_edit.py). in_place=false 면 고친 내용은 작성본으로 저장한다."""
+    return _archive_edit_call(archive_edit.load, entry_id)
+
+
+@app.put("/api/quotes/archive/{entry_id}/content")
+def api_quote_archive_save(entry_id: str, payload: dict = Body(...)):
+    """고친 견적서를 같은 보관 항목에 저장. pdf=1 이면 저장하지 않고 미리보기 PDF 를 준다."""
+    quote_data, show = payload.get("quote") or {}, bool(payload.get("unitprice", 1))
+    kw = {"sheet_title": SINGLE_SHEET_TITLE, "parts_categories": _PARTS_CATEGORIES}
+    if payload.get("pdf"):
+        data, _meta = _archive_edit_call(archive_edit.build, entry_id, quote_data, show, **kw)
+        key = json.dumps(["archive_edit", entry_id, show, load_quote_info(), quote_data], ensure_ascii=False, sort_keys=True, default=str)
+        try:
+            return Response(content=pdf_export.cached_pdf(key, lambda: data), media_type="application/pdf")
+        except RuntimeError as e:
+            raise HTTPException(status_code=503, detail=str(e)) from e
+    entry = _archive_edit_call(archive_edit.save, entry_id, quote_data, show, str(payload.get("rev") or ""), **kw)
+    return {"ok": True, "entry": entry, "rev": archive_edit.rev_of(entry)}
+
+
 @app.delete("/api/quotes/archive/{entry_id}")
 def api_quote_archive_delete(entry_id: str):
     if not quote_archive.delete_entry(entry_id):
@@ -1976,6 +2014,58 @@ def api_full_backup_status(job_id: str):
         return full_backup.status(job_id)
     except KeyError as e:
         raise HTTPException(status_code=404, detail="백업 작업을 찾을 수 없습니다.") from e
+
+
+# ♻️ 자료 복구 (app/full_restore.py) — 자료를 통째로 바꾸고 장부 PIN 까지 되돌리므로 서버 PC 에서만 쓴다
+def _server_pc_only(request: Request) -> None:
+    sales_auth.check_origin(request)
+    if not sales_auth.is_local(request):
+        raise HTTPException(status_code=403, detail="자료 복구는 프로그램을 실행한 서버 PC 에서만 할 수 있습니다.")
+
+
+def _restore_call(fn, *args):
+    try:
+        return fn(*args)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=428, detail={"code": "no_dir", "message": str(e)}) from e
+    except (ValueError, OSError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+
+
+@app.get("/api/backup/restore/list", dependencies=[Depends(_server_pc_only)])
+def api_restore_list():
+    """백업 폴더에 있는 전체 백업 ZIP(최신순)"""
+    return {"dir": get_backup_dir(), "files": full_restore.list_backups(get_backup_dir())}
+
+
+@app.post("/api/backup/restore/inspect", dependencies=[Depends(_server_pc_only)])
+def api_restore_inspect(payload: dict = Body(default={})):
+    """목록의 ZIP(name) 내용 확인. pick=true 면 서버 PC 화면에 파일 고르기 창을 띄운다."""
+    if payload.get("pick"):
+        picked = full_restore.choose_zip_dialog(get_backup_dir())
+        if not picked:
+            return {"cancelled": True}
+        return _restore_call(full_restore.inspect, Path(picked))
+    return _restore_call(lambda: full_restore.inspect(full_restore.path_in_folder(get_backup_dir(), str(payload.get("name") or ""))))
+
+
+@app.post("/api/backup/restore/start", dependencies=[Depends(_server_pc_only)])
+def api_restore_start(payload: dict = Body(default={})):
+    """복구 시작(백그라운드). 지금 자료를 백업 폴더에 자동 백업한 뒤 바꾸므로 백업 폴더가 없으면 428."""
+    folder = get_backup_dir()
+    if not folder:
+        raise HTTPException(status_code=428, detail={"code": "no_dir", "message": "백업 폴더를 먼저 지정하세요."})
+    return _restore_call(full_restore.start, str(payload.get("token") or ""), [str(k) for k in (payload.get("items") or [])], folder)
+
+
+@app.get("/api/backup/restore/{job_id}", dependencies=[Depends(_server_pc_only)])
+def api_restore_status(job_id: str):
+    try:
+        return full_restore.status(job_id)
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail="복구 작업을 찾을 수 없습니다.") from e
 
 
 @app.get("/api/task-reports/{report_id}")
