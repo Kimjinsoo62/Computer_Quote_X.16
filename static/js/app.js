@@ -3336,25 +3336,23 @@ function closeExtraOpt() {
   hide(xoModal);
 }
 
-// ── 원래 금액(컴퓨존 판매가)은 숨겨 두고 [원가] 단추를 누를 때만 잠깐 같은 자리에 보인다 ──
-const PEEK_AFTER_MS = 1500; // 손을 뗀 뒤 남겨 두는 시간
+// ── 원래 금액(컴퓨존 판매가)은 숨겨 두고 [원가] 단추를 누르고 있는 동안만 같은 자리에 보인다. 떼면 바로 숨긴다 ──
 let peekTimer = null;
 
-function peekCost(on, hideAfter = 0) {
+function peekCost(on) {
   clearTimeout(peekTimer);
   document.body.classList.toggle("peek-cost", on);
-  if (on && hideAfter) peekTimer = setTimeout(() => peekCost(false), hideAfter);
+  if (on) peekTimer = setTimeout(() => peekCost(false), 10000); // 떼는 신호를 놓쳐도 10초면 숨긴다
 }
 
 document.addEventListener("pointerdown", (e) => {
-  if (e.target.closest?.("[data-peek]")) peekCost(true, 10000); // 떼는 신호를 놓쳐도 10초면 숨긴다
+  if (e.button === 0 && e.target.closest?.("[data-peek]")) peekCost(true);
 });
-["pointerup", "pointercancel"].forEach((t) => document.addEventListener(t, () => {
-  if (document.body.classList.contains("peek-cost")) peekCost(true, PEEK_AFTER_MS);
-}));
+["pointerup", "pointercancel"].forEach((t) => document.addEventListener(t, () => peekCost(false)));
 document.addEventListener("keydown", (e) => {
-  if ((e.key === "Enter" || e.key === " ") && e.target.closest?.("[data-peek]")) peekCost(true, PEEK_AFTER_MS);
+  if ((e.key === "Enter" || e.key === " ") && !e.repeat && e.target.closest?.("[data-peek]")) peekCost(true);
 });
+document.addEventListener("keyup", () => peekCost(false));
 window.addEventListener("blur", () => peekCost(false));
 
 /** 금액 칸: 평소에는 견적 금액, [원가]를 누르는 동안만 컴퓨존 원래 금액 */
