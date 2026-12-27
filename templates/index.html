@@ -43,12 +43,6 @@
           <button type="button" id="btnNavExtraOpt" class="btn btn-outline btn-sm" title="모니터 · 키.마 · RAM · 세팅비 · 단가표시 · 마진 · 사용자 추가 품목을 정합니다. 메인창 ③ 줄에는 고른 것만 표시됩니다">
             ➕ 추가옵션
           </button>
-          <button type="button" id="btnNavWish" class="btn btn-outline btn-sm" title="견적 카드 · 모니터/키.마 목록에서 [찜]으로 고른 상품. 찜할 때 가격과 지금 컴퓨존 가격을 비교하고 📦 견적 바구니에 담습니다">
-            ⭐ 찜 <span id="wishCount" class="archive-count hidden">0</span>
-          </button>
-          <button type="button" id="btnNavBasket" class="btn btn-outline btn-sm" title="여러 상품을 모아 📝 작성본(견적서 한 장)으로 만드는 견적 바구니">
-            📦 견적바구니 <span id="basketCount" class="archive-count hidden">0</span>
-          </button>
         </div>
       </div>
       <!-- 1행 가운데: 기준일 (컴퓨존/Apple 전환 · 견적처 · 견적 옵션 · 마진은 아래 2행) -->
@@ -124,66 +118,80 @@
             <span id="marginCycleLabel">C</span>
           </button>
         </div>
+        <!-- ⭐ 찜 · 📦 견적바구니: 💳 마진 버튼 오른쪽 (컴퓨존 · Apple 모두 표시) -->
+        <div class="menu-group nav-wish">
+          <button type="button" id="btnNavWish" class="btn btn-outline btn-sm" title="견적 카드 · 모니터/키.마 목록에서 [찜]으로 고른 상품. 찜할 때 가격과 지금 컴퓨존 가격을 비교하고 📦 견적 바구니에 담습니다">
+            ⭐ 찜 <span id="wishCount" class="archive-count hidden">0</span>
+          </button>
+          <button type="button" id="btnNavBasket" class="btn btn-outline btn-sm" title="여러 상품을 모아 📝 작성본(견적서 한 장)으로 만드는 견적 바구니">
+            📦 견적바구니 <span id="basketCount" class="archive-count hidden">0</span>
+          </button>
+        </div>
     </div>
   </nav>
 
   <header class="hero">
-    <div class="hero-bg"></div>
     <div class="container hero-content">
-      <!-- 견적 대분류 3개 + 소분류 줄 (app.js syncCzNav 가 선택 표시 · 소분류 줄을 정한다) -->
-      <div id="compuzoneCatGroup" class="cat-group cz-flow">
-        <div class="hero-actions cz-main-row">
-          <span class="cz-step" title="견적 찾기 방법">②</span>
-          <button type="button" class="btn btn-primary btn-lg cz-main-btn active" data-main="product" title="컴퓨존이 조립해 파는 완제품 PC(AI PC · 프리미엄 · 아이웍스 · 추천조립)를 봅니다">
+      <!-- 메뉴 3행: 견적 대분류(2행 컴퓨존/Apple 전환과 같은 묶음 탭) | 소분류 | 직접 작성 (app.js syncCzNav 가 선택 표시 · 소분류 줄을 정한다) -->
+      <div id="compuzoneCatGroup" class="menu-row">
+        <span class="cz-step" title="견적 찾기 방법">②</span>
+        <div class="hero-actions store-switcher nav-store">
+          <button type="button" class="store-tab cz-main-btn active" data-main="product" title="컴퓨존이 조립해 파는 완제품 PC(AI PC · 프리미엄 · 아이웍스 · 추천조립)를 봅니다">
             <span class="btn-icon">🏪</span> 완제품
           </button>
-          <button type="button" id="btnCustomQuote" class="btn btn-primary btn-lg cz-main-btn" data-main="custom" title="컴퓨존 추천 부품으로 용도별(사무 · 게임 · 영상 · AI) 최저가 · 추천가 · 최고가 3종 견적을 한 번에 뽑습니다">
+          <button type="button" id="btnCustomQuote" class="store-tab cz-main-btn" data-main="custom" title="컴퓨존 추천 부품으로 용도별(사무 · 게임 · 영상 · AI) 최저가 · 추천가 · 최고가 3종 견적을 한 번에 뽑습니다">
             <span class="btn-icon">🛠️</span> 맞춤자동견적
           </button>
-          <button type="button" id="btnPriceMain" class="btn btn-primary btn-lg cz-main-btn" data-main="price" title="예산(만원)을 넣어 그 금액대의 조립PC · 노트북을 찾습니다">
+          <button type="button" id="btnPriceMain" class="store-tab cz-main-btn" data-main="price" title="예산(만원)을 넣어 그 금액대의 조립PC · 노트북을 찾습니다">
             <span class="btn-icon">💵</span> 금액대별 견적
           </button>
-          <button type="button" id="btnDirectQuote" class="btn btn-outline btn-lg cz-direct-btn" title="품목을 직접 적어 견적서를 만듭니다(📝 새 견적 만들기). 저장한 작성본은 🗂️ 견적서 목록에 남습니다">
-            <span class="btn-icon">✍️</span> 직접 작성
-          </button>
         </div>
-        <div id="czSubProduct" class="hero-actions cz-sub-row">
+        <div id="czSubProduct" class="hero-actions menu-group">
           <button type="button" id="btnFetchAll" class="btn btn-outline btn-sm cat-btn active" data-cat="ai">📋 AI PC</button>
           <button type="button" class="btn btn-outline btn-sm cat-btn" data-cat="premium">💎 프리미엄PC</button>
           <button type="button" class="btn btn-outline btn-sm cat-btn" data-cat="iworks">🏆 아이웍스PC</button>
           <button type="button" class="btn btn-outline btn-sm cat-btn" data-cat="recommend">👍 추천조립PC</button>
         </div>
-        <div id="czSubPrice" class="hero-actions cz-sub-row hidden">
+        <div id="czSubPrice" class="hero-actions menu-group hidden">
           <button type="button" id="btnPriceSearch" class="btn btn-outline btn-sm price-cat-btn" data-type="assembled">🖥️ 조립PC</button>
           <button type="button" id="btnNotebookPriceSearch" class="btn btn-outline btn-sm price-cat-btn" data-type="notebook">💻 노트북</button>
         </div>
+        <div class="hero-actions menu-group">
+          <button type="button" id="btnDirectQuote" class="btn btn-outline btn-sm" title="품목을 직접 적어 견적서를 만듭니다(📝 새 견적 만들기). 저장한 작성본은 🗂️ 견적서 목록에 남습니다">
+            <span class="btn-icon">✍️</span> 직접 작성
+          </button>
+        </div>
       </div>
 
-      <div id="appleCatGroup" class="hero-actions cat-group hidden">
-        <button class="btn btn-apple btn-lg apple-cat-btn" data-cat="apple_macbook">
+      <div id="appleCatGroup" class="menu-row hidden">
+        <div class="hero-actions store-switcher nav-store">
+        <button class="store-tab apple-cat-btn" data-cat="apple_macbook">
           <span class="btn-icon">💻</span> MacBook (맥북)
         </button>
-        <button class="btn btn-apple btn-lg apple-cat-btn" data-cat="apple_imac">
+        <button class="store-tab apple-cat-btn" data-cat="apple_imac">
           <span class="btn-icon">🖥️</span> iMac (아이맥)
         </button>
-        <button class="btn btn-apple btn-lg apple-cat-btn" data-cat="apple_macmini">
+        <button class="store-tab apple-cat-btn" data-cat="apple_macmini">
           <span class="btn-icon">📦</span> Mac mini (맥미니)
         </button>
-        <button class="btn btn-apple btn-lg apple-cat-btn" data-cat="apple_macstudio">
+        <button class="store-tab apple-cat-btn" data-cat="apple_macstudio">
           <span class="btn-icon">🚀</span> Mac Studio (맥스튜디오)
         </button>
-        <button class="btn btn-apple btn-lg apple-cat-btn" data-cat="apple_ipad_iphone">
+        <button class="store-tab apple-cat-btn" data-cat="apple_ipad_iphone">
           <span class="btn-icon">📱</span> iPad & iPhone
         </button>
-        <button class="btn btn-apple btn-lg apple-cat-btn" data-cat="apple_accessories">
+        <button class="store-tab apple-cat-btn" data-cat="apple_accessories">
           <span class="btn-icon">🎧</span> 주변기기 & Care+
         </button>
-        <button class="btn btn-apple btn-lg apple-cat-btn" data-cat="apple_all">
+        <button class="store-tab apple-cat-btn" data-cat="apple_all">
           <span class="btn-icon">🌟</span> Apple 전제품 통합
         </button>
-        <button id="btnAppleRefresh" class="btn btn-outline-danger btn-lg" title="애플 공식 홈페이지 실시간 크롤링 및 이전 데이터 완전 초기화">
+        </div>
+        <div class="hero-actions menu-group">
+        <button id="btnAppleRefresh" class="btn btn-outline-danger btn-sm" title="애플 공식 홈페이지 실시간 크롤링 및 이전 데이터 완전 초기화">
           <span class="btn-icon">🔄</span> 공홈 실시간 새로고침
         </button>
+        </div>
       </div>
 
     </div>

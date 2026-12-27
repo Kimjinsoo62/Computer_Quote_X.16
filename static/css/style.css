@@ -84,15 +84,10 @@ a:hover { text-decoration: underline; }
 
 /* Hero */
 .hero {
-  position: relative; padding: 77px 0 6px; overflow: hidden; /* nav 1행 38px + 2행 32px + 여백 */
+  position: relative; padding-top: 72px; /* 고정된 nav 1행 38px + 2행 32px + 테두리 */
+  background: rgba(7, 11, 20, 0.85); border-bottom: 1px solid var(--border); margin-bottom: 6px;
 }
-.hero-bg {
-  position: absolute; inset: 0;
-  background:
-    radial-gradient(ellipse 80% 60% at 50% -10%, rgba(59, 130, 246, 0.25), transparent),
-    radial-gradient(ellipse 50% 40% at 90% 60%, rgba(99, 102, 241, 0.15), transparent);
-}
-.hero-content { position: relative; text-align: center; }
+.hero-content { position: relative; }
 .hero-badge {
   display: inline-block; padding: 6px 16px; border-radius: 999px;
   background: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.3);
@@ -103,9 +98,6 @@ a:hover { text-decoration: underline; }
   -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
 }
 .hero-actions { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-bottom: 10px; }
-.cat-group { margin-bottom: 4px; }
-/* 카테고리 버튼??가�???�� ?�눠 채우�???좌우 �?공간???�앤?? */
-.cat-group .btn { flex: 1 1 0; min-width: 108px; }
 .hero-date { color: var(--muted); font-size: 1rem; }
 
 /* Store Switcher */
@@ -124,7 +116,7 @@ a:hover { text-decoration: underline; }
   background: linear-gradient(135deg, #2563eb, #3b82f6);
   color: #ffffff; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
 }
-.store-tab[data-store="apple"].active {
+.store-tab[data-store="apple"].active, .apple-cat-btn.active {
   background: linear-gradient(135deg, #e11d48, #f43f5e);
   box-shadow: 0 4px 12px rgba(225, 29, 72, 0.3);
 }
@@ -146,23 +138,13 @@ a:hover { text-decoration: underline; }
   background: linear-gradient(135deg, #1e293b, #334155);
   color: #f8fafc; border: 1px solid rgba(255, 255, 255, 0.12);
 }
-.btn-apple:hover {
-  background: linear-gradient(135deg, #334155, #475569);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(244, 63, 94, 0.25);
-}
+.btn-apple:hover { background: linear-gradient(135deg, #334155, #475569); }
 .cat-btn.active,
 .game-cat-btn.active,
 .price-cat-btn.active {
   outline: 2px solid rgba(96, 165, 250, 0.9);
   outline-offset: 1px;
   filter: brightness(1.15);
-}
-.apple-cat-btn.active {
-  outline: 2px solid #f43f5e;
-  outline-offset: 1px;
-  background: linear-gradient(135deg, #be123c, #e11d48);
-  color: #ffffff;
 }
 .extra-toggle.extra-off {
   border-color: #f59e0b;
@@ -2707,21 +2689,16 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 .fr-picked { margin: 0 0 4px; font-weight: 700; word-break: break-all; }
 .fr-status { white-space: pre-line; }
 
-/* ── 견적 대분류 (🏪 완제품 · 🛠️ 맞춤자동견적 · 💵 금액대별 견적) + 소분류 줄 ── */
-.cz-flow { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
-.cz-flow .hero-actions { margin-bottom: 0; align-items: center; }
-.cz-main-row .cz-main-btn, .cz-main-row .cz-direct-btn { flex: 0 0 auto; min-width: 110px; min-height: 22px; padding: 3px 10px; justify-content: center; }
-.cz-sub-row .btn { flex: 0 0 auto; min-width: 96px; justify-content: center; }
-/* 고르지 않은 대분류 버튼: 본래 색을 흰색과 반반 섞은 파스텔 톤. 고른 버튼(.active)만 본래 진한 색 */
-.cz-main-btn:not(.active) {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 50%, #fff), color-mix(in srgb, var(--primary2) 50%, #fff));
-  color: #1e3a8a; box-shadow: none;
-}
-.cz-main-btn:not(.active):hover { box-shadow: 0 4px 12px rgba(59, 130, 246, 0.22); }
-.cz-main-btn.active { outline: 2px solid rgba(96, 165, 250, 0.9); outline-offset: 1px; filter: brightness(1.15); }
-.cz-sub-row .cat-btn.active, .cz-sub-row .price-cat-btn.active {
-  outline: none; filter: none; border-color: var(--primary); color: #fff; background: rgba(59, 130, 246, 0.25);
-}
+/* ── 메뉴 3행(.menu-row): 견적 대분류 묶음 탭 | 소분류 | 직접 작성. Apple 분류도 같은 모양. 1 · 2행과 같은 높이 · 왼쪽 정렬 ── */
+.menu-row { display: flex; align-items: center; gap: 8px; min-height: 34px; flex-wrap: wrap; }
+.menu-row .hero-actions { flex-wrap: nowrap; margin-bottom: 0; }
+.menu-row .store-switcher { margin-left: 0; }
+.menu-row .store-tab { white-space: nowrap; }
+.menu-group { gap: 4px; padding-left: 8px; border-left: 1px solid var(--border); }
+.menu-group .btn { white-space: nowrap; }
+.nav-wish { display: flex; align-items: center; }
+.nav-wish .btn { color: var(--text); }
+.menu-group .cat-btn.active, .menu-group .price-cat-btn.active { outline: none; filter: none; color: #fff; }
 .cz-step {
   display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
   border-radius: 50%; background: rgba(59, 130, 246, 0.2); color: var(--accent); font-weight: 800; font-size: 1.1rem;
@@ -2748,7 +2725,6 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
   background: linear-gradient(135deg, #059669, #10b981); color: #fff; border-color: #059669;
 }
 .card-more { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--border); }
-.cz-main-row .cz-direct-btn { flex: 0 0 auto; margin-left: 10px; }
 /* ④ 단계 번호: 결과 줄 왼쪽, 건수 글자는 그 옆 */
 .price-search-toolbar span.cz-step { color: var(--accent); font-size: 1.1rem; margin-right: 6px; }
 .price-search-toolbar #resultViewMeta { margin-right: auto; }
@@ -2827,25 +2803,17 @@ html[data-theme="light"] .modal-group input { color-scheme: light; }
 
 /* 머리줄 · 바탕 */
 html[data-theme="light"] .nav { background: rgba(255, 255, 255, 0.92); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08); }
-html[data-theme="light"] .hero-bg {
-  background: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(59, 130, 246, 0.12), transparent),
-    radial-gradient(ellipse 50% 40% at 90% 60%, rgba(99, 102, 241, 0.08), transparent);
-}
+html[data-theme="light"] .hero { background: rgba(255, 255, 255, 0.92); }
 html[data-theme="light"] .store-switcher { background: rgba(255, 255, 255, 0.95); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12); }
 html[data-theme="light"] .btn-shutdown { background: #dc2626; color: #fff; border-color: #b91c1c; }
 html[data-theme="light"] .btn-shutdown:hover { background: #b91c1c; border-color: #991b1b; color: #fff; }
 html[data-theme="light"] .btn-primary { box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25); }
 html[data-theme="light"] .btn-primary:hover { box-shadow: 0 6px 16px rgba(37, 99, 235, 0.32); }
-/* Apple 분류 버튼: 다크용 검은 그라데이션이 밝은 화면에서 무거워 흰 버튼으로 (선택된 것은 원래 빨간색 그대로) */
-html[data-theme="light"] .btn-apple { background: #fff; color: #0f172a; border-color: rgba(100, 116, 139, 0.45); }
-html[data-theme="light"] .btn-apple:hover { background: #f1f5f9; box-shadow: 0 4px 12px rgba(244, 63, 94, 0.18); }
 
 /* 토글 · 마진 */
 html[data-theme="light"] .extra-toggle.extra-off { border-color: #d97706; color: #b45309; }
 html[data-theme="light"] .extra-toggle.extra-on { border-color: #059669; color: #047857; }
 html[data-theme="light"] .margin-cycle.margin-cost { border-color: #64748b; color: #334155; }
-html[data-theme="light"] .cz-sub-row .cat-btn.active,
-html[data-theme="light"] .cz-sub-row .price-cat-btn.active { background: #2563eb; color: #fff; }
 html[data-theme="light"] .cz-step { background: rgba(37, 99, 235, 0.14); }
 
 /* 견적 카드 · 표 */
@@ -3205,8 +3173,8 @@ html[data-theme="light"] .extra-toggle.extra-on { background: linear-gradient(18
 :is(.btn, .tr-task-del-btn):disabled, .extra-toggle.extra-off, .extra-toggle.extra-na { box-shadow: none !important; }
 :is(.btn, .cq-preset-btn, .cq-chip, .store-tab, .btn-modal-close):focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
 /* 색 버튼도 모두 위가 밝고 아래가 진한 같은 방향의 면으로 */
-.btn-cz-cart, .cz-sub-row .cat-btn.active, .cz-sub-row .price-cat-btn.active,
-html[data-theme="light"] .cz-sub-row .cat-btn.active, html[data-theme="light"] .cz-sub-row .price-cat-btn.active { background: linear-gradient(180deg, #3b82f6, #0b5ed7); border-color: #0a4fb5; }
+.btn-cz-cart, .menu-group .cat-btn.active, .menu-group .price-cat-btn.active,
+html[data-theme="light"] .menu-group .cat-btn.active, html[data-theme="light"] .menu-group .price-cat-btn.active { background: linear-gradient(180deg, #3b82f6, #0b5ed7); border-color: #0a4fb5; }
 .btn-buy, .btn-accent, .summary-card .card-actions-main .btn-excel-one, html[data-theme="light"] .summary-card .card-actions-main .btn-excel-one { background: linear-gradient(180deg, #14b87f, #058a60); border-color: #047857; }
 .btn-danawa { background: linear-gradient(180deg, #1fa8e8, #0369a1); }
 .btn-coupang { background: linear-gradient(180deg, #fcd535, #e5ab08); }
@@ -3228,11 +3196,10 @@ html[data-theme="light"] .summary-card.is-apple .btn:not(.btn-excel-one):not(.is
   background: linear-gradient(180deg, #4f8ff7, #2563eb); color: #fff; border-color: #1d4ed8; font-weight: 700;
 }
 /* Apple 분류 줄 · 새로고침 */
-.apple-cat-btn, .btn-outline-danger { justify-content: center; }
+.btn-outline-danger { justify-content: center; }
 .btn-outline-danger { background: linear-gradient(180deg, #24304a, #18213a); color: #fca5a5; border-color: #ef4444; }
+html[data-theme="light"] .btn-apple { background: linear-gradient(180deg, #ffffff, #e9eef5); color: #0f172a; border-color: #b6c2d2; }
 html[data-theme="light"] .btn-outline-danger { background: linear-gradient(180deg, #ffffff, #fdeaea); color: #dc2626; border-color: #ef9a9a; }
-html[data-theme="light"] .btn-apple { background: linear-gradient(180deg, #ffffff, #e9eef5); border-color: #b6c2d2; }
-.btn-apple.apple-cat-btn.active, html[data-theme="light"] .btn-apple.apple-cat-btn.active { background: linear-gradient(180deg, #f43f5e, #be123c); color: #fff; border-color: #9f1239; outline: none; }
 
 /* ── 🎨 메모장 · 계산기 창 색(static/js/pastel.js 가 html[data-pastel] 을 정함) + 둥근 입체 틀 ── */
 html[data-pastel="1"], html[data-pastel="1"] body.memo-page { --bg: #fff1f5; --bg2: #fffafc; --card: #ffe4ee; --card2: #ffe0eb; --border: #f6c6d6; --text: #5a3442; --muted: #a8798a; --primary: #f08fb0; --primary2: #e77aa1; --accent: #e2618f; }
