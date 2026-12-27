@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/static/css/style.css?v={{ asset_v("css/style.css") }}" />
 </head>
 <body>
-  <nav class="nav">
+  <nav class="nav nav-main">
     <div class="container nav-inner">
       <div class="nav-brand">
         <!-- 🌓 라이트 / 다크 모드 전환: 맨 왼쪽(제목 앞). 동작은 app.js setTheme -->
@@ -89,50 +89,7 @@
             <div id="navCustDrop" class="nav-cust-drop hidden" role="listbox"></div>
           </div>
         </div>
-        <!-- ③ 견적 옵션 버튼: ➕ 추가옵션 창에서 고른 것만 보이고, 누르면 고른 내용은 둔 채 견적에 넣기/빼기를 바꾼다. 💳 는 마진율 순환 (app.js syncExtraIndicators · toggleExtra) -->
-        <div class="nav-toggles">
-          <span class="cz-step cz-only" title="견적 옵션 · 마진 — 누르면 견적에 넣기/빼기, 제품 · 금액은 맨 위 ➕ 추가옵션에서 정합니다">③</span>
-          <button type="button" id="btnMonitorToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="monitor">
-            <span class="btn-icon">🖥️</span>
-            <span id="monitorToggleLabel" class="ib-keep">모니터</span>
-          </button>
-          <button type="button" id="btnKeyboardToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="keyboard">
-            <span class="btn-icon">⌨️</span>
-            <span id="keyboardToggleLabel" class="ib-keep">키.마</span>
-          </button>
-          <button type="button" id="btnRam32Toggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="ram32">
-            <span class="btn-icon">🧠</span>
-            <span id="ram32ToggleLabel" class="ib-keep">RAM</span>
-          </button>
-          <button type="button" id="btnSetupToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="setup">
-            <span class="btn-icon">🛠️</span>
-            <span id="setupToggleLabel" class="ib-keep">세팅비</span>
-          </button>
-          <span id="customExtraChips" class="custom-extra-chips"></span>
-          <button type="button" id="btnUnitPriceToggle" class="btn btn-outline btn-sm extra-toggle extra-on" data-extra="unitprice">
-            <span class="btn-icon">💰</span>
-            <span id="unitPriceToggleLabel" class="ib-keep">단가표시</span>
-          </button>
-          <button type="button" id="btnMarginCycle" class="btn btn-outline btn-sm margin-cycle" data-tip="컴퓨존 견적 마진" aria-label="컴퓨존 견적 마진">
-            <span class="btn-icon">💳</span>
-            <span id="marginCycleLabel">C</span>
-          </button>
-        </div>
-        <!-- ⭐ 찜 · 📦 견적바구니: 💳 마진 버튼 오른쪽 (컴퓨존 · Apple 모두 표시) -->
-        <div class="menu-group nav-wish">
-          <button type="button" id="btnNavWish" class="btn btn-outline btn-sm" title="견적 카드 · 모니터/키.마 목록에서 [찜]으로 고른 상품. 찜할 때 가격과 지금 컴퓨존 가격을 비교하고 📦 견적 바구니에 담습니다">
-            ⭐ 찜 <span id="wishCount" class="archive-count hidden">0</span>
-          </button>
-          <button type="button" id="btnNavBasket" class="btn btn-outline btn-sm" title="여러 상품을 모아 📝 작성본(견적서 한 장)으로 만드는 견적 바구니">
-            📦 견적바구니 <span id="basketCount" class="archive-count hidden">0</span>
-          </button>
-        </div>
-    </div>
-  </nav>
-
-  <header class="hero">
-    <div class="container hero-content">
-      <!-- 메뉴 3행: 견적 대분류(2행 컴퓨존/Apple 전환과 같은 묶음 탭) | 소분류 | 직접 작성 (app.js syncCzNav 가 선택 표시 · 소분류 줄을 정한다) -->
+      <!-- ② 견적 찾기: 견적 대분류(왼쪽 컴퓨존/Apple 전환과 같은 묶음 탭) | 소분류 | 직접 작성 (app.js syncCzNav 가 선택 표시 · 소분류 줄을 정한다) -->
       <div id="compuzoneCatGroup" class="menu-row">
         <span class="cz-step" title="견적 찾기 방법">②</span>
         <div class="hero-actions store-switcher nav-store">
@@ -193,10 +150,49 @@
         </button>
         </div>
       </div>
-
     </div>
-  </header>
-
+    <!-- 3행: ③ 견적 옵션 · 💳 마진 | 찜 · 바구니 -->
+    <div class="container nav-sub">
+        <!-- ③ 견적 옵션 버튼: ➕ 추가옵션 창에서 고른 것만 보이고, 누르면 고른 내용은 둔 채 견적에 넣기/빼기를 바꾼다. 💳 는 마진율 순환 (app.js syncExtraIndicators · toggleExtra) -->
+        <div class="nav-toggles">
+          <span class="cz-step cz-only" title="견적 옵션 · 마진 — 누르면 견적에 넣기/빼기, 제품 · 금액은 맨 위 ➕ 추가옵션에서 정합니다">③</span>
+          <button type="button" id="btnMonitorToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="monitor">
+            <span class="btn-icon">🖥️</span>
+            <span id="monitorToggleLabel" class="ib-keep">모니터</span>
+          </button>
+          <button type="button" id="btnKeyboardToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="keyboard">
+            <span class="btn-icon">⌨️</span>
+            <span id="keyboardToggleLabel" class="ib-keep">키.마</span>
+          </button>
+          <button type="button" id="btnRam32Toggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="ram32">
+            <span class="btn-icon">🧠</span>
+            <span id="ram32ToggleLabel" class="ib-keep">RAM</span>
+          </button>
+          <button type="button" id="btnSetupToggle" class="btn btn-outline btn-sm extra-toggle extra-off" data-extra="setup">
+            <span class="btn-icon">🛠️</span>
+            <span id="setupToggleLabel" class="ib-keep">세팅비</span>
+          </button>
+          <span id="customExtraChips" class="custom-extra-chips"></span>
+          <button type="button" id="btnUnitPriceToggle" class="btn btn-outline btn-sm extra-toggle extra-on" data-extra="unitprice">
+            <span class="btn-icon">💰</span>
+            <span id="unitPriceToggleLabel" class="ib-keep">단가표시</span>
+          </button>
+          <button type="button" id="btnMarginCycle" class="btn btn-outline btn-sm margin-cycle" data-tip="컴퓨존 견적 마진" aria-label="컴퓨존 견적 마진">
+            <span class="btn-icon">💳</span>
+            <span id="marginCycleLabel">C</span>
+          </button>
+        </div>
+        <!-- ⭐ 찜 · 📦 견적바구니: 💳 마진 버튼 오른쪽 (컴퓨존 · Apple 모두 표시) -->
+        <div class="menu-group nav-wish">
+          <button type="button" id="btnNavWish" class="btn btn-outline btn-sm" title="견적 카드 · 모니터/키.마 목록에서 [찜]으로 고른 상품. 찜할 때 가격과 지금 컴퓨존 가격을 비교하고 📦 견적 바구니에 담습니다">
+            ⭐ 찜 <span id="wishCount" class="archive-count hidden">0</span>
+          </button>
+          <button type="button" id="btnNavBasket" class="btn btn-outline btn-sm" title="여러 상품을 모아 📝 작성본(견적서 한 장)으로 만드는 견적 바구니">
+            📦 견적바구니 <span id="basketCount" class="archive-count hidden">0</span>
+          </button>
+        </div>
+    </div>
+  </nav>
 
   <section id="quote" class="section quote-section">
     <div class="container">

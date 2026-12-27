@@ -82,12 +82,6 @@ a:hover { text-decoration: underline; }
   transform: translateY(-1px);
 }
 
-/* Hero */
-.hero {
-  position: relative; padding-top: 72px; /* 고정된 nav 1행 38px + 2행 32px + 테두리 */
-  background: rgba(7, 11, 20, 0.85); border-bottom: 1px solid var(--border); margin-bottom: 6px;
-}
-.hero-content { position: relative; }
 .hero-badge {
   display: inline-block; padding: 6px 16px; border-radius: 999px;
   background: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.3);
@@ -2050,16 +2044,19 @@ td > .mqp-in.w-email { width: 52%; }
 .ts-modal .modal-body { overflow: auto; }
 
 /* 메인창 1행: 제목 · 메뉴 | 기준일 · 거래처 · 마진 | 도구 · 종료
-   2행(.nav-sub): 컴퓨존/Apple 전환 · 견적 옵션 토글 */
+   2행(.nav-sub): 컴퓨존/Apple 전환 · ① 견적처 · ② 견적 찾기 / 3행(.nav-sub): ③ 견적 옵션 · 마진 · 찜 · 바구니 */
 .nav-mid { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; justify-content: center; min-width: 0; padding: 0 8px; }
 .nav-date { white-space: nowrap; margin-right: 2px; line-height: 1; }
 .nav-date strong { color: var(--text); }
 .nav-store { margin-bottom: 0; margin-left: 6px; box-shadow: none; }
 .nav-store .store-tab { padding: 2px 10px; }
-/* 메인창 2행: 왼쪽 컴퓨존/Apple 전환 + 견적 옵션 토글 5개 (상태 글자 표시) */
-.nav-sub { display: flex; align-items: center; justify-content: flex-start; gap: 8px; height: 32px; border-top: 1px solid var(--border); }
+/* 메인창 2 · 3행 */
+.nav-sub { display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-height: 34px; flex-wrap: wrap; border-top: 1px solid var(--border); }
+/* 메인창 머리줄: 창이 좁아 줄이 늘어나도 내용을 가리지 않게 fixed 대신 sticky */
+.nav-main { position: sticky; margin-bottom: 6px; }
+.quote-section { scroll-margin-top: 114px; }
 .nav-sub .nav-store { margin-left: 0; }
-.nav-toggles { display: flex; gap: 4px; align-items: center; padding-left: 8px; border-left: 1px solid var(--border); }
+.nav-toggles { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 
 /* ── 🛠️ 용도별 맞춤자동견적 (컴퓨존 추천 부품 3종 동시 산출) ── */
 .custom-quote-panel {
@@ -2689,8 +2686,8 @@ body.memo-page ::-webkit-scrollbar-track { background: transparent; }
 .fr-picked { margin: 0 0 4px; font-weight: 700; word-break: break-all; }
 .fr-status { white-space: pre-line; }
 
-/* ── 메뉴 3행(.menu-row): 견적 대분류 묶음 탭 | 소분류 | 직접 작성. Apple 분류도 같은 모양. 1 · 2행과 같은 높이 · 왼쪽 정렬 ── */
-.menu-row { display: flex; align-items: center; gap: 8px; min-height: 34px; flex-wrap: wrap; }
+/* ── ② 견적 찾기(.menu-row, 메인창 2행): 견적 대분류 묶음 탭 | 소분류 | 직접 작성. Apple 분류도 같은 모양 ── */
+.menu-row { display: flex; align-items: center; gap: 8px; padding-left: 8px; border-left: 1px solid var(--border); }
 .menu-row .hero-actions { flex-wrap: nowrap; margin-bottom: 0; }
 .menu-row .store-switcher { margin-left: 0; }
 .menu-row .store-tab { white-space: nowrap; }
@@ -2803,7 +2800,6 @@ html[data-theme="light"] .modal-group input { color-scheme: light; }
 
 /* 머리줄 · 바탕 */
 html[data-theme="light"] .nav { background: rgba(255, 255, 255, 0.92); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08); }
-html[data-theme="light"] .hero { background: rgba(255, 255, 255, 0.92); }
 html[data-theme="light"] .store-switcher { background: rgba(255, 255, 255, 0.95); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12); }
 html[data-theme="light"] .btn-shutdown { background: #dc2626; color: #fff; border-color: #b91c1c; }
 html[data-theme="light"] .btn-shutdown:hover { background: #b91c1c; border-color: #991b1b; color: #fff; }
