@@ -47,12 +47,14 @@ if not defined BROWSER if exist "%ProgramFiles%\Google\Chrome\Application\chrome
 REM update.bat restarts with QUOTE_NO_BROWSER=1: the existing app window reloads itself
 if defined QUOTE_NO_BROWSER goto :server
 
+REM Inside -Command "..." use single quotes only: nested double quotes drop the comma of --window-size=W,H
+REM and the browser then falls back to the last (narrow) window size.
 if defined BROWSER (
     start "" /B powershell -NoProfile -Command ^
-      "$u='http://127.0.0.1:8090/'; for ($i=0; $i -lt 60; $i++) { try { Invoke-WebRequest -Uri $u -TimeoutSec 1 -UseBasicParsing | Out-Null; break } catch { Start-Sleep -Milliseconds 300 } }; $d = Join-Path $env:LOCALAPPDATA 'AI-PC-Quote-Browser'; New-Item -ItemType Directory -Force -Path $d | Out-Null; try { $d = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($d).ShortPath } catch { }; $w=1920; $h=1080; $x=0; $y=0; try { Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop; $wa=[System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; $w=[Math]::Min(1920,[int]($wa.Width*0.99)); $h=[Math]::Min(1080,[int]($wa.Height*0.99)); $x=$wa.X+[int](($wa.Width-$w)/2); $y=$wa.Y+[int](($wa.Height-$h)/2) } catch { }; Start-Process -FilePath '!BROWSER!' -ArgumentList "--app=$u", "--user-data-dir=$d", '--no-first-run', '--no-default-browser-check', "--window-size=$w,$h", "--window-position=$x,$y""
+      "$u='http://127.0.0.1:8090/'; for ($i=0; $i -lt 60; $i++) { try { $c=New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1',8090); $c.Close(); break } catch { Start-Sleep -Milliseconds 300 } }; $d = Join-Path $env:LOCALAPPDATA 'AI-PC-Quote-Browser'; New-Item -ItemType Directory -Force -Path $d | Out-Null; try { $d = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($d).ShortPath } catch { }; $w=1920; $h=1080; $x=0; $y=0; try { Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop; $wa=[System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; $w=[Math]::Min(1920,[int]($wa.Width*0.99)); $h=[Math]::Min(1080,[int]($wa.Height*0.99)); $x=$wa.X+[int](($wa.Width-$w)/2); $y=$wa.Y+[int](($wa.Height-$h)/2) } catch { }; Start-Process -FilePath '!BROWSER!' -ArgumentList ('--app='+$u), ('--user-data-dir='+$d), '--no-first-run', '--no-default-browser-check', ('--window-size={0},{1}' -f $w,$h), ('--window-position={0},{1}' -f $x,$y)"
 ) else (
     start "" /B powershell -NoProfile -Command ^
-      "$u='http://127.0.0.1:8090/'; for ($i=0; $i -lt 60; $i++) { try { Invoke-WebRequest -Uri $u -TimeoutSec 1 -UseBasicParsing | Out-Null; break } catch { Start-Sleep -Milliseconds 300 } }; Start-Process $u"
+      "$u='http://127.0.0.1:8090/'; for ($i=0; $i -lt 60; $i++) { try { $c=New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1',8090); $c.Close(); break } catch { Start-Sleep -Milliseconds 300 } }; Start-Process $u"
 )
 
 :server

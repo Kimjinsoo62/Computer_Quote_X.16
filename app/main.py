@@ -66,7 +66,7 @@ from app.quote_engine import (
 )
 from app.calc_window import close_calc_window, open_calc_window, open_memo_window, open_sales_window
 from app import customer_book, mail_send, manual_quote, memo_book, pdf_export, quote_archive, trade_statement, wish_basket
-from app import archive_edit, compuzone_extras, doc_csv, full_restore
+from app import accept_guard, archive_edit, compuzone_extras, doc_csv, full_restore
 from app.sales import auth as sales_auth, handoff as sales_handoff, money as sales_money
 from app.sales.router import api as sales_api, open_api as sales_open_api
 from app.shutdown_service import schedule_full_shutdown
@@ -106,6 +106,11 @@ app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 def favicon_ico():
     """브라우저가 스스로 찾는 /favicon.ico (앱 창 · 작업 표시줄 아이콘). 페이지는 <link rel="icon"> 로 SVG 를 쓴다."""
     return FileResponse(BASE_DIR / "static" / "img" / "favicon.ico", media_type="image/x-icon")
+
+
+@app.on_event("startup")
+async def _guard_accept() -> None:
+    accept_guard.install()  # 서버가 듣기 시작하기 전에(접속 하나가 끊겨도 계속 접속을 받게)
 
 
 @app.on_event("startup")
