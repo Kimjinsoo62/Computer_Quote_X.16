@@ -85,12 +85,14 @@ class Runner:
             self.ctx = None
         from playwright.sync_api import sync_playwright
 
+        from app.window_memory import has_window_placement
+
         if self.pw is None:
             self.pw = sync_playwright().start()
         self.ctx = self.pw.chromium.launch_persistent_context(
             # CZ_HEADLESS=1 은 시험 전용(화면 없이). 앱에서는 늘 보이는 창으로 띄운다
             self.profile_dir, channel="msedge", headless=os.environ.get("CZ_HEADLESS") == "1", locale="ko-KR",
-            no_viewport=True, args=["--start-maximized"],
+            no_viewport=True, args=[] if has_window_placement(self.profile_dir) else ["--start-maximized"],  # 마지막 창 크기를 이어 쓴다
         )
         self.restored = self.restore_session()
         self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()

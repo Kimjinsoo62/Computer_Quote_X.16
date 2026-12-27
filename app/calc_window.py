@@ -6,6 +6,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from app.window_memory import window_args
+
 CALC_W = 280
 CALC_H = 540
 CALC_TITLE = "계산기"  # templates/calc.html 의 <title> 과 같아야 한다(창을 앞으로 가져올 때 찾는 이름)
@@ -135,15 +137,16 @@ def open_calc_window(
     top = int(top)
 
     _url = url
+    # 마지막 크기 · 위치가 있으면 그대로 연다. keep=1 은 calc.js 가 버튼 크기에 맞춰 창을 다시 줄이지 않게 하는 표시
+    keep = window_args(_profile_dir(), url)
     _proc = subprocess.Popen(
         [
             str(browser),
-            f"--app={url}",
+            f"--app={url}{('&' if '?' in url else '?') + 'keep=1' if keep else ''}",
             f"--user-data-dir={_profile_dir()}",
             "--no-first-run",
             "--no-default-browser-check",
-            f"--window-size={width},{height}",
-            f"--window-position={left},{top}",
+            *(keep or [f"--window-size={width},{height}", f"--window-position={left},{top}"]),
         ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -159,9 +162,14 @@ def close_calc_window() -> None:
         return
     if _proc.poll() is None:
         try:
-            _proc.terminate()
-        except OSError:
-            pass
+            # 먼저 보통으로 닫는다(강제로 끝내면 브라우저가 방금 바꾼 창 크기를 저장하지 못할 수 있다)
+            subprocess.run(["taskkill", "/PID", str(_proc.pid)], capture_output=True, timeout=5, creationflags=_no_window())
+            _proc.wait(timeout=2)
+        except (OSError, subprocess.TimeoutExpired):
+            try:
+                _proc.terminate()
+            except OSError:
+                pass
     _proc = None
 
 
@@ -210,8 +218,8 @@ def open_memo_window(
             f"--user-data-dir={_memo_profile_dir()}",
             "--no-first-run",
             "--no-default-browser-check",
-            f"--window-size={width},{height}",
-            f"--window-position={int(left)},{int(top)}",
+            *(window_args(_memo_profile_dir(), url)
+              or [f"--window-size={width},{height}", f"--window-position={int(left)},{int(top)}"]),
         ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -229,7 +237,7 @@ _sales_proc: subprocess.Popen | None = None
 
 
 def open_sales_window(url: str) -> dict:
-    """이미 열려 있으면 앞으로 가져오고, 없으면 최대 크기 --app 창을 연다."""
+    """이미 열려 있으면 앞으로 가져오고, 없으면 --app 창을 연다(처음엔 최대 크기, 다음부터 마지막 크기)."""
     global _sales_proc
     if _sales_proc is not None and _sales_proc.poll() is None:
         bring_to_front(SALES_TITLE, 3)
@@ -240,7 +248,8 @@ def open_sales_window(url: str) -> dict:
     profile = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "AI-PC-Quote-Sales"
     profile.mkdir(parents=True, exist_ok=True)
     _sales_proc = subprocess.Popen(
-        [str(browser), f"--app={url}", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--start-maximized"],
+        [str(browser), f"--app={url}", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
+         *(window_args(profile, url) or ["--start-maximized"])],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         creationflags=_no_window(),

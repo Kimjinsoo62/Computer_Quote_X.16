@@ -151,14 +151,19 @@ def close_app_browsers() -> int:
     """START.bat 이 연 --app= 전용 창만 종료 (일반 브라우저 전체는 건드리지 않음)"""
     out = _run_ps(
         "$n=0; "
-        "Get-CimInstance Win32_Process -ErrorAction SilentlyContinue "
+        "$all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue "
         "| Where-Object { "
         "  $_.Name -match '^(msedge|chrome|brave)\\.exe$' -and "
         "  ($_.CommandLine -match '--app=http://(127\\.0\\.0\\.1|localhost):(8090|8091)' "
         "   -or $_.CommandLine -match 'AI-PC-Quote-Calc' -or $_.CommandLine -match 'AI-PC-Quote-(Memo|Sales)' "
         "   -or $_.CommandLine -match 'AI-PC-Quote-Compuzone') "
-        "} "
-        "| ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $n++ }; "
+        "}); "
+        # 먼저 보통으로 닫아 브라우저가 마지막 창 크기를 저장하게 하고(최대 2.5초), 남은 것만 강제로 끝낸다
+        "$main = @($all | Where-Object { $_.CommandLine -notmatch '--type=' } "
+        "| ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }); "
+        "$main | ForEach-Object { try { [void]$_.CloseMainWindow() } catch { } }; "
+        "for ($i=0; $i -lt 25 -and @($main | Where-Object { -not $_.HasExited }).Count; $i++) { Start-Sleep -Milliseconds 100 }; "
+        "$all | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $n++ }; "
         "Write-Output $n"
     )
     try:

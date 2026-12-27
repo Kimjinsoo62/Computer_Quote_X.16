@@ -232,6 +232,7 @@ function calcClose() {
 
 function calcFitWindow() {
   if (!document.documentElement?.classList?.contains?.("calc-html")) return;
+  if (new URLSearchParams(location.search).get("keep") === "1") return; // 마지막 창 크기로 열었다
   if (typeof window.resizeTo !== "function") return;
   const panel = calcPanel || $("#calcPanel");
   if (!panel) return;
