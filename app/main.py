@@ -235,14 +235,9 @@ def _extra_label(
     return ("_" + "_".join(parts)) if parts else ""
 
 
-def _margin_filename_label(margin: int, is_apple: bool) -> str:
-    if is_apple:
-        return ""
-    if margin == CONSUMER_MARGIN_PERCENT:
-        return "_소비자견적"
-    if margin == 0:
-        return "_원가견적"
-    return f"_마진{margin}"
+def _strip_margin_label(filename: str) -> str:
+    """21.07 까지 만든 견적서 이름에 든 마진 구분(_소비자견적 · _원가견적 · _마진10)을 뺀다. 파일이 고객에게 나갈 때 쓴다."""
+    return re.sub(r"_(?:소비자견적|원가견적|마진\d+)(?=[_.]|$)", "", filename)
 
 
 # 카드 한 건을 서식 하나로 뽑을 때의 시트 이름(공백 3칸 포함, 폼1 제목과 같다).
@@ -1191,8 +1186,7 @@ def download_excel(
         if is_apple
         else apply_quote_margin(result, margin_pct)
     )
-    if not is_apple:
-        kr_label += _margin_filename_label(margin_pct, is_apple=False)
+    # 파일 이름은 고객도 보므로 마진 구분을 넣지 않는다(마진은 보관 목록의 margin 에 남는다)
     if hide_prices:
         kr_label += "_단가미표시"
 
@@ -1567,6 +1561,7 @@ def _resolve_doc(payload: dict) -> dict:
             "total": int(rep.get("total_cost") or 0), "date": str(rep.get("receipt_date") or ""),
         }
     pdf_bytes = b""
+    uploaded = False
     if kind == "archive":
         entry = quote_archive.get_entry(fid)
         if not entry:
@@ -1576,6 +1571,7 @@ def _resolve_doc(payload: dict) -> dict:
         total, quote_date = int(entry.get("total") or 0), str(entry.get("quote_date") or "")
         info = _mail_customer(entry.get("customer") or "", entry.get("customer_info"))
         items, show_prices = entry.get("items") or [], entry.get("show_prices") is not False
+        uploaded = entry.get("kind") == "upload"  # 올린 파일의 이름은 사용자가 지은 것이라 그대로 둔다
         src_pdf = quote_archive.source_pdf_path(entry)
         if src_pdf:
             pdf_bytes = src_pdf.read_bytes()
@@ -1607,7 +1603,7 @@ def _resolve_doc(payload: dict) -> dict:
         return doc_csv.items_csv("견적서", customer=customer, items=items, total=total, date=quote_date, title=model, show_prices=show_prices)
 
     return {
-        "label": "견적서", "data": data, "stem": re.sub(r"\.xlsx$", "", filename, flags=re.I), "pdf": pdf_bytes, "csv": _csv,
+        "label": "견적서", "data": data, "stem": re.sub(r"\.xlsx$", "", filename if uploaded else _strip_margin_label(filename), flags=re.I), "pdf": pdf_bytes, "csv": _csv,
         # Excel 에서 고쳐 저장했으면 다시 변환하도록 수정 시각을 키에 넣는다
         "pdf_key": f"mail|{kind}|{fid}|{stat.st_mtime_ns}|{stat.st_size}",
         "info": info, "model": model, "total": total, "date": quote_date,
@@ -1695,7 +1691,7 @@ def api_quote_archive_download(entry_id: str):
         headers={
             "Content-Disposition": (
                 f'attachment; filename="archive_{entry_id}.xlsx"; '
-                f"filename*=UTF-8''{quote(entry['filename'])}"
+                f"filename*=UTF-8''{quote(entry['filename'] if entry.get('kind') == 'upload' else _strip_margin_label(entry['filename']))}"
             ),
         },
     )
@@ -2428,7 +2424,7 @@ def _wb_file(fid: str):
 def api_wb_file(fid: str, name: str = ""):
     """찜 · 바구니에 남긴 카드 견적서 Excel 을 내려준다(name = 저장할 때의 파일 이름)."""
     path = _wb_file(fid)
-    fname = name if name.lower().endswith(".xlsx") else f"견적서_{fid}.xlsx"
+    fname = _strip_margin_label(name) if name.lower().endswith(".xlsx") else f"견적서_{fid}.xlsx"
     return FileResponse(
         path,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -876,7 +876,7 @@ def build_excel(
         for letter, width in FORM3_COL_WIDTHS.items():
             ws1.column_dimensions[letter].width = width
             
-        ws1["A1"] = f"견   적   서{('  ·  ' + quote_kind_label) if quote_kind_label else ''}"
+        ws1["A1"] = "견   적   서"  # 고객에게 가는 제목이라 마진 구분(quote_kind_label)을 붙이지 않는다
         ws1.merge_cells("A1:F1")
         ws1.row_dimensions[1].height = TITLE_ROW_HEIGHT
         ws1["A1"].font = Font(name=FONT_NAME, size=24, bold=True, color="1F4E79")
