@@ -1039,7 +1039,7 @@ function renderWbWish() {
         <td>${escapeHtml(String(w.added_at || "").slice(0, 16))}</td>
         <td>${escapeHtml(w.source || "")}</td>
         <td class="wb-name" title="${escapeHtml(wbItemsText(items))}">${w.url ? `<a href="${escapeHtml(w.url)}" target="_blank" rel="noopener">${escapeHtml(w.name)}</a>` : escapeHtml(w.name)}${items.length ? ` <span class="wb-muted">· 견적서 ${items.length}줄</span>` : ""}</td>
-        <td class="wb-num">${fmt(w.price)}<div class="wb-muted">${escapeHtml(w.margin || "")}</div></td>
+        <td class="wb-num">${fmt(w.price)}${w.margin === "공식가" ? `<div class="wb-muted">공식가</div>` : ""}</td>
         <td>${wbChangeCell(w)}</td>
         <td><input type="text" class="wb-note" data-id="${id}" value="${escapeHtml(w.note || "")}" maxlength="300" placeholder="메모 (예: ○○사 관심)" /></td>
         <td class="wb-act">${wbViewButton(w.row, `data-id="${id}"`)}
