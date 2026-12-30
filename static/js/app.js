@@ -2372,14 +2372,18 @@ let qaArchiveStats = { count: 0, size: 0, dir: "" };
 let mqList = []; // 작성본 목록 (아래 📝 새 견적 만들기 코드와 함께 쓴다)
 let hubKind = "all"; // all | manual | archive
 
+/** 목록 「서식」 칸 글자. 마진은 고객이 옆에서 볼 수 있어 칸에는 넣지 않고 행 툴팁(qaMarginText)에만 붙인다. */
 function qaFormsLabel(e) {
   if (e.kind === "upload") return e.source_pdf ? "PDF 모양 그대로" : "올린 파일";
   const forms = Array.isArray(e.forms) ? e.forms : [];
-  const formText = forms.length === 1
+  return forms.length === 1
     ? `폼${forms[0]} ${EXCEL_FORM_LABELS[forms[0]] || ""}`.trim()
     : (forms.length ? forms.map((n) => `폼${n}`).join("·") : "전체");
-  const marginText = e.margin === null || e.margin === undefined ? "" : (e.margin === 0 ? " · 원가" : ` · ${e.margin}%`);
-  return formText + marginText;
+}
+
+function qaMarginText(e) {
+  if (e.kind === "upload" || e.margin === null || e.margin === undefined) return "";
+  return e.margin === 0 ? " · 원가" : ` · ${e.margin}%`;
 }
 
 function qaFmtSize(bytes) {
@@ -2470,7 +2474,7 @@ function hubRowHtml(r) {
     e.saved_at && `${e.imported_at ? "견적일" : "저장"}: ${e.saved_at}`,
     e.source_path && `📂 가져온 경로: ${e.source_path}${e.imported_at ? ` (${e.imported_at} 가져옴)` : ""}`,
     e.edited_at && `앱에서 고침: ${e.edited_at}`,
-    `서식: ${qaFormsLabel(e)}`,
+    `서식: ${qaFormsLabel(e)}${qaMarginText(e)}`,
     e.filename && `파일: ${e.filename} (${qaFmtSize(e.size)})`,
     e.note && `메모: ${e.note}`,
     e.manual_id && !src && "※ 원본 작성본이 삭제됨",
